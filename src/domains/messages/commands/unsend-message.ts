@@ -94,6 +94,9 @@ export function createUnsendMessageCommand(deps: UnsendMessageCommandDeps) {
         extract: extractUnsendMessageResponse
       })
         .then((result) => {
+          if (messageThreadMap instanceof Map) {
+            messageThreadMap.delete(String(messageID));
+          }
           cb(null, result);
         })
         .catch((error: Loose) => {
