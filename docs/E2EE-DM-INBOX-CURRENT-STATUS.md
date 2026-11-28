@@ -1,17 +1,31 @@
 # E2EE Direct Message Inbox — Current Investigation
 
-**Status:** beta.2 candidate passes Node.js 20/22 CI and offline FCA Inbox/reply integration checks; npm publish and live Messenger acceptance remain pending  
-**Reviewed:** 2026-11-28  
+**Status:** beta.2 is published and deployed; beta.3 CAT encoding/diagnostics fix is under validation. Live Messenger Inbox acceptance remains pending  
+**Reviewed:** 2026-11-29  
 **Fix branch:** `fix/e2ee-cat-response-normalization`  
 **Base branch:** `investigation/e2ee-dm-inbox`  
 **Base commit:** `cadb6fe3b1d37c385865ccf862611fe71025f965`  
 **Deployed GoatBot branch:** `test/e2ee-inbox-0.2.4-beta`  
-**Observed package on the previous Railway deployment:** `@nirzon-islam/omega-fca@0.2.4-beta.1`  
-**Prepared candidate:** `@nirzon-islam/omega-fca@0.2.4-beta.2` (version and lockfile synchronized; not yet published)
+**Observed deployed package on Railway:** `@nirzon-islam/omega-fca@0.2.4-beta.2` (build confirmed npm beta dist-tag and installed version match)  
+**Prepared candidate:** `@nirzon-islam/omega-fca@0.2.4-beta.3` (CAT encoding and safe ICDC diagnostics fix; CI pending)
 
 ## Previous live blocker
 
 The latest inspected Railway deployment reached local E2EE identity bootstrap, then failed during Messenger CAT acquisition with `Messenger CAT request returned an unsupported response body`. The native Messenger Inbox transport was consequently unavailable. The earlier Signal-store `EISDIR` issue was not the current observed blocker.
+
+## Latest live blocker: ICDC HTTP 414 (2026-11-29)
+
+Railway deployment `171aec2f-d90a-4086-a207-9d55a6d36c26` completed successfully and verified `OmegA-FCA beta tag: 0.2.4-beta.2; installed: 0.2.4-beta.2`. Facebook login and local Signal identity creation succeeded, but native Inbox initialization stopped at:
+
+```
+Facebook E2EE fb_icdc_fetch failed: HTTP 414
+```
+
+The failure is in the ICDC device-registration request, not the CAT GraphQL parser. Source inspection found that the same opaque CAT token was serialized inconsistently: `fb_icdc_fetch` decoded CAT bytes as UTF-8 while `fb_register_v2` sent base64. Invalid UTF-8 bytes can expand into replacement characters and corrupt/inflate the form field.
+
+The beta.3 candidate now sends the canonical base64 CAT representation to both ICDC endpoints. The registration regression fixture uses non-UTF-8 token bytes to prove the encoding stays unchanged. ICDC HTTP failures now expose only safe metadata (response origin/path, redirect flag, body byte length, form field names, and sanitized Location origin/path); query strings, response bodies, cookies, and CAT values are excluded.
+
+**This is not yet a live-confirmed fix.** Re-run CI, deploy beta.3 to the GoatBot test branch, and verify that ICDC fetch/register succeeds before investigating Noise, prekeys, inbound decrypt, callback, and encrypted reply. If HTTP 414 remains, the sanitized response metadata will show whether Facebook redirected the POST or rejected the endpoint request itself.
 
 ## Source diagnosis and CAT fix
 
