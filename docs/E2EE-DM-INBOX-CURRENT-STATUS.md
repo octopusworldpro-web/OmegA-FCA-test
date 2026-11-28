@@ -56,6 +56,8 @@ This is deterministic source-level coverage. Facebook's live unsend acceptance s
 
 GitHub Actions [run 46159241260](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46159241260) passed on both Node.js 20 and 22. Both jobs passed dependency/security audit, build and full test suite (including the new FCA integration fixture), TypeScript check, lint, and npm package dry-run.
 
+The reaction-triggered unsend compatibility regression suite and all existing tests also passed in [CI run 46162674858](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46162674858) on both Node.js 20 and 22; both jobs passed dependency/security audit, build/full tests, TypeScript, lint, and npm package dry-run.
+
 These are source-level and deterministic fixture results. They do **not** prove that Facebook's live CAT request succeeds, that the current Facebook ICDC/Noise protocol exchange is accepted, or that a real Messenger DM reaches the bot and receives an encrypted reply.
 
 ## Remaining live acceptance sequence
