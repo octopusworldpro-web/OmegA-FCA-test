@@ -6,7 +6,7 @@
 - Expand CAT regression coverage for parsed responses, GraphQL errors, malformed/missing CAT, and unsupported bodies.
 
 ### Validation
-- CI execution on Node.js 20 and 22 is pending.
+- GitHub Actions [run 46153968813](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46153968813) passed on Node.js 20 and 22: dependency/security audit, build/full tests, TypeScript, lint, and package dry-run.
 - Live Facebook CAT, device registration, Messenger Inbox receive, and encrypted reply acceptance remain unverified.
 
 ## [0.2.3] - 2026-11-28

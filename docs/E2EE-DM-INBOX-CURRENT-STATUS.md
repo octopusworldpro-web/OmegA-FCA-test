@@ -27,7 +27,7 @@ These are source changes and deterministic fixture tests only. They do not prove
 
 ## Validation status
 
-The changes have been committed to the dedicated fix branch. CI must still confirm build, full test suite, typecheck, lint, and package dry-run on Node.js 20 and 22. No local execution environment was available during this GitHub-only edit, so no test pass is claimed before CI results.
+The changes are committed to the dedicated fix branch. GitHub Actions run [46153968813](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46153968813) passed on Node.js 20 and 22: dependency/security audit, build and full tests (including CAT fixtures), TypeScript, lint, and package dry-run. This is automated fixture/CI evidence only; live Facebook CAT and Inbox acceptance remain unverified.
 
 ## Remaining verification sequence
 
