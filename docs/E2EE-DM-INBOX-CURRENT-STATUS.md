@@ -31,14 +31,13 @@ The changes are committed to the dedicated fix branch. GitHub Actions run [46153
 
 ## Remaining verification sequence
 
-1. Confirm CI on Node.js 20 and 22.
-2. Deploy only after separate explicit authorization; capture sanitized live CAT response metadata.
-3. Verify ICDC device registration and WA device ID.
-4. Verify Noise WebSocket connection, handshake, and IQ acknowledgement.
-5. Verify prekey publication acknowledgement and persisted state.
-6. Verify inbound Noise message, recipient matching, Signal decrypt, and FCA callback.
-7. Verify GoatBot command execution and exactly one encrypted `sendDirectText` reply.
-8. Complete authorized live Messenger DM acceptance and normal MQTT regression checks.
+1. After separate explicit authorization, deploy the candidate and capture sanitized live CAT response metadata.
+2. Verify ICDC device registration and WA device ID.
+3. Verify Noise WebSocket connection, handshake, and IQ acknowledgement.
+4. Verify prekey publication acknowledgement and persisted state.
+5. Verify inbound Noise message, recipient matching, Signal decrypt, and FCA callback.
+6. Verify GoatBot command execution and exactly one encrypted `sendDirectText` reply.
+7. Complete authorized live Messenger DM acceptance and normal MQTT regression checks.
 
 Do not claim DM is working until the final live acceptance succeeds.
 
