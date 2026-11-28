@@ -67,7 +67,7 @@ const fca = require("../dist/index.js");
     fca.registerFacebookE2EEDevice({
       ...options,
       force: true,
-      fetch: async (_url, init) => ({
+      fetch: async () => ({
         ok: false,
         status: 414,
         url: "https://reg-e2ee.facebook.com/v2/fb_icdc_fetch?private=must-not-leak",
