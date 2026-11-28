@@ -130,7 +130,13 @@ export function createMessagesDomain(deps: MessagesDomainDeps) {
     delete: deleteMessage
       ? limiter.wrap(deleteMessage, (messageIDs) => Array.isArray(messageIDs) ? messageIDs.join(",") : messageIDs)
       : undefined,
-    unsend: unsend ? limiter.wrap(unsend, (_messageID, threadID) => threadID) : undefined,
+    unsend: unsend ? limiter.wrap(
+      unsend,
+      (_messageID, threadIDOrCallback) =>
+        typeof threadIDOrCallback === "string" || typeof threadIDOrCallback === "number"
+          ? threadIDOrCallback
+          : "__unsend__"
+    ) : undefined,
     forwardAttachment: forwardAttachment
       ? limiter.wrap(forwardAttachment, (threadID) => threadID)
       : undefined,
