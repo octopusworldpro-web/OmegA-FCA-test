@@ -84,6 +84,11 @@ function createParseDelta(deps: Loose) {
               ctx._messageThreadById = new Map<string, string>();
             }
             ctx._messageThreadById.set(messageReactionID, messageReactionThreadID);
+            while (ctx._messageThreadById.size > 5000) {
+              const oldestMessageID = ctx._messageThreadById.keys().next().value;
+              if (oldestMessageID === undefined) break;
+              ctx._messageThreadById.delete(oldestMessageID);
+            }
             const messageReaction = {
               type: "message_reaction",
               threadID: messageReactionThreadID,
