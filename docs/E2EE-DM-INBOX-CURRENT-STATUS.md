@@ -1,52 +1,64 @@
 # E2EE Direct Message Inbox — Current Investigation
 
-**Status:** CAT response parser updated on a dedicated fix branch; downstream live DM stages remain unverified  
+**Status:** CAT response normalization and offline FCA Inbox/reply integration checks pass; live Messenger acceptance remains pending  
 **Reviewed:** 2026-11-28  
 **Fix branch:** `fix/e2ee-cat-response-normalization`  
 **Base branch:** `investigation/e2ee-dm-inbox`  
 **Base commit:** `cadb6fe3b1d37c385865ccf862611fe71025f965`  
 **Deployed GoatBot branch:** `test/e2ee-inbox-0.2.4-beta`  
-**Observed package:** `@nirzon-islam/omega-fca@0.2.4-beta.1`
+**Observed package on the previous Railway deployment:** `@nirzon-islam/omega-fca@0.2.4-beta.1`
 
-## Runtime blocker
+## Previous live blocker
 
 The latest inspected Railway deployment reached local E2EE identity bootstrap, then failed during Messenger CAT acquisition with `Messenger CAT request returned an unsupported response body`. The native Messenger Inbox transport was consequently unavailable. The earlier Signal-store `EISDIR` issue was not the current observed blocker.
 
-## Source diagnosis
+## Source diagnosis and CAT fix
 
 The previous CAT parser accepted raw JSON text and string wrappers but rejected an already-parsed GraphQL object. The login adapter also discarded the outer HTTP response metadata by returning `response.data ?? response.body ?? response`.
 
-## Changes on this fix branch
+The fix branch now:
+- Accepts raw JSON text (including anti-JSON prefix), Buffer payloads, plain parsed GraphQL envelopes, and Axios-style HTTP response objects containing parsed or textual data.
+- Preserves the HTTP response envelope in the authenticated FCA login adapter.
+- Reports only safe CAT failure metadata: response type, HTTP status, content type, and non-sensitive top-level key names. It does not expose CAT, cookies, tokens, raw response bodies, GraphQL error messages, or message content.
+- Tests raw text, parsed GraphQL objects, Axios parsed/text response bodies, GraphQL errors, malformed JSON, missing CAT, unsupported bodies, and missing fb_dtsg.
 
-- CAT parsing now accepts raw JSON text (including anti-JSON prefix), Buffer payloads, plain parsed GraphQL envelopes, and Axios-style HTTP response objects containing parsed or textual data.
-- The login adapter now preserves the HTTP response envelope for the parser.
-- CAT errors include only safe response metadata: response type, HTTP status, content type, and non-sensitive top-level key names. They do not include CAT, cookies, tokens, raw response bodies, GraphQL error messages, or message content.
-- CAT tests cover raw text, parsed GraphQL objects, Axios parsed/text response bodies, GraphQL errors, malformed JSON, missing CAT, unsupported body, and missing fb_dtsg.
+## FCA integration wiring audit
 
-These are source changes and deterministic fixture tests only. They do not prove that Facebook's live response matches a particular shape or that CAT acquisition now succeeds against Facebook.
+The source audit confirmed these code paths are connected (not just exported as standalone helpers):
 
-## Validation status
+1. Authenticated login invokes `initializeE2EEForLogin` after account identity validation, passes the authenticated cookie header, user agent, fb_dtsg, and CAT GraphQL request adapter.
+2. E2EE initialization fetches CAT, performs ICDC device registration, adopts Messenger's assigned WA device ID, establishes the authenticated Noise socket, publishes prekeys with IQ acknowledgement, creates `MessengerE2EEService`, and awaits its startup.
+3. The login API exposes the ready Messenger service and bound `sendDirectText` method through `api.e2ee`. E2EE initialization failure remains fail-open for ordinary FCA login.
+4. `listenMqtt` attaches the native E2EE Inbox bridge to the same middleware-wrapped FCA callback used by ordinary MQTT messages. Decrypted direct messages are normalized, the sender thread is recorded for reply routing, and the bridge is detached when the listener stops.
+5. The legacy `messages.send` API is wrapped by `createE2EESendMessageRouter`. Threads observed through native E2EE Inbox use `sendDirectText`; unsupported payloads fail closed rather than falling back to plaintext MQTT.
 
-The changes are committed to the dedicated fix branch. GitHub Actions run [46153968813](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46153968813) passed on Node.js 20 and 22: dependency/security audit, build and full tests (including CAT fixtures), TypeScript, lint, and package dry-run. This is automated fixture/CI evidence only; live Facebook CAT and Inbox acceptance remain unverified.
+A new integration fixture, `test/e2ee-fca-integration.test.cjs`, exercises the bridge-to-FCA-callback path, thread registration, encrypted direct-text reply routing, and listener teardown together. Existing Messenger service fixtures separately cover mocked direct-message decryption, pre-listener queueing, duplicate suppression, device fanout, direct/group send, acknowledgement, and reconnect/outbox behavior.
 
-## Remaining verification sequence
+## Validation evidence
 
-1. After separate explicit authorization, deploy the candidate and capture sanitized live CAT response metadata.
-2. Verify ICDC device registration and WA device ID.
-3. Verify Noise WebSocket connection, handshake, and IQ acknowledgement.
-4. Verify prekey publication acknowledgement and persisted state.
-5. Verify inbound Noise message, recipient matching, Signal decrypt, and FCA callback.
-6. Verify GoatBot command execution and exactly one encrypted `sendDirectText` reply.
-7. Complete authorized live Messenger DM acceptance and normal MQTT regression checks.
+GitHub Actions [run 46159241260](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46159241260) passed on both Node.js 20 and 22. Both jobs passed dependency/security audit, build and full test suite (including the new FCA integration fixture), TypeScript check, lint, and npm package dry-run.
 
-Do not claim DM is working until the final live acceptance succeeds.
+These are source-level and deterministic fixture results. They do **not** prove that Facebook's live CAT request succeeds, that the current Facebook ICDC/Noise protocol exchange is accepted, or that a real Messenger DM reaches the bot and receives an encrypted reply.
+
+## Remaining live acceptance sequence
+
+1. Publish the validated beta candidate and install it on the GoatBot test branch.
+2. Deploy the test branch and capture sanitized live CAT response metadata.
+3. Verify ICDC device registration and the assigned WA device ID.
+4. Verify Noise WebSocket connection, handshake, and IQ acknowledgement.
+5. Verify prekey publication acknowledgement and persisted state.
+6. Verify inbound Noise message, recipient matching, Signal decrypt, and FCA callback.
+7. Verify GoatBot command execution and exactly one encrypted `sendDirectText` reply.
+8. Complete live Messenger DM acceptance and normal MQTT regression checks.
+
+Do not claim E2EE DM is working until the real inbound DM and one encrypted reply succeed.
 
 ## GoatBot and security notes
 
-The inspected GoatBot test branch contains E2EE-aware event handling and encrypted reply routing. Its runtime callback/command/reply stages remain unverified because the native Inbox transport fails before receiving events.
+The inspected GoatBot test branch contains E2EE-aware event handling and encrypted reply routing. Its live runtime callback/command/reply stages remain unverified because the previous deployed package failed before native Inbox transport became available.
 
-A previous review also identified session-cookie material and credential-like values in tracked GoatBot test-branch files. Treat any live values as exposed: revoke the Facebook session, rotate affected OAuth/Pastebin/database credentials, move secrets to Railway environment variables, and purge secret-bearing Git history. This fix branch does not change GoatBot or rotate credentials.
+A previous review also identified session-cookie material and credential-like values in tracked GoatBot test-branch files. Treat any live values as exposed: revoke the Facebook session, rotate affected OAuth/Pastebin/database credentials, move secrets to Railway environment variables, and purge secret-bearing Git history. This FCA fix branch does not change GoatBot or rotate credentials.
 
 ## Scope boundary
 
-No npm version/dist-tag, GitHub release, Railway deployment, GoatBot branch, or production configuration is changed by this work. The original investigation branch remains unchanged; all implementation work is isolated to this fix branch.
+Implementation and deterministic tests remain isolated to this fix branch. No GoatBot merge, Railway deployment, or production configuration change has been made. The next package upload and test-branch deployment are separate release/deployment actions; live acceptance remains pending.
