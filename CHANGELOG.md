@@ -9,6 +9,9 @@
 - GitHub Actions [run 46153968813](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46153968813) passed on Node.js 20 and 22: dependency/security audit, build/full tests, TypeScript, lint, and package dry-run.
 - Live Facebook CAT, device registration, Messenger Inbox receive, and encrypted reply acceptance remain unverified.
 
+- Fixed legacy GoatBot `api.unsendMessage(messageID[, callback])` compatibility by resolving the thread ID from the Messenger reaction event before the handler runs.
+- Added bounded reaction message/thread lookup and regression coverage for callback-style and explicit-thread unsend calls.
+
 ## [0.2.3] - 2026-11-28
 
 ### Added
