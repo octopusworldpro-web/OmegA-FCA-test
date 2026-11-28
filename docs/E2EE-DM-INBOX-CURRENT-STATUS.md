@@ -6,7 +6,8 @@
 **Base branch:** `investigation/e2ee-dm-inbox`  
 **Base commit:** `cadb6fe3b1d37c385865ccf862611fe71025f965`  
 **Deployed GoatBot branch:** `test/e2ee-inbox-0.2.4-beta`  
-**Observed package on the previous Railway deployment:** `@nirzon-islam/omega-fca@0.2.4-beta.1`
+**Observed package on the previous Railway deployment:** `@nirzon-islam/omega-fca@0.2.4-beta.1`  
+**Prepared candidate:** `@nirzon-islam/omega-fca@0.2.4-beta.2` (version and lockfile synchronized; not yet published)
 
 ## Previous live blocker
 
@@ -42,7 +43,7 @@ These are source-level and deterministic fixture results. They do **not** prove 
 
 ## Remaining live acceptance sequence
 
-1. Publish the validated beta candidate and install it on the GoatBot test branch.
+1. Complete the final beta.2 CI run, then publish the validated candidate to npm's `beta` dist-tag and install it on the GoatBot test branch.
 2. Deploy the test branch and capture sanitized live CAT response metadata.
 3. Verify ICDC device registration and the assigned WA device ID.
 4. Verify Noise WebSocket connection, handshake, and IQ acknowledgement.
@@ -61,4 +62,4 @@ A previous review also identified session-cookie material and credential-like va
 
 ## Scope boundary
 
-Implementation and deterministic tests remain isolated to this fix branch. No GoatBot merge, Railway deployment, or production configuration change has been made. The next package upload and test-branch deployment are separate release/deployment actions; live acceptance remains pending.
+Implementation and deterministic tests remain isolated to this fix branch. Candidate package version is `0.2.4-beta.2`; the package has not been published. The repository's publish workflow runs on a `v*.*.*` tag and requires the `NPM_TOKEN` repository secret. No GoatBot merge, Railway deployment, or production configuration change has been made. Test-branch deployment and live acceptance remain pending.
