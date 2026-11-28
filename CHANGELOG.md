@@ -1,4 +1,4 @@
-## [Unreleased]
+## [0.2.4-beta.2] - 2026-11-28
 
 ### Fixed
 - Normalize Messenger CAT responses from raw JSON text, Buffer payloads, parsed GraphQL objects, and Axios-style HTTP response envelopes.
