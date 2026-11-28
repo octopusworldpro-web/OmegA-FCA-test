@@ -8,7 +8,7 @@ export interface FacebookCATRequestOptions {
 }
 
 function responseMetadata(value: unknown): string {
-  if (!value || typeof value !== "object") return `type=${value === null ? "null" : typeof value}`;
+  if (!value || typeof value !== "object") return \`type=\${value === null ? "null" : typeof value}\`;
   const record = value as Record<string, unknown>;
   const headers = record.headers as Record<string, unknown> | undefined;
   let contentType = headers?.["content-type"] ?? headers?.["Content-Type"];
@@ -17,14 +17,14 @@ function responseMetadata(value: unknown): string {
   const keys = Object.keys(record).filter((key) => !["config", "request", "headers"].includes(key)).slice(0, 12);
   return [
     "type=object",
-    status === undefined ? undefined : `status=${status}`,
-    contentType ? `content-type=${contentType}` : undefined,
-    keys.length ? `keys=${keys.join(",")}` : undefined
+    status === undefined ? undefined : \`status=\${status}\`,
+    contentType ? \`content-type=\${contentType}\` : undefined,
+    keys.length ? \`keys=\${keys.join(",")}\` : undefined
   ].filter(Boolean).join("; ");
 }
 
 function parseJSONText(value: string): unknown {
-  const normalized = value.replace(/^for\\s*\\(;;\\);\\s*/, "").trim();
+  const normalized = value.replace(/^for\s*\(;;\);\s*/, "").trim();
   try {
     return JSON.parse(normalized);
   } catch {
@@ -40,7 +40,7 @@ function parseResponse(value: unknown): unknown {
   if (typeof value === "string") return parseJSONText(value);
   if (Buffer.isBuffer(value)) return parseJSONText(value.toString("utf8"));
   if (!value || typeof value !== "object" || Array.isArray(value)) {
-    throw new Error(`Messenger CAT request returned an unsupported response body (${responseMetadata(value)})`);
+    throw new Error(\`Messenger CAT request returned an unsupported response body (\${responseMetadata(value)})\`);
   }
 
   const record = value as Record<string, unknown>;
@@ -69,7 +69,7 @@ function parseResponse(value: unknown): unknown {
  * can change independently of the public FCA API.
  */
 export async function fetchFacebookCryptoAuthToken(options: FacebookCATRequestOptions): Promise<string> {
-  if (!options || !/^\\d+$/.test(String(options.fbid || ""))) {
+  if (!options || !/^\d+$/.test(String(options.fbid || ""))) {
     throw new TypeError("A numeric Facebook account ID is required to fetch CAT");
   }
   if (!options.fbDtsg?.trim()) throw new Error("Facebook fb_dtsg is required to fetch Messenger CAT");
@@ -97,7 +97,7 @@ export async function fetchFacebookCryptoAuthToken(options: FacebookCATRequestOp
   if (typeof token === "string" && token.trim()) return token;
 
   if (Array.isArray(envelope?.errors) && envelope.errors.length) {
-    throw new Error(`Messenger CAT GraphQL response contained ${envelope.errors.length} error(s); ${responseMetadata(raw)}`);
+    throw new Error(\`Messenger CAT GraphQL response contained \${envelope.errors.length} error(s); \${responseMetadata(raw)}\`);
   }
-  throw new Error(`Messenger CAT was missing from the GraphQL response; ${responseMetadata(raw)}`);
+  throw new Error(\`Messenger CAT was missing from the GraphQL response; \${responseMetadata(raw)}\`);
 }
