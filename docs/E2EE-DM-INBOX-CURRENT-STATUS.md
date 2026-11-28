@@ -35,6 +35,23 @@ The source audit confirmed these code paths are connected (not just exported as 
 
 A new integration fixture, `test/e2ee-fca-integration.test.cjs`, exercises the bridge-to-FCA-callback path, thread registration, encrypted direct-text reply routing, and listener teardown together. Existing Messenger service fixtures separately cover mocked direct-message decryption, pre-listener queueing, duplicate suppression, device fanout, direct/group send, acknowledgement, and reconnect/outbox behavior.
 
+## Legacy reaction-triggered unsend compatibility fix
+
+A pre-release audit found a concrete FCA compatibility mismatch affecting GoatBot's configured `reactUnsend` handler:
+
+- GoatBot calls the legacy FCA signature `api.unsendMessage(messageID, callback)` (and commonly `api.unsendMessage(messageID)`).
+- The new FCA command previously required `(messageID, threadID, callback)`. With the legacy call, the callback could be mistaken for `threadID`, and the request could not be built correctly.
+- Messenger's reaction delta already contains both `messageID` and `threadID`, but FCA did not retain that association for the subsequent legacy unsend call.
+
+The fix branch now:
+- Records a bounded-in-process lookup map from reacted `messageID` to its `threadID` before dispatching each `message_reaction` callback.
+- Supports both legacy `unsendMessage(messageID[, callback])` and explicit `unsendMessage(messageID, threadID[, callback])` calls.
+- Fails with a clear error when a legacy call has no known thread context, rather than treating a callback as a thread ID.
+- Keeps the outgoing action limiter on a stable key for legacy calls.
+- Adds `test/unsend-compatibility.test.cjs`, covering reaction-event mapping, callback-style legacy unsend, explicit-thread unsend, and missing-context failure.
+
+This is deterministic source-level coverage. Facebook's live unsend acceptance still needs a live test after the package is published and deployed to the GoatBot test branch.
+
 ## Validation evidence
 
 GitHub Actions [run 46159241260](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46159241260) passed on both Node.js 20 and 22. Both jobs passed dependency/security audit, build and full test suite (including the new FCA integration fixture), TypeScript check, lint, and npm package dry-run.
