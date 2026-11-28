@@ -32,19 +32,29 @@ export function createUnsendMessageCommand(deps: UnsendMessageCommandDeps) {
 
   return function unsendMessage(
     messageID: string,
-    threadID: string | number,
+    threadIDOrCallback?: string | number | NodeStyleCallback<UnsendMessageResult>,
     callback?: NodeStyleCallback<UnsendMessageResult>
   ) {
-    const { callback: cb, promise } = createLegacyPromise<UnsendMessageResult>(callback, {
+    const legacyCallback = typeof threadIDOrCallback === "function" ? threadIDOrCallback : callback;
+    const requestedThreadID = typeof threadIDOrCallback === "function" ? undefined : threadIDOrCallback;
+    const { callback: cb, promise } = createLegacyPromise<UnsendMessageResult>(legacyCallback, {
       success: true
     });
 
     try {
       assertMqttCapability(ctx);
 
-      if (!messageID || threadID === null || typeof threadID === "undefined" || threadID === "") {
-        throw new Error("messageID and threadID are required");
+      const messageThreadMap = (ctx as Loose)._messageThreadById;
+      const resolvedThreadID = requestedThreadID == null || requestedThreadID === ""
+        ? messageThreadMap instanceof Map ? messageThreadMap.get(String(messageID)) : undefined
+        : requestedThreadID;
+
+      if (!messageID || resolvedThreadID === null || typeof resolvedThreadID === "undefined" || resolvedThreadID === "") {
+        throw new Error(
+          "threadID is required; use unsendMessage(messageID, threadID) or ensure the message reaction event has been received"
+        );
       }
+      const threadID = String(resolvedThreadID);
 
       if (typeof ctx.wsReqNumber !== "number") {
         ctx.wsReqNumber = 0;
