@@ -74,10 +74,20 @@ function createParseDelta(deps: Loose) {
       if (clientPayload && clientPayload.deltas) {
         for (const d of clientPayload.deltas) {
           if (d.deltaMessageReaction && !!ctx.globalOptions.listenEvents) {
+            const messageReactionThreadID = (
+              d.deltaMessageReaction.threadKey.threadFbId
+                ? d.deltaMessageReaction.threadKey.threadFbId
+                : d.deltaMessageReaction.threadKey.otherUserFbId
+            ).toString();
+            const messageReactionID = String(d.deltaMessageReaction.messageId);
+            if (!(ctx._messageThreadById instanceof Map)) {
+              ctx._messageThreadById = new Map<string, string>();
+            }
+            ctx._messageThreadById.set(messageReactionID, messageReactionThreadID);
             const messageReaction = {
               type: "message_reaction",
-              threadID: (d.deltaMessageReaction.threadKey.threadFbId ? d.deltaMessageReaction.threadKey.threadFbId : d.deltaMessageReaction.threadKey.otherUserFbId).toString(),
-              messageID: d.deltaMessageReaction.messageId,
+              threadID: messageReactionThreadID,
+              messageID: messageReactionID,
               reaction: d.deltaMessageReaction.reaction,
               senderID: d.deltaMessageReaction.senderId.toString(),
               userID: d.deltaMessageReaction.userId.toString()
