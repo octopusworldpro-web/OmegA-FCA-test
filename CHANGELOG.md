@@ -1,3 +1,15 @@
+## [0.2.4-beta.3] - 2026-11-29
+
+### Fixed
+- Send the opaque Messenger CAT as canonical base64 in both ICDC registration requests; stop decoding CAT bytes as UTF-8 for the initial device-list fetch.
+- Add sanitized ICDC HTTP failure diagnostics with response URL path, redirect state, request body byte length, and form field names only. Query strings, CAT, cookies, and response bodies are never logged.
+- Add regression coverage for non-UTF-8 CAT bytes and HTTP 414 diagnostic redaction.
+
+### Validation notes
+- Node.js 20/22 CI and live Messenger acceptance are pending for this candidate.
+- HTTP 414 must be rechecked on Railway; the corrected request encoding is a source-level fix candidate, not yet a confirmed live resolution.
+
+---
 ## [0.2.4-beta.2] - 2026-11-28
 
 ### Fixed
