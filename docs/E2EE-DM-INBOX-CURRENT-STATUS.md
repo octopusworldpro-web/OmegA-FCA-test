@@ -1,6 +1,6 @@
 # E2EE Direct Message Inbox — Current Investigation
 
-**Status:** CAT response normalization and offline FCA Inbox/reply integration checks pass; live Messenger acceptance remains pending  
+**Status:** beta.2 candidate passes Node.js 20/22 CI and offline FCA Inbox/reply integration checks; npm publish and live Messenger acceptance remain pending  
 **Reviewed:** 2026-11-28  
 **Fix branch:** `fix/e2ee-cat-response-normalization`  
 **Base branch:** `investigation/e2ee-dm-inbox`  
@@ -43,7 +43,7 @@ These are source-level and deterministic fixture results. They do **not** prove 
 
 ## Remaining live acceptance sequence
 
-1. Complete the final beta.2 CI run, then publish the validated candidate to npm's `beta` dist-tag and install it on the GoatBot test branch.
+1. Final beta.2 CI passed in [run 46159468597](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46159468597). Publish the candidate to npm's `beta` dist-tag, then install it on the GoatBot test branch.
 2. Deploy the test branch and capture sanitized live CAT response metadata.
 3. Verify ICDC device registration and the assigned WA device ID.
 4. Verify Noise WebSocket connection, handshake, and IQ acknowledgement.
@@ -62,4 +62,4 @@ A previous review also identified session-cookie material and credential-like va
 
 ## Scope boundary
 
-Implementation and deterministic tests remain isolated to this fix branch. Candidate package version is `0.2.4-beta.2`; the package has not been published. The repository's publish workflow runs on a `v*.*.*` tag and requires the `NPM_TOKEN` repository secret. No GoatBot merge, Railway deployment, or production configuration change has been made. Test-branch deployment and live acceptance remain pending.
+Implementation and deterministic tests remain isolated to this fix branch. Candidate package version is `0.2.4-beta.2`; the final package metadata commit passed CI run `46159468597` on Node.js 20 and 22. The package has not been published. The repository's publish workflow runs on a `v*.*.*` tag and requires the `NPM_TOKEN` repository secret; create tag `v0.2.4-beta.2` to trigger npm's `beta` dist-tag publish. No GoatBot merge, Railway deployment, or production configuration change has been made. Test-branch deployment and live acceptance remain pending.
