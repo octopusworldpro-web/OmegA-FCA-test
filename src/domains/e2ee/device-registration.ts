@@ -83,6 +83,7 @@ async function postForm<T>(
   form: URLSearchParams,
   options: FacebookE2EERegistrationOptions
 ): Promise<T> {
+  const requestBody = form.toString();
   const response = await fetcher(`https://reg-e2ee.facebook.com/v2/${endpoint}`, {
     method: "POST",
     headers: {
@@ -97,9 +98,25 @@ async function postForm<T>(
       "Sec-Fetch-Mode": "cors",
       "Sec-Fetch-Site": "cross-site"
     },
-    body: form.toString()
+    body: requestBody
   });
-  if (!response.ok) throw new Error(`Facebook E2EE ${endpoint} failed: HTTP ${response.status}`);
+  if (!response.ok) {
+    const safeURL = (value: string, base?: string) => {
+      try {
+        const parsed = new URL(value, base);
+        return parsed.origin + parsed.pathname;
+      } catch {
+        return "unavailable";
+      }
+    };
+    const responseURL = safeURL(response.url || `https://reg-e2ee.facebook.com/v2/${endpoint}`);
+    const locationHeader = typeof response.headers?.get === "function" ? response.headers.get("location") : null;
+    const location = locationHeader ? `; location=${safeURL(locationHeader, responseURL)}` : "";
+    // Never include query strings, CAT, cookies, response bodies, or form values in diagnostics.
+    throw new Error(
+      `Facebook E2EE ${endpoint} failed: HTTP ${response.status} (url=${responseURL}; redirected=${response.redirected === true}; bodyBytes=${Buffer.byteLength(requestBody)}; fields=${Array.from(form.keys()).join(",")}${location})`
+    );
+  }
   return await response.json() as T;
 }
 
@@ -149,8 +166,12 @@ export async function registerFacebookE2EEDevice(
 
   const identityPublic = rawPublicKey(Buffer.from(identity.publicKey, "base64"));
   const signedPublic = rawPublicKey(Buffer.from(availableSigned.publicKey, "base64"));
+  // CAT is an opaque base64 token. Keep the exact same canonical base64
+  // representation for both ICDC endpoints; decoding it as UTF-8 corrupts
+  // arbitrary token bytes and can inflate the form body with replacement chars.
+  const normalizedCATBase64 = catBytes.toString("base64");
   const fetchForm = new URLSearchParams({
-    fbid, device_id: deviceId, app_id: appId, fb_cat: catBytes.toString("utf8")
+    fbid, device_id: deviceId, app_id: appId, fb_cat: normalizedCATBase64
   });
   const fetched = await postForm<{
     device_identities?: string[];
@@ -203,7 +224,7 @@ export async function registerFacebookE2EEDevice(
   signedId.writeUInt32BE(availableSigned.keyId);
   const form = new URLSearchParams({
     fbid,
-    fb_cat: catBytes.toString("base64"),
+    fb_cat: normalizedCATBase64,
     app_id: appId,
     device_id: deviceId,
     e_regid: regId.toString("base64"),
