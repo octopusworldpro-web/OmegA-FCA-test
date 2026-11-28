@@ -77,8 +77,8 @@ const fca = require("../dist/index.js");
     }),
     (error) => {
       assert.match(error.message, /HTTP 414/);
-      assert.match(error.message, /bodyBytes=\\d+/);
-      assert.match(error.message, /location=https:\\/\\/www.facebook.com\\/login/);
+      assert.ok(/bodyBytes=\d+/.test(error.message));
+      assert.ok(error.message.includes("location=https://www.facebook.com/login"));
       assert.doesNotMatch(error.message, /must-not-leak|private=|token=/);
       return true;
     }
