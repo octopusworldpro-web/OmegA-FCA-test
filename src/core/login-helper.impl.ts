@@ -1028,7 +1028,9 @@ function loginHelper(
             fbDtsg: fb_dtsg,
             requestCAT: async (form) => {
               const response = await post("https://www.facebook.com/api/graphql/", jar, form, globalOptions, ctxMain);
-              return response?.data ?? response?.body ?? response;
+              // Preserve the HTTP envelope so CAT parsing can handle Axios JSON objects
+              // and report sanitized status/content-type metadata on failures.
+              return response;
             }
           }
         );

@@ -1,12 +1,13 @@
-# Changelog
-
-All notable changes to this project are documented in this file.
-
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) where applicable.
-
----
-
 ## [Unreleased]
+
+### Fixed
+- Normalize Messenger CAT responses from raw JSON text, Buffer payloads, parsed GraphQL objects, and Axios-style HTTP response envelopes.
+- Preserve sanitized HTTP response metadata for CAT failure diagnosis without exposing response bodies, CAT values, cookies, or tokens.
+- Expand CAT regression coverage for parsed responses, GraphQL errors, malformed/missing CAT, and unsupported bodies.
+
+### Validation
+- CI execution on Node.js 20 and 22 is pending.
+- Live Facebook CAT, device registration, Messenger Inbox receive, and encrypted reply acceptance remain unverified.
 
 ## [0.2.3] - 2026-11-28
 
