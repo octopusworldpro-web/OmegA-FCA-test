@@ -8,7 +8,16 @@
 
 ---
 
-## Beta.10 candidate — sanitized Messenger PreKey response diagnostics (2026-11-29)
+## Beta.10 candidate — optional One-Time PreKey response parser fix (2026-11-29)
+
+- Live Railway diagnostics captured the Messenger IQ response shape `iq[list[user[registration,type,identity,skey]]]`, lacking the entire `key` node/container.
+- Source inspection found the parser rejected a missing `keyRoot` before bundle construction even though one-time PreKey itself was optional downstream.
+- Updated `fetchPreKeyBundle()` to require the user, registration, identity and signed PreKey but treat the One-Time PreKey node/container as optional. Missing container yields `preKey: undefined`; required signed-prekey checks remain strict.
+- Added regression coverage for a valid signed-prekey response with no One-Time PreKey container.
+- CI passed for commit `ecc9568aa38c8a565cc9a1d514914855a901676a` in run [46261091631](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46261091631).
+- Live Messenger outgoing reply acceptance is still pending; no publication or deployment is claimed.
+
+## Beta.10 diagnostic candidate — sanitized Messenger PreKey response diagnostics (2026-11-29)
 
 - Corrected the libsignal v0.70.0 argument order for `processPreKeyBundle`, `signalEncrypt`, `signalDecrypt`, and `signalDecryptPreKey`. The extra local `ProtocolAddress` had shifted the store arguments and caused the native `getSession` callback error `failed to downcast any to function`.
 - Corrected `IdentityKeyStoreAdapter.saveIdentity` to return the boolean expected by libsignal; made `getExistingSessions` tolerate absent session records.
