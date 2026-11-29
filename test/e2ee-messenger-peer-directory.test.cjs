@@ -74,21 +74,25 @@ const socket = {
     }
   );
 
-  const missingKeyDirectory = new fca.MessengerPeerDirectory({
+  const missingOneTimeKeyDirectory = new fca.MessengerPeerDirectory({
     async sendIQ() {
       return { tag: "iq", attrs: { type: "result" }, content: [
-        { tag: "user", attrs: {}, content: [] }
+        { tag: "user", attrs: { jid: "123456789.17@msgr" }, content: [
+          binary("registration", Buffer.from([0, 0, 0, 9])),
+          binary("identity", key),
+          { tag: "skey", attrs: {}, content: [
+            binary("id", Buffer.from([0, 0, 3])),
+            binary("value", key),
+            binary("signature", Buffer.alloc(64, 4))
+          ] }
+        ] }
       ] };
     }
   });
-  await assert.rejects(
-    () => missingKeyDirectory.fetchPreKeyBundle({ name: "123456789", deviceId: 17 }),
-    (error) => {
-      assert.match(error.message, /missing node\(s\): key/);
-      assert.match(error.message, /shape=iq\[user\]/);
-      return true;
-    }
-  );
+  const withoutOneTimeKey = await missingOneTimeKeyDirectory.fetchPreKeyBundle({ name: "123456789", deviceId: 17 });
+  assert.equal(withoutOneTimeKey.registrationId, 9);
+  assert.equal(withoutOneTimeKey.signedPreKey.keyId, 3);
+  assert.equal(withoutOneTimeKey.preKey, undefined);
 
   let args;
   const signal = {
