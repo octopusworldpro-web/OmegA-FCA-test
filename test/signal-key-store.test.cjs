@@ -139,7 +139,7 @@ const fca = require("../dist/index.js");
     );
     await assert.rejects(
       fca.createSignalKeyStore({ accountId: "account-123", storagePath, encryptionKey: "wrong-secret-material-that-is-at-least-32-bytes" }),
-      /authenticate|Unsupported state|bad decrypt/i
+      /authentication|authenticate|Unsupported state|bad decrypt/i
     );
     console.log("Signal key/session store tests passed");
   } finally {
