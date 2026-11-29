@@ -240,6 +240,7 @@ export class MessengerE2EEService extends EventEmitter {
   private groupKeys?: ReturnType<typeof createSignalGroupKeyManager>;
   private readonly directMedia: ReturnType<typeof createSignalEncryptedDirectMediaMessaging>;
   private groupMedia?: ReturnType<typeof createSignalEncryptedGroupMediaMessaging>;
+  private groupMembershipsRefreshed = false;
   private readonly pendingMessageAcks = new Map<string, { resolve: () => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout>; stanza: Buffer; attempts: number }>();
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectAttempts = 0;
@@ -405,7 +406,6 @@ export class MessengerE2EEService extends EventEmitter {
       encodeNode("dirty", { type: "account_sync" })
     ])));
     await this.restorePendingMessages();
-    await this.refreshTrackedGroupMemberships();
   }
 
   private async restorePendingMessages(): Promise<void> {
@@ -448,6 +448,8 @@ export class MessengerE2EEService extends EventEmitter {
   }
 
   private async refreshTrackedGroupMemberships(): Promise<void> {
+    if (this.groupMembershipsRefreshed) return;
+    this.groupMembershipsRefreshed = true;
     const store = this.options.runtime.store as any;
     if (typeof store.listGroupMembershipSnapshots !== "function") return;
     for (const entry of store.listGroupMembershipSnapshots() as Array<{ groupId: string; members: string[] }>) {
@@ -461,7 +463,9 @@ export class MessengerE2EEService extends EventEmitter {
   }
 
   async syncGroupMembership(groupJid: string): Promise<void> {
-    await this.getGroupKeys().syncMembership(groupJid, this.local);
+    const groupKeys = this.getGroupKeys();
+    await this.refreshTrackedGroupMemberships();
+    await groupKeys.syncMembership(groupJid, this.local);
     const participants = await this.getGroupParticipants(groupJid);
     const store = this.options.runtime.store as any;
     if (typeof store.setGroupMembershipSnapshot === "function") {
@@ -596,6 +600,8 @@ export class MessengerE2EEService extends EventEmitter {
   ): Promise<{ messageId: string; timestampMs: number; directPath: string; fileEncSHA256: string }> {
     await this.ready;
     if (!groupJid.endsWith("@g.us")) throw new TypeError("A Messenger group JID ending in @g.us is required");
+    const groupKeys = this.getGroupKeys();
+    await this.refreshTrackedGroupMemberships();
     const participants = await this.getGroupParticipants(groupJid);
     await this.refreshGroupMembership(groupJid, participants);
     const kind = inferMessengerMediaType(metadata);
@@ -610,7 +616,7 @@ export class MessengerE2EEService extends EventEmitter {
     };
     const { messageApp, frankingTag } = buildMessengerMediaApplication(fields);
     const transport = makeTransport(messageApp);
-    const encryptedGroup = await this.getGroupKeys().encrypt(groupJid, this.local, transport);
+    const encryptedGroup = await groupKeys.encrypt(groupJid, this.local, transport);
     const deviceJids: string[] = [];
     for (const member of [...participants, `${this.local.name}.0@msgr`]) {
       const user = jidAddress(member).name;
@@ -705,11 +711,13 @@ export class MessengerE2EEService extends EventEmitter {
   async sendGroupText(groupJid: string, text: string): Promise<string> {
     if (!groupJid.endsWith("@g.us")) throw new TypeError("A Messenger group JID ending in @g.us is required");
     if (typeof text !== "string" || !text.length) throw new TypeError("E2EE text must be non-empty");
+    const groupKeys = this.getGroupKeys();
+    await this.refreshTrackedGroupMemberships();
     const participants = await this.getGroupParticipants(groupJid);
     await this.refreshGroupMembership(groupJid, participants);
     const { messageApp, frankingTag } = makeTextApplication(text);
     const transport = makeTransport(messageApp);
-    const encrypted = await this.getGroupKeys().encrypt(groupJid, this.local, transport);
+    const encrypted = await groupKeys.encrypt(groupJid, this.local, transport);
     const deviceJids: string[] = [];
     for (const member of [...participants, `${this.local.name}.0@msgr`]) {
       const user = jidAddress(member).name;
