@@ -16,6 +16,22 @@ export interface MessengerRawPreKeyBundle {
 function children(node: Node | undefined): Node[] {
   return Array.isArray(node?.content) ? node.content as Node[] : [];
 }
+
+/** Return only the bounded node-tag shape; never include attribute or binary values. */
+function describeNodeShape(root: Node): string {
+  let visited = 0;
+  const visit = (node: Node, depth: number): string => {
+    if (visited >= 24) return "…";
+    visited++;
+    const tag = /^[a-zA-Z0-9:_-]{1,40}$/.test(node.tag) ? node.tag : "unknown";
+    if (depth >= 3) return tag;
+    const nested = children(node);
+    if (nested.length === 0) return tag;
+    return tag + "[" + nested.slice(0, 8).map((child) => visit(child, depth + 1)).join(",") +
+      (nested.length > 8 ? ",…" : "") + "]";
+  };
+  return visit(root, 0);
+}
 function findNode(node: Node, tag: string): Node | undefined {
   if (node.tag === tag) return node;
   for (const child of children(node)) {
@@ -105,7 +121,15 @@ export class MessengerPeerDirectory {
     ]);
     const user = findNode(response, "user");
     const keyRoot = findNode(response, "key");
-    if (!user || !keyRoot) throw new Error(`Messenger returned no prekey bundle for ${jid}`);
+    if (!user || !keyRoot) {
+      const missing = [!user ? "user" : null, !keyRoot ? "key" : null].filter(Boolean).join(",");
+      const responseType = ["result", "error", "get", "set"].includes(response.attrs?.type)
+        ? response.attrs.type
+        : "other";
+      throw new Error(
+        `Messenger PreKey IQ response missing node(s): ${missing}; type=${responseType}; shape=${describeNodeShape(response)}`
+      );
+    }
     const registration = bytes(findNode(user, "registration"), "registration ID");
     if (registration.length !== 4) throw new Error("Messenger registration ID must be uint32");
     const identityKey = rawPublicKey(findNode(user, "identity"), "identity key");
