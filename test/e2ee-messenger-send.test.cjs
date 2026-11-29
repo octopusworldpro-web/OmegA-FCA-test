@@ -398,5 +398,24 @@ const runtime = {
   "group-only operations fail with an explicit capability error");
   dmOnlyService.close();
 
+  // Runtime inbox failures must expose a sanitized reason in the stage diagnostic.
+  const diagnosticSocket = new FakeSocket();
+  const diagnosticService = new fca.MessengerE2EEService({
+    accountId: "123456789", localDeviceId: 42, runtime, socket: diagnosticSocket,
+    signal: { CiphertextMessageType: { PreKey: 3, Whisper: 2 } }
+  });
+  await diagnosticService.ready;
+  const inboxDiagnostics = [];
+  diagnosticService.on("inbox_diagnostic", (item) => inboxDiagnostics.push(item));
+  diagnosticSocket.emit({
+    tag: "message", attrs: { from: "123456789@not-msgr", id: "invalid-sender-fixture" }, content: []
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  const failureDiagnostic = inboxDiagnostics.find((item) => item.stage.startsWith("E2EE_NODE_PROCESSING_FAILED:"));
+  assert.ok(failureDiagnostic, "failed inbound node includes its underlying error in the diagnostic stage");
+  assert.match(failureDiagnostic.stage, /Unsupported E2EE sender JID \\[redacted-id\\]@not-msgr/);
+  assert.doesNotMatch(failureDiagnostic.stage, /123456789/, "diagnostic redacts numeric account identifiers");
+  diagnosticService.close();
+
   console.log("Messenger direct/group send, receive, and media fanout fixtures passed");
 })().catch((error) => { console.error(error); process.exitCode = 1; });
