@@ -18,7 +18,7 @@ function applicationTransport(messageApp) {
   const protocol = new ProtoWriter().bytes(1, integral).build();
   return new ProtoWriter().bytes(1, payload).bytes(2, protocol).build();
 }
-function textTransport(text) {
+function textTransport(text, withGroupDistribution = false) {
   const messageText = new ProtoWriter().string(1, text).build();
   const content = new ProtoWriter().bytes(1, messageText).build();
   const payload = new ProtoWriter().bytes(1, content).build();
@@ -31,7 +31,10 @@ function textTransport(text) {
   const app = new ProtoWriter().bytes(1, application).var(3, 0).build();
   const dsm = new ProtoWriter().string(1, "111111111.0@msgr").string(2, "fixture-phash").build();
   const integral = new ProtoWriter().bytes(1, Buffer.from([1, 2, 3])).bytes(2, dsm).build();
-  const protocol = new ProtoWriter().bytes(1, integral).build();
+  const ancillary = withGroupDistribution
+    ? new ProtoWriter().bytes(2, new ProtoWriter().string(1, "123-456@g.us").bytes(2, Buffer.from("fixture-skdm")).build()).build()
+    : new ProtoWriter().build();
+  const protocol = new ProtoWriter().bytes(1, integral).bytes(2, ancillary).build();
   return new ProtoWriter().bytes(1, app).bytes(2, protocol).build();
 }
 let incomingTransport = textTransport("decrypted inbound");
@@ -377,7 +380,7 @@ const runtime = {
 
   const dmOnlyReceived = [];
   dmOnlyService.on("message", (message) => dmOnlyReceived.push(message));
-  incomingTransport = textTransport("direct inbound without group APIs");
+  incomingTransport = textTransport("direct inbound without group APIs", true);
   dmOnlySocket.emit({
     tag: "message",
     attrs: { from: "987654321.17@msgr", id: "incoming-dm-only", t: "1700000020" },
