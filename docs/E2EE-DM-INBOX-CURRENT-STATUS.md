@@ -1,14 +1,14 @@
-## Beta.10 diagnostic candidate — Messenger PreKey IQ response visibility (2026-11-29)
+## Beta.11 diagnostic candidate — Messenger PreKey IQ response visibility (2026-11-29)
 
 - Added privacy-safe diagnostics in `src/domains/e2ee/messenger-peer-directory.ts` for missing required `user` or `key` nodes in Messenger PreKey IQ responses.
 - The error now reports which required node is missing and a sanitized node-tag shape. It does not log identity-key bytes, signed-prekey material, signatures, ciphertext, or binary payload contents.
 - Added regression tests for a response missing `user` and a response missing `key`; optional one-time PreKey behavior remains unchanged.
-- CI passed for diagnostic commits `fbc26b92a2af2ae73f71b58166db509723e5ec50` and `e911165c148523760298a117db047370137bc559` in run [46258652712](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46258652712). The beta.10 metadata commit still requires its own CI run.
+- CI passed for diagnostic commits `fbc26b92a2af2ae73f71b58166db509723e5ec50` and `e911165c148523760298a117db047370137bc559` in run [46258652712](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46258652712). The beta.11 metadata commit still requires its own CI run.
 - This candidate provides observability only. It does not claim the live Messenger missing-PreKey issue is fixed. npm publication, Railway deployment, and live diagnostic capture are pending.
 
 ---
 
-## Beta.10 candidate — optional One-Time PreKey response parser fix (2026-11-29)
+## Beta.11 candidate — optional One-Time PreKey response parser fix (2026-11-29)
 
 - Live Railway diagnostics captured the Messenger IQ response shape `iq[list[user[registration,type,identity,skey]]]`, lacking the entire `key` node/container.
 - Source inspection found the parser rejected a missing `keyRoot` before bundle construction even though one-time PreKey itself was optional downstream.
@@ -17,13 +17,13 @@
 - CI passed for commit `ecc9568aa38c8a565cc9a1d514914855a901676a` in run [46261091631](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46261091631).
 - Live Messenger outgoing reply acceptance is still pending; no publication or deployment is claimed.
 
-## Beta.10 diagnostic candidate — sanitized Messenger PreKey response diagnostics (2026-11-29)
+## Beta.11 diagnostic candidate — sanitized Messenger PreKey response diagnostics (2026-11-29)
 
 - Corrected the libsignal v0.70.0 argument order for `processPreKeyBundle`, `signalEncrypt`, `signalDecrypt`, and `signalDecryptPreKey`. The extra local `ProtocolAddress` had shifted the store arguments and caused the native `getSession` callback error `failed to downcast any to function`.
 - Corrected `IdentityKeyStoreAdapter.saveIdentity` to return the boolean expected by libsignal; made `getExistingSessions` tolerate absent session records.
 - Added a real two-runtime libsignal round-trip covering PreKey session establishment, encrypted DM delivery/decryption, encrypted reply, and reply decryption.
-- Diagnostic commits `fbc26b92a2af2ae73f71b58166db509723e5ec50` and `e911165c148523760298a117db047370137bc559` passed OmegA-FCA CI run [46258652712](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46258652712). The beta.10 metadata/documentation commit will receive its own CI validation.
-- Beta.10 is a diagnostic release candidate only. It has not been published or deployed. Railway must run this build and capture a real Messenger PreKey IQ response before the missing-bundle cause can be identified. Live outgoing encrypted-reply acceptance remains pending.
+- Diagnostic commits `fbc26b92a2af2ae73f71b58166db509723e5ec50` and `e911165c148523760298a117db047370137bc559` passed OmegA-FCA CI run [46258652712](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46258652712). The beta.11 metadata/documentation commit will receive its own CI validation.
+- Beta.11 is a diagnostic release candidate only. It has not been published or deployed. Railway must run this build and capture a real Messenger PreKey IQ response before the missing-bundle cause can be identified. Live outgoing encrypted-reply acceptance remains pending.
 
 ## Source fix — libsignal 0.70 direct-message API argument alignment (2026-11-29)
 
