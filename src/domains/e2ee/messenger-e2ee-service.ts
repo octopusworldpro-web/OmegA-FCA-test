@@ -237,9 +237,9 @@ export class MessengerE2EEService extends EventEmitter {
   private unsubscribe: () => void = () => {};
   private unsubscribeClose: () => void = () => {};
   readonly ready: Promise<void>;
-  private readonly groupKeys: ReturnType<typeof createSignalGroupKeyManager>;
+  private groupKeys?: ReturnType<typeof createSignalGroupKeyManager>;
   private readonly directMedia: ReturnType<typeof createSignalEncryptedDirectMediaMessaging>;
-  private readonly groupMedia: ReturnType<typeof createSignalEncryptedGroupMediaMessaging>;
+  private groupMedia?: ReturnType<typeof createSignalEncryptedGroupMediaMessaging>;
   private readonly pendingMessageAcks = new Map<string, { resolve: () => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout>; stanza: Buffer; attempts: number }>();
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectAttempts = 0;
@@ -254,28 +254,6 @@ export class MessengerE2EEService extends EventEmitter {
     this.local = { name: options.accountId, deviceId: options.localDeviceId };
     this.peers = createMessengerSignalPeerManager(options.runtime, options.socket, options.signal);
     this.directory = this.peers.directory;
-    this.groupKeys = createSignalGroupKeyManager({
-      store: options.runtime.store,
-      groups: options.runtime.groups,
-      listMemberDevices: async (groupId, localSender) => {
-        const members = await this.getGroupParticipants(groupId);
-        const devices: SignalPeerAddress[] = [];
-        for (const jid of members) {
-          const user = jidAddress(jid).name;
-          devices.push(...await this.directory.listDevices(user));
-        }
-        devices.push(...await this.directory.listDevices(localSender.name));
-        return [...new Map(devices.map((device) => [`${device.name}.${device.deviceId}`, device])).values()]
-          .filter((d) => !(d.name === localSender.name && d.deviceId === localSender.deviceId));
-      },
-      sendDistribution: async (recipient, distribution) => {
-        await this.peers.ensureSession(recipient);
-        const transport = makeTransport(undefined, { groupId: distribution.groupId, bytes: Buffer.from(distribution.body, "base64") },
-          recipient.name === this.local.name ? { destinationJid: distribution.groupId, phash: "" } : undefined);
-        const encrypted = await options.runtime.directMessages.encrypt(recipient, transport);
-        await this.sendDirectCiphertext(recipient, encrypted.type, Buffer.from(encrypted.body, "base64"));
-      }
-    });
     this.directMedia = createSignalEncryptedDirectMediaMessaging({
       signal: options.runtime.directMessages,
       sendEnvelope: async (_peerId, remote, envelope) => {
@@ -284,18 +262,64 @@ export class MessengerE2EEService extends EventEmitter {
         await this.sendDirectCiphertext(remote, encrypted.type, Buffer.from(encrypted.body, "base64"));
       }
     });
-    const groupMediaEngine = createSignalEncryptedGroupMedia(options.runtime.groups);
-    this.groupMedia = createSignalEncryptedGroupMediaMessaging({
-      media: {
-        encryptAndUpload: groupMediaEngine.encryptAndUpload,
-        downloadAndDecrypt: (descriptor, download, expected) =>
-          groupMediaEngine.downloadAndDecrypt(descriptor, (item) => download(item, undefined), expected)
-      },
-      sendEnvelope: async (groupId, envelope) => { await this.sendGroupText(groupId, JSON.stringify(envelope)); }
-    });
     this.attachSocket(options.socket);
     this.ready = this.startup();
     this.ready.catch((error) => this.emit("e2ee_error", error instanceof Error ? error : new Error(String(error))));
+  }
+
+  /** Resolve optional Sender-Key support only when a group operation is requested. */
+  private getGroupRuntime(): SignalE2EERuntime["groups"] {
+    try {
+      const groups = this.options.runtime.groups;
+      if (!groups) throw new Error("Sender-Key runtime is not available");
+      return groups;
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      throw new Error(`Messenger E2EE group operations are unavailable: ${detail}`);
+    }
+  }
+
+  private getGroupKeys(): ReturnType<typeof createSignalGroupKeyManager> {
+    if (!this.groupKeys) {
+      this.groupKeys = createSignalGroupKeyManager({
+        store: this.options.runtime.store,
+        groups: this.getGroupRuntime(),
+        listMemberDevices: async (groupId, localSender) => {
+          const members = await this.getGroupParticipants(groupId);
+          const devices: SignalPeerAddress[] = [];
+          for (const jid of members) {
+            const user = jidAddress(jid).name;
+            devices.push(...await this.directory.listDevices(user));
+          }
+          devices.push(...await this.directory.listDevices(localSender.name));
+          return [...new Map(devices.map((device) => [`${device.name}.${device.deviceId}`, device])).values()]
+            .filter((d) => !(d.name === localSender.name && d.deviceId === localSender.deviceId));
+        },
+        sendDistribution: async (recipient, distribution) => {
+          await this.peers.ensureSession(recipient);
+          const transport = makeTransport(undefined, { groupId: distribution.groupId, bytes: Buffer.from(distribution.body, "base64") },
+            recipient.name === this.local.name ? { destinationJid: distribution.groupId, phash: "" } : undefined);
+          const encrypted = await this.options.runtime.directMessages.encrypt(recipient, transport);
+          await this.sendDirectCiphertext(recipient, encrypted.type, Buffer.from(encrypted.body, "base64"));
+        }
+      });
+    }
+    return this.groupKeys;
+  }
+
+  private getGroupMedia(): ReturnType<typeof createSignalEncryptedGroupMediaMessaging> {
+    if (!this.groupMedia) {
+      const groupMediaEngine = createSignalEncryptedGroupMedia(this.getGroupRuntime());
+      this.groupMedia = createSignalEncryptedGroupMediaMessaging({
+        media: {
+          encryptAndUpload: groupMediaEngine.encryptAndUpload,
+          downloadAndDecrypt: (descriptor, download, expected) =>
+            groupMediaEngine.downloadAndDecrypt(descriptor, (item) => download(item, undefined), expected)
+        },
+        sendEnvelope: async (groupId, envelope) => { await this.sendGroupText(groupId, JSON.stringify(envelope)); }
+      });
+    }
+    return this.groupMedia;
   }
 
   private attachSocket(socket: MessengerNoiseSocket): void {
@@ -417,7 +441,7 @@ export class MessengerE2EEService extends EventEmitter {
     const current = await this.groupMemberDeviceSnapshot(groupJid, participants);
     const previous = store.getGroupMembershipSnapshot(groupJid) as string[] | undefined;
     if (previous && JSON.stringify([...previous].sort()) !== JSON.stringify(current)) {
-      await this.groupKeys.syncMembership(groupJid, this.local);
+      await this.getGroupKeys().syncMembership(groupJid, this.local);
       this.emit("group_membership_changed", { groupJid, previous: [...previous].sort(), current });
     }
     await store.setGroupMembershipSnapshot(groupJid, current);
@@ -437,7 +461,7 @@ export class MessengerE2EEService extends EventEmitter {
   }
 
   async syncGroupMembership(groupJid: string): Promise<void> {
-    await this.groupKeys.syncMembership(groupJid, this.local);
+    await this.getGroupKeys().syncMembership(groupJid, this.local);
     const participants = await this.getGroupParticipants(groupJid);
     const store = this.options.runtime.store as any;
     if (typeof store.setGroupMembershipSnapshot === "function") {
@@ -586,7 +610,7 @@ export class MessengerE2EEService extends EventEmitter {
     };
     const { messageApp, frankingTag } = buildMessengerMediaApplication(fields);
     const transport = makeTransport(messageApp);
-    const encryptedGroup = await this.groupKeys.encrypt(groupJid, this.local, transport);
+    const encryptedGroup = await this.getGroupKeys().encrypt(groupJid, this.local, transport);
     const deviceJids: string[] = [];
     for (const member of [...participants, `${this.local.name}.0@msgr`]) {
       const user = jidAddress(member).name;
@@ -636,7 +660,7 @@ export class MessengerE2EEService extends EventEmitter {
     download: (descriptor: any, upload: unknown) => Promise<Uint8Array | Buffer>,
     expected?: { groupId?: string; sender?: SignalPeerAddress }
   ): Promise<Buffer> {
-    return this.groupMedia.receive(envelope, download, expected);
+    return this.getGroupMedia().receive(envelope, download, expected);
   }
 
   async sendDirectText(peerId: string, text: string): Promise<string> {
@@ -685,7 +709,7 @@ export class MessengerE2EEService extends EventEmitter {
     await this.refreshGroupMembership(groupJid, participants);
     const { messageApp, frankingTag } = makeTextApplication(text);
     const transport = makeTransport(messageApp);
-    const encrypted = await this.groupKeys.encrypt(groupJid, this.local, transport);
+    const encrypted = await this.getGroupKeys().encrypt(groupJid, this.local, transport);
     const deviceJids: string[] = [];
     for (const member of [...participants, `${this.local.name}.0@msgr`]) {
       const user = jidAddress(member).name;
@@ -866,7 +890,7 @@ export class MessengerE2EEService extends EventEmitter {
       const participantPayload = decodeTransport(Buffer.from(dm));
       this.emit("inbox_diagnostic", { stage: "E2EE_PARTICIPANT_TRANSPORT_DECODED" });
       if (participantPayload.skdm) {
-        await this.options.runtime.groups.processDistribution({
+        await this.getGroupRuntime().processDistribution({
           groupId: participantPayload.skdm.groupId, sender, body: participantPayload.skdm.bytes.toString("base64")
         });
         participantProcessed = true;
@@ -909,7 +933,7 @@ export class MessengerE2EEService extends EventEmitter {
     let plaintext: Buffer;
     if (mainEnc.attrs.type === "skmsg") {
       const groupCipher = { groupId: from, sender, body: Buffer.from(mainEnc.content).toString("base64") };
-      plaintext = Buffer.from(await this.options.runtime.groups.decrypt(groupCipher));
+      plaintext = Buffer.from(await this.getGroupRuntime().decrypt(groupCipher));
     } else if (mainEnc.attrs.type === "msg" || mainEnc.attrs.type === "pkmsg") {
       const type = mainEnc.attrs.type === "pkmsg"
         ? (this.options.signal as any).CiphertextMessageType.PreKey
@@ -922,7 +946,7 @@ export class MessengerE2EEService extends EventEmitter {
     const decoded = decodeTransport(plaintext);
     this.emit("inbox_diagnostic", { stage: "E2EE_TRANSPORT_DECODED" });
     if (decoded.skdm) {
-      await this.options.runtime.groups.processDistribution({
+      await this.getGroupRuntime().processDistribution({
         groupId: decoded.skdm.groupId, sender, body: decoded.skdm.bytes.toString("base64")
       });
     }
