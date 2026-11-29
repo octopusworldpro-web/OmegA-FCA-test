@@ -1,4 +1,4 @@
-name: Publish to npm with provenance
+name: Publish to npm from private repository
 
 on:
   workflow_dispatch:
@@ -8,7 +8,6 @@ on:
 
 permissions:
   contents: read
-  id-token: write
 
 jobs:
   publish:
@@ -49,13 +48,13 @@ jobs:
             exit 1
           fi
 
-      - name: Publish public package with provenance
+      - name: Publish public package without provenance
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           VERSION="$(node -e 'process.stdout.write(require("./package.json").version)')"
           if [[ "$VERSION" == *-* ]]; then
-            npm publish --tag beta --provenance --access public
+            npm publish --tag beta --access public
           else
-            npm publish --tag latest --provenance --access public
+            npm publish --tag latest --access public
           fi
