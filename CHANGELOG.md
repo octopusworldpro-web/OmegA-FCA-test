@@ -1,3 +1,21 @@
+## [0.2.4-beta.9] - 2026-11-29
+
+### Fixed
+- Align all direct-message libsignal v0.70.0 calls with the official API argument order; remove the extra local ProtocolAddress that shifted native store arguments and caused the `getSession` callback downcast failure.
+- Return the boolean required by libsignal from `IdentityKeyStoreAdapter.saveIdentity`.
+- Make `SessionStoreAdapter.getExistingSessions` return only available sessions instead of failing when a requested session is absent.
+
+### Tests
+- Add a real two-runtime libsignal integration round-trip: PreKey session establishment, Alice-to-Bob encrypted DM/decrypt, and Bob-to-Alice encrypted reply/decrypt.
+- Update FCA API argument-order fixtures and callback/session-store regression coverage.
+
+### Validation and release boundary
+- Source fix commit [a67dae5](https://github.com/octopusworldpro-web/OmegA-FCA-test/commit/a67dae5cbb8e750ed820b55b5efb476fff0dbcab) passed Node.js 20 and 22 CI, including dependency/security audit, full tests, TypeScript, lint, and npm package dry-run ([run 46252373409](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46252373409)).
+- The beta.9 metadata/documentation commit is being validated separately by its own CI run.
+- This validates the libsignal runtime round-trip, not live Facebook Messenger interoperability. npm publication, Railway redeployment, and live Inbox DM acceptance remain pending.
+
+---
+
 ## [0.2.4-beta.8] - 2026-11-29
 
 ### Changed
