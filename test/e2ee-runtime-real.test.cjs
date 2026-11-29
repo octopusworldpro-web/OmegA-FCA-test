@@ -38,6 +38,7 @@ const { createE2EEBootstrap, createSignalE2EERuntime, MessengerE2EEService } = r
       onNode(fn) { socketListeners.add(fn); return () => socketListeners.delete(fn); },
       onClose() { return () => {}; },
       async sendFrame() {},
+      async sendIQ() { throw new Error("unexpected IQ during DM-only startup fixture"); },
       close() { socketListeners.clear(); }
     };
     const service = new MessengerE2EEService({
