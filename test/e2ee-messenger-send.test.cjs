@@ -413,7 +413,7 @@ const runtime = {
   await new Promise((resolve) => setImmediate(resolve));
   const failureDiagnostic = inboxDiagnostics.find((item) => item.stage.startsWith("E2EE_NODE_PROCESSING_FAILED:"));
   assert.ok(failureDiagnostic, "failed inbound node includes its underlying error in the diagnostic stage");
-  assert.match(failureDiagnostic.stage, /Unsupported E2EE sender JID \\[redacted-id\\]@not-msgr/);
+  assert.ok(failureDiagnostic.stage.includes("Unsupported E2EE sender JID [redacted-id]@not-msgr"));
   assert.doesNotMatch(failureDiagnostic.stage, /123456789/, "diagnostic redacts numeric account identifiers");
   diagnosticService.close();
 
