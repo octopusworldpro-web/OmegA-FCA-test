@@ -10,7 +10,7 @@
   <img src="https://img.shields.io/badge/VERSION-0.2.4--beta.9-7C3AED?style=for-the-badge&logo=semver&logoColor=white" alt="Version 0.2.4-beta.9" />
   <img src="https://img.shields.io/badge/NODE.JS-20%2B-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js 20+" />
   <img src="https://img.shields.io/badge/LICENSE-AGPL--3.0--or--later-EA580C?style=for-the-badge" alt="AGPL-3.0-or-later" />
-  <img src="https://img.shields.io/badge/STATUS-Stable%20Release-16A34A?style=for-the-badge&logo=githubactions&logoColor=white" alt="Stable release" />
+  <img src="https://img.shields.io/badge/STATUS-Beta%20Candidate-7C3AED?style=for-the-badge&logo=githubactions&logoColor=white" alt="Beta candidate" />
 </p>
 
 <p>
@@ -263,7 +263,7 @@ The test suite contains synthetic checks and an optional live-login test that is
 
 </div>
 
-**OmegA-FCA 0.2.4-beta.7 is a beta candidate; it is not yet published.** Compatibility with every FCA fork is not guaranteed. The source-code commit 43d8ee0 was confirmed by the maintainer as CI-passing. The beta.7 version/lockfile metadata candidate requires its own CI run before publishing. This candidate includes the Direct DM startup decoupling from optional Signal group APIs. Authorized live Facebook login, GoatBot runtime acceptance, and native Messenger Inbox DM/reply interoperability have not yet been verified. Important: authorized live Facebook login, GoatBot runtime acceptance, and native Messenger Inbox DM/reply interoperability have not yet been verified; these checks remain explicitly pending and will be tested after this package release.
+**OmegA-FCA 0.2.4-beta.9 is a beta candidate; it is not yet published.** Compatibility with every FCA fork is not guaranteed. The source fix aligns the libsignal v0.70.0 direct-message API arguments, corrects the identity/session-store callback contracts, and adds a real two-runtime encrypted DM/reply round-trip test. Node.js 20/22 CI passed for the source fix and the preceding beta.8 metadata baseline. The beta.9 metadata update still requires its own CI run before publishing. Authorized live Facebook login, Railway deployment, GoatBot runtime acceptance, and native Messenger Inbox DM/reply interoperability have not yet been verified.
 
 ## <img src="https://img.shields.io/badge/10-SOURCE%20%26%20CREDITS-7B2FF7?style=flat-square" /> Source & attribution
 
