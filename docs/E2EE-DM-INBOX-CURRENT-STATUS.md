@@ -253,3 +253,35 @@ A previous review also identified session-cookie material and credential-like va
 ## Scope boundary
 
 Implementation and deterministic tests remain isolated to this fix branch. Candidate package version is `0.2.4-beta.2`; the final package metadata commit passed CI run `46159468597` on Node.js 20 and 22. The package has not been published. The repository's publish workflow runs on a `v*.*.*` tag and requires the `NPM_TOKEN` repository secret; create tag `v0.2.4-beta.2` to trigger npm's `beta` dist-tag publish. No GoatBot merge, Railway deployment, or production configuration change has been made. Test-branch deployment and live acceptance remain pending.
+
+
+## Latest live DM failure trace and safe diagnostics (2026-11-29)
+
+### Railway evidence
+
+- Deployment: `8e694c2b-7dfb-4225-856b-d8a13571e5b4`
+- GoatBot branch: `fca/e2ee-inbox-fix`
+- GoatBot commit: `6c3aa1e`
+- Build log confirms installed package: `@nirzon-islam/omega-fca@0.2.4-beta.7`
+- Runtime reaches `native Messenger Signal transport and messaging service ready`.
+- For repeated inbound DMs, the observed diagnostic sequence is `NOISE_MESSAGE_RECEIVED` followed by `E2EE_NODE_PROCESSING_FAILED`.
+- The log does not show `E2EE_RECIPIENT_MATCHED`, `E2EE_RECIPIENT_NOT_MATCHED`, or `E2EE_DECRYPT_SUCCEEDED` for those failures.
+- Therefore the current evidence places the failure before the recorded recipient-match/decrypt milestones, but does not yet identify the throwing operation. Do not claim this is a Signal decrypt failure or a sender-JID parsing defect until the underlying exception is observed.
+
+### FCA source trace
+
+In `MessengerE2EEService.handleNode()`, a direct incoming message first derives `senderJid` from `participant || from`, parses it with `jidAddress()`, then scans participant recipient JIDs for the local account/device. Only after a local recipient match does it call the direct Signal decrypt operation. The currently deployed diagnostics did not reveal which of these pre-decrypt operations throws.
+
+### Diagnostic instrumentation added
+
+- `src/domains/e2ee/messenger-e2ee-service.ts` now includes the underlying error name and a bounded, redacted error summary in the `E2EE_NODE_PROCESSING_FAILED` diagnostic stage.
+- Numeric account-like identifiers and long base64-like values are redacted; message bodies, ciphertext, cookies, and keys are not logged.
+- `test/e2ee-messenger-send.test.cjs` includes a regression fixture proving that the failure diagnostic includes the reason while redacting the sender identifier.
+- Source commits: `05df4e302285ba52464784ab521f54572cf478b9` (instrumentation), `9055a6d6a4da7ccad7057e4362756f779804b0f1` (test).
+
+### Validation and next acceptance gate
+
+- The latest diagnostic/test commit has no reported combined CI status yet; CI is pending/unverified.
+- The instrumentation is source-only at this point. It has not been published to npm or deployed to Railway, and no runtime fix is claimed.
+- Next: require green Node.js 20/22 CI, then prepare a new beta candidate; after user-controlled publish/deploy, capture the newly surfaced sanitized error and fix the exact failing operation.
+- Do not reset or delete Signal identity/store data. No GoatBot source/config, Railway deployment, or persistent data was changed by this diagnostic update.
