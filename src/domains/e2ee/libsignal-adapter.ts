@@ -54,7 +54,7 @@ export function createLibsignalStores(signal: Dynamic, store: SignalKeyStore) {
     async getLocalRegistrationId(): Promise<number> {
       return required(store.getRegistrationId(), "registration ID");
     }
-    async saveIdentity(address: Dynamic, key: Dynamic): Promise<number> {
+    async saveIdentity(address: Dynamic, key: Dynamic): Promise<boolean> {
       const addressRecord = addressOf(address);
       const serializedKey = bytesToBase64(key.serialize());
       const wasTrusted = store.isTrustedIdentity(addressRecord, serializedKey);
