@@ -1,3 +1,11 @@
+## Beta.9 candidate — libsignal direct-message processing fix (2026-11-29)
+
+- Corrected the libsignal v0.70.0 argument order for `processPreKeyBundle`, `signalEncrypt`, `signalDecrypt`, and `signalDecryptPreKey`. The extra local `ProtocolAddress` had shifted the store arguments and caused the native `getSession` callback error `failed to downcast any to function`.
+- Corrected `IdentityKeyStoreAdapter.saveIdentity` to return the boolean expected by libsignal; made `getExistingSessions` tolerate absent session records.
+- Added a real two-runtime libsignal round-trip covering PreKey session establishment, encrypted DM delivery/decryption, encrypted reply, and reply decryption.
+- Source commit `a67dae5cbb8e750ed820b55b5efb476fff0dbcab` passed Node.js 20/22 CI run [46252373409](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46252373409). Beta.9 metadata/docs CI run [46252463576](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46252463576) also passed both Node versions, including full tests, typecheck, lint, and package dry-run.
+- Beta.9 is a release candidate only. It has not been published or deployed. Railway live Inbox acceptance is still required to prove real Messenger inbound DM and encrypted reply behavior.
+
 ## Source fix — libsignal 0.70 direct-message API argument alignment (2026-11-29)
 
 - Railway production logs for deployment `1b4441e7-6388-41f7-8172-4cafd14e2f5f` showed `NOISE_MESSAGE_RECEIVED` followed by `getSession` callback failure: `failed to downcast any to function`.
