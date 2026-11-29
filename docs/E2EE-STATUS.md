@@ -35,7 +35,7 @@ A source-level audit of the FCA fix branch identified two independent group-API 
 
 ## Implementation progress — Direct DM group API decoupling (2026-11-29)
 
-The FCA fix branch now contains targeted code and regression-test changes for the two source-level blockers described above: explicit prekey upload projection, lazy group Sender-Key/group-media construction, best-effort persisted-group refresh, and Direct DM preservation when unsupported group metadata accompanies a direct payload. Regression coverage has been added for a throwing lazy group getter, direct send/receive, existing group snapshots, and service startup with the installed libsignal package.
+The FCA fix branch now contains targeted code and regression-test changes for the two source-level blockers described above: explicit prekey upload projection, lazy group Sender-Key/group-media construction, group snapshot refresh deferred until first group use, and Direct DM preservation when unsupported group metadata accompanies a direct payload. Regression coverage has been added for a throwing lazy group getter, direct send/receive, existing group snapshots, and service startup with the installed libsignal package.
 
 **Validation is pending.** No local test output or completed CI result has yet been verified for these commits. The changes are not marked complete, no new beta has been published, and no Railway deployment has been triggered. Railway viewer access remains unavailable, so live Messenger status is unknown. See [the detailed DM investigation](E2EE-DM-INBOX-CURRENT-STATUS.md) for the exact tests and acceptance criteria.
 
