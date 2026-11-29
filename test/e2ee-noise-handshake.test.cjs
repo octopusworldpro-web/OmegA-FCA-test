@@ -19,7 +19,59 @@ const frame = a.encryptFrame(Buffer.from("offline-noise-fixture"));
 assert.equal(b.decryptLengthPrefixedFrame(frame).toString(), "offline-noise-fixture");
 assert.throws(() => b.decryptLengthPrefixedFrame(Buffer.from([0, 0, 0])), /truncated/);
 
-const { generateOmegAX25519KeyPair, deriveOmegAX25519, MessengerNoiseHandshakeState } = fca;
+const { generateOmegAX25519KeyPair, deriveOmegAX25519 } = fca;
+const { createCipheriv, createDecipheriv, createHash, hkdfSync } = require("node:crypto");
+
+// Independent Noise XX peer used as the protocol oracle. It does not share
+// the production handshake-state implementation.
+class ReferenceNoiseHandshakeState {
+  constructor() {
+    const protocolName = Buffer.from("Noise_XX_25519_AESGCM_SHA256\0\0\0\0");
+    assert.equal(protocolName.length, 32);
+    this.handshakeHash = Buffer.from(protocolName);
+    this.chainingKey = Buffer.from(protocolName);
+    this.cipherKey = null;
+    this.nonce = 0;
+    this.mixHash(Buffer.from([0x57, 0x41, 0x06, 0x03]));
+  }
+  mixHash(data) {
+    this.handshakeHash = createHash("sha256").update(Buffer.concat([this.handshakeHash, Buffer.from(data)])).digest();
+  }
+  mixKey(input) {
+    const expanded = Buffer.from(hkdfSync("sha256", Buffer.from(input), this.chainingKey, Buffer.alloc(0), 64));
+    this.chainingKey = Buffer.from(expanded.subarray(0, 32));
+    this.cipherKey = Buffer.from(expanded.subarray(32, 64));
+    this.nonce = 0;
+  }
+  mixDH(privateKey, publicKey) {
+    this.mixKey(deriveOmegAX25519(privateKey, publicKey));
+  }
+  buildNonce() {
+    const nonce = Buffer.alloc(12);
+    nonce.writeUInt32BE(this.nonce++, 8);
+    return nonce;
+  }
+  encrypt(plaintext) {
+    const cipher = createCipheriv("aes-256-gcm", this.cipherKey, this.buildNonce());
+    cipher.setAAD(this.handshakeHash);
+    const body = Buffer.concat([cipher.update(Buffer.from(plaintext)), cipher.final(), cipher.getAuthTag()]);
+    this.mixHash(body);
+    return body;
+  }
+  decrypt(ciphertext) {
+    const data = Buffer.from(ciphertext);
+    const decipher = createDecipheriv("aes-256-gcm", this.cipherKey, this.buildNonce());
+    decipher.setAAD(this.handshakeHash);
+    decipher.setAuthTag(data.subarray(-16));
+    const plaintext = Buffer.concat([decipher.update(data.subarray(0, -16)), decipher.final()]);
+    this.mixHash(data);
+    return plaintext;
+  }
+  finish() {
+    const expanded = Buffer.from(hkdfSync("sha256", Buffer.alloc(0), this.chainingKey, Buffer.alloc(0), 64));
+    return { sendKey: Buffer.from(expanded.subarray(0, 32)), receiveKey: Buffer.from(expanded.subarray(32, 64)) };
+  }
+}
 function readVarint(buf, state) {
   let n = 0, shift = 0;
   while (true) { const b = buf[state.i++]; n |= (b & 127) << shift; if (!(b & 128)) return n; shift += 7; }
@@ -60,7 +112,7 @@ const transport = {
       return Buffer.from(out);
     }
   };
-  const serverState = new MessengerNoiseHandshakeState();
+  const serverState = new ReferenceNoiseHandshakeState();
   const result = await fca.performMessengerNoiseXXHandshake({
     transport: {
       send: simulated.send.bind(simulated),
