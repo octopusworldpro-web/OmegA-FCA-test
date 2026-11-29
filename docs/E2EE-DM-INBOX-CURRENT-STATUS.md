@@ -1,13 +1,62 @@
 # E2EE Direct Message Inbox — Current Investigation
 
-**Status:** beta.3 source implementation carried into beta.4 candidate; live Messenger Inbox acceptance remains pending  
+**Status:** beta.4 is deployed on Railway; live Messenger Inbox initialization fails while authenticating the persisted Signal store  
 **Reviewed:** 2026-11-29  
 **Fix branch:** `fix/e2ee-cat-response-normalization`  
 **Base branch:** `investigation/e2ee-dm-inbox`  
 **Base commit:** `cadb6fe3b1d37c385865ccf862611fe71025f965`  
 **Deployed GoatBot branch:** `test/e2ee-inbox-0.2.4-beta`  
-**Observed deployed package on Railway:** `@nirzon-islam/omega-fca@0.2.4-beta.2` (build confirmed npm beta dist-tag and installed version match)  
-**Prepared candidate:** `@nirzon-islam/omega-fca@0.2.4-beta.4` (same source implementation as beta.3; version and release documentation prepared; fresh CI and live acceptance pending)
+**Observed deployed package on Railway:** `@nirzon-islam/omega-fca@0.2.4-beta.4` (runtime log confirms exact installed version)  
+**Current source branch:** `fix/e2ee-cat-response-normalization` (beta.4 source plus post-beta.4 diagnostic update; new CI pending)
+
+
+## Latest live blocker: Signal store authentication / storage persistence (2026-11-29)
+
+Latest inspected Railway deployment:
+- Deployment: `08051450-e7be-4c43-b62f-33b74e647d54`
+- GoatBot branch: `test/e2ee-inbox-0.2.4-beta`
+- Runtime package: `@nirzon-islam/omega-fca v0.2.4-beta.4`
+- Runtime sequence:
+  ```
+  APPSTATE structure and account identity validated.
+  [E2EE] event=identity.created
+  E2EE initialization skipped; normal FCA remains available:
+    Unsupported state or unable to authenticate data
+  FCA initialization status: failed
+  Native Messenger Inbox transport is unavailable; ordinary MQTT remains active
+  ```
+
+Railway service configuration was inspected directly. It has **no attached persistent volumes**. The runtime reports project root `/`; GoatBot's default storage root therefore resolves to `/data/e2ee`. Device identity and Signal store are currently kept in container-local storage, with no configured Railway volume guaranteeing persistence across deployments.
+
+### Cross-repository source trace
+
+GoatBot `bot/login/e2eeIdentity.js`:
+- Creates or reuses `/data/e2ee/<facebook-account-id>/identity.json`.
+- Stores a 32-byte random encryption key in that identity file and returns it as a Buffer.
+- Passes the account directory and key to FCA through `bot/login/fcaProvider.js`.
+
+FCA `src/domains/e2ee/signal-key-store.ts`:
+- Resolves a directory storage path to `<directory>/signal.store`.
+- Reads the encrypted envelope and derives an AES-256-GCM key from the supplied key.
+- The observed error is thrown when authenticated decryption fails. It indicates key mismatch or encrypted-file integrity/corruption; the runtime logs alone do not distinguish those cases.
+
+FCA `src/domains/e2ee/bootstrap.ts` also creates internal hashed-account metadata under its default `OMEGA_FCA_DATA_DIR`/data path, but the explicit GoatBot `storagePath`, `encryptionKey`, and `localDeviceId` overrides are passed into the bootstrap. The actual Signal store path remains the GoatBot account directory.
+
+### Source changes made after beta.4
+
+- GoatBot now refuses to generate a replacement `identity.json` when `signal.store` exists but its matching identity file is missing. This is a fail-safe: it preserves encrypted data rather than silently creating an unrelated key.
+- Added a GoatBot regression test proving the orphaned `signal.store` remains unchanged and no replacement identity is created.
+- FCA now reports a sanitized, explicit Signal-store authentication error identifying key mismatch or encrypted-file corruption without exposing keys or ciphertext.
+
+These source changes are committed on the existing test/fix branches, but their CI status is not yet verified. They are not included in the already-published beta.4 package.
+
+### Storage migration / data safety
+
+A Railway volume is required for reliable persistence. Do not mount it blindly over `/data/e2ee`, because a mount hides the current container path. Inspect and preserve any current identity/store files before migration. If the matching identity key is missing, an encrypted Signal store cannot be recovered from ciphertext alone. No store deletion, overwrite, or automatic reset was performed.
+
+### Current acceptance status
+
+The live Inbox is **not working**. Beta.4 reaches login but fails before CAT/ICDC, Noise, prekey publication, inbound decrypt, callback dispatch, or encrypted reply. The latest blocker is earlier in initialization than those protocol stages. Do not run another live acceptance claim until the store/key pairing and persistent storage are addressed and CI passes.
 
 ## Previous live blocker
 
