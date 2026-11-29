@@ -285,3 +285,6 @@ In `MessengerE2EEService.handleNode()`, a direct incoming message first derives 
 - The instrumentation is source-only at this point. It has not been published to npm or deployed to Railway, and no runtime fix is claimed.
 - Next: require green Node.js 20/22 CI, then prepare a new beta candidate; after user-controlled publish/deploy, capture the newly surfaced sanitized error and fix the exact failing operation.
 - Do not reset or delete Signal identity/store data. No GoatBot source/config, Railway deployment, or persistent data was changed by this diagnostic update.
+
+
+Diagnostic follow-up: identifier redaction was tightened to use an explicit numeric-run matcher, and the test assertion was simplified to a literal substring check. Commits: `e70310191bc76cba34a938a457420b6016bfdc31` and `cfec65d4a899c7ce29f8f1abcc29a89994db756d`. CI remains unverified; no package publish or Railway deploy has occurred.
