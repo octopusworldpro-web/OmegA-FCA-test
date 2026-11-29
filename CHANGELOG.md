@@ -6,8 +6,9 @@
 - Accept Messenger PreKey IQ responses when the optional One-Time PreKey container is absent, while continuing to validate required registration, identity and signed-prekey data.
 - Add privacy-safe PreKey response-shape diagnostics and suppress only repetitive successful E2EE inbox lifecycle logs: E2EE_TRANSPORT_DECODED, FCA_INBOX_CALLBACK_INVOKED, and E2EE_MESSAGE_EMITTED. Warnings, errors and other diagnostics remain visible.
 - Node.js 20/22 CI run [46263716024](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46263716024) passed dependency/security audit, build and full tests, TypeScript, lint, and package dry-run on both versions.
-- Live Messenger E2EE Inbox reply acceptance remains unverified. Offline libsignal round-trip tests and CI do not establish live Facebook interoperability. DM typing-indicator behavior is deferred for a separate fix.
-- This release does not claim that live E2EE DM/reply, every FCA fork, or the integrating bot runtime has been accepted. No Railway deployment is included in this release preparation.
+- Live incoming E2EE Inbox DM was confirmed in Railway logs: `NOISE_MESSAGE_RECEIVED` → `E2EE_DECRYPT_SUCCEEDED` → `FCA_INBOX_CALLBACK_INVOKED` → `E2EE_MESSAGE_EMITTED`. This is a confirmed live receive/decrypt/delivery success.
+- The separately tested outgoing encrypted-reply path had failed in the captured run at Messenger PreKey response parsing. The optional One-Time PreKey parser fix is covered by CI, but live outgoing reply acceptance after that fix remains unverified. Do not describe the already-confirmed incoming DM path as unverified.
+- DM typing-indicator behavior is deferred for a separate fix. This release does not claim acceptance of every FCA fork or the integrating-bot runtime. No Railway deployment is included in this release preparation.
 
 ### Release boundary
 
