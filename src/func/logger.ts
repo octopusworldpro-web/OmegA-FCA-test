@@ -156,6 +156,11 @@ async function ensureUiLibs() {
 function logLine(text: string, type?: string) {
   const level = String(type || "info").toLowerCase() as LogLevel;
   const message = String(text ?? "");
+  // Suppress repetitive successful E2EE inbox lifecycle stages; keep errors and other diagnostics visible.
+  if (level !== "warn" && level !== "error" && message.startsWith("E2EE inbox stage: ")) {
+    const stage = message.slice("E2EE inbox stage: ".length).trim();
+    if (["E2EE_TRANSPORT_DECODED", "FCA_INBOX_CALLBACK_INVOKED", "E2EE_MESSAGE_EMITTED"].includes(stage)) return;
+  }
   const styles = makeStyles(getTheme());
   const ts = styles.time(`[${getTimestamp()}]`);
   const theme = getTheme();
