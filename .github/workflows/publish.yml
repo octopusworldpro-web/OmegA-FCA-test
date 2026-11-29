@@ -50,13 +50,21 @@ jobs:
             exit 1
           fi
 
-      - name: Publish public package without provenance
+      - name: Publish package and synchronize dist-tag
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           VERSION="$(node -e 'process.stdout.write(require("./package.json").version)')"
           if [[ "$VERSION" == *-* ]]; then
-            npm publish --tag beta --access public
+            DIST_TAG="beta"
           else
-            npm publish --tag latest --access public
+            DIST_TAG="latest"
           fi
+
+          if npm view "@nirzon-islam/omega-fca@$VERSION" version >/dev/null 2>&1; then
+            echo "Version $VERSION is already published; synchronizing $DIST_TAG dist-tag."
+          else
+            npm publish --tag "$DIST_TAG" --access public
+          fi
+
+          npm dist-tag add "@nirzon-islam/omega-fca@$VERSION" "$DIST_TAG"
