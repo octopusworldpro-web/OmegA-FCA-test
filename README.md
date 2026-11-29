@@ -263,7 +263,7 @@ The test suite contains synthetic checks and an optional live-login test that is
 
 </div>
 
-**OmegA-FCA 0.2.4-beta.11 is a beta candidate; it is not yet published.** Compatibility with every FCA fork is not guaranteed. The source fix aligns the libsignal v0.70.0 direct-message API arguments, corrects the identity/session-store callback contracts, and adds a real two-runtime encrypted DM/reply round-trip test. Node.js 20/22 CI passed for the source fix and the preceding beta.8 metadata baseline. The beta.9 metadata update still requires its own CI run before publishing. Authorized live Facebook login, Railway deployment, GoatBot runtime acceptance, and native Messenger Inbox DM/reply interoperability have not yet been verified.
+**OmegA-FCA 0.2.4 stable release candidate.** Package and lockfile metadata are synchronized to 0.2.4. The latest source/log-cleanup commit passed GitHub Actions on Node.js 20 and 22 (run [46263716024](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46263716024)): dependency/security audit, build and full tests, TypeScript, lint, and package dry-run. The release includes optional One-Time PreKey container handling, privacy-safe PreKey response diagnostics, and suppression of three repetitive successful E2EE inbox lifecycle logs while retaining warnings/errors. Live Facebook login, native Messenger E2EE Inbox DM/reply acceptance, and integrating-bot runtime acceptance remain unverified; offline tests and CI do not prove live Messenger interoperability. DM typing-indicator behavior is deferred. No Railway deployment or npm publication is included in this preparation.
 
 ## <img src="https://img.shields.io/badge/10-SOURCE%20%26%20CREDITS-7B2FF7?style=flat-square" /> Source & attribution
 
