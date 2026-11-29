@@ -1,16 +1,16 @@
-## Beta.10 candidate — optional One-Time PreKey node fix (2026-11-29)
+## Beta.11 candidate — optional One-Time PreKey node fix (2026-11-29)
 
 - Live response shape lacked the entire `key` container while including `user` and signed-prekey metadata. Parser previously rejected that response prematurely.
 - `fetchPreKeyBundle()` now accepts missing optional One-Time PreKey container; required registration, identity and signed-prekey validation remains in place.
 - Regression fixture covers no one-time key container; CI passed for commit `ecc9568aa38c8a565cc9a1d514914855a901676a` run [46261091631](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46261091631).
 - Live encrypted reply remains unverified until deployment and Messenger acceptance test.
 
-## Beta.10 diagnostic candidate — Messenger PreKey IQ response visibility (2026-11-29)
+## Beta.11 diagnostic candidate — Messenger PreKey IQ response visibility (2026-11-29)
 
 - Added privacy-safe diagnostics for missing required `user` or `key` nodes in Messenger PreKey IQ responses.
 - Diagnostics report the missing node and sanitized response node-tag shape only; cryptographic key material, signatures, ciphertext, and binary payload contents are not logged.
 - Added regression tests for missing-`user` and missing-`key` response shapes. Existing optional one-time PreKey behavior and session/message logic are unchanged.
-- Diagnostic implementation and regression-test commits `fbc26b92a2af2ae73f71b58166db509723e5ec50` and `e911165c148523760298a117db047370137bc559` passed CI run [46258652712](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46258652712). The beta.10 metadata commit requires its own CI validation.
+- Diagnostic implementation and regression-test commits `fbc26b92a2af2ae73f71b58166db509723e5ec50` and `e911165c148523760298a117db047370137bc559` passed CI run [46258652712](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46258652712). The beta.11 metadata commit requires its own CI validation.
 - This is an observability candidate, not a confirmed fix for live Messenger outgoing E2EE replies. Publication, Railway deployment, and live response capture remain pending.
 
 ---
