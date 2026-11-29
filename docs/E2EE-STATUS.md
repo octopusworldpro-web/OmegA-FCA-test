@@ -1,5 +1,25 @@
 # OmegA-FCA E2EE — Current Status
 
+## Source audit — Direct DM startup blockers (2026-11-29)
+
+A source-level audit of the FCA fix branch identified two independent group-API coupling defects that can prevent the Messenger Direct DM path from starting. This is a code diagnosis, not a current Railway log observation: Railway viewer access is unavailable, so the deployed package and live failure stage remain unverified.
+
+1. **Prekey publisher evaluates the lazy group getter.** `publishFacebookPreKeys` builds its upload runtime with object spread (`{ ...runtime, preKeys: pendingPreKeys }`). The runtime exposes `groups` as a lazy getter; spreading the runtime evaluates it. The prekey IQ builder needs only registration ID, identity key, signed prekey, pending prekeys, and no group sender-key implementation. Change to an explicit projection and add a regression fixture whose `groups` getter throws.
+2. **Messenger service eagerly constructs group engines.** `MessengerE2EEService` constructor accesses `runtime.groups` to create Sender-Key and group-media engines before Direct DM can start. The installed `@signalapp/libsignal-client@0.70.0` does not export the legacy `GroupSessionBuilder` and `SenderKeyName` APIs expected by the current group adapter. Make group facilities lazy/optional; Direct DM startup and direct send/receive must not touch the group getter. Existing persisted group snapshots must not make startup fail. Group-only operations should return a clear unsupported-capability error when no compatible adapter is available.
+
+### Approved implementation and regression-test scope
+
+- [ ] Replace prekey upload runtime spread with an explicit field projection; verify IQ upload and acknowledgement still work when `runtime.groups` throws.
+- [ ] Lazily initialize group Sender-Key and group-media engines; do not access group APIs during service construction or Direct DM startup.
+- [ ] Guard group snapshot refresh so legacy stored group snapshots cannot block Direct DM startup.
+- [ ] Preserve existing group functionality when a compatible group adapter is present; fail group-only calls clearly when it is absent.
+- [ ] Add a real installed-libsignal regression test for service startup without group exports.
+- [ ] Add/extend Direct DM tests for receive/decrypt callback and encrypted send/ack path under unavailable group APIs.
+- [ ] Run build, full tests, typecheck, lint, and CI; record exact results before claiming the fix complete.
+
+**Safety boundary:** FCA branch only. No GoatBot source/config change, no Railway deploy/restart, no npm publish, no identity/store reset, and no credential operation is included in this fix task. Live acceptance remains blocked until Railway access is restored and a real Messenger DM produces exactly one encrypted reply.
+
+
 **Current Inbox runtime:** NOT VERIFIED after Beta.6 publication; live status unknown because Railway viewer permission is unavailable  
 **Latest published package:** `@nirzon-islam/omega-fca@0.2.4-beta.6` (npm beta dist-tag; current Railway install not verified)  
 **Current investigation:** [E2EE-DM-INBOX-CURRENT-STATUS.md](E2EE-DM-INBOX-CURRENT-STATUS.md)  
