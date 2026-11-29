@@ -33,6 +33,12 @@ A source-level audit of the FCA fix branch identified two independent group-API 
 - Required next action: restore Railway viewer access, inspect current deploy logs, then verify CAT → ICDC → Noise → prekey ack → inbound decrypt → FCA callback → GoatBot dispatch → encrypted reply.
 - Do not claim DM success until one real authorized Messenger DM produces exactly one encrypted reply.
 
+## Implementation progress — Direct DM group API decoupling (2026-11-29)
+
+The FCA fix branch now contains targeted code and regression-test changes for the two source-level blockers described above: explicit prekey upload projection, lazy group Sender-Key/group-media construction, best-effort persisted-group refresh, and Direct DM preservation when unsupported group metadata accompanies a direct payload. Regression coverage has been added for a throwing lazy group getter, direct send/receive, existing group snapshots, and service startup with the installed libsignal package.
+
+**Validation is pending.** No local test output or completed CI result has yet been verified for these commits. The changes are not marked complete, no new beta has been published, and no Railway deployment has been triggered. Railway viewer access remains unavailable, so live Messenger status is unknown. See [the detailed DM investigation](E2EE-DM-INBOX-CURRENT-STATUS.md) for the exact tests and acceptance criteria.
+
 ## Important distinction
 
 The four-step E2EE roadmap records offline source, integration, fixture, and CI implementation scope. Those checks do not prove live Facebook/Messenger interoperability. Historical Railway deployments failed during Messenger Inbox initialization. Beta.6 is now published, but the current Railway deployment and its failure stage cannot be checked with the connected account (viewer role missing).
