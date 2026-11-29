@@ -1,13 +1,13 @@
 # E2EE Direct Message Inbox — Current Investigation
 
-**Status:** `0.2.4-beta.5` published to npm `beta` dist-tag; Node 20/22 CI passed; live Messenger Inbox remains unaccepted  
+**Status:** Live Messenger E2EE fails during Noise handshake; FCA protocol-initialization correction prepared; CI and live acceptance pending  
 **Reviewed:** 2026-11-29  
-**Fix branch:** `fix/e2ee-cat-response-normalization`  
+**Fix branch:** `investigation/e2ee-noise-protocol-init-fix` (validation branch; based on prior FCA E2EE work)  
 **Base branch:** `investigation/e2ee-dm-inbox`  
 **Base commit:** `cadb6fe3b1d37c385865ccf862611fe71025f965`  
 **Deployed GoatBot branch:** `test/e2ee-inbox-0.2.4-beta`  
 **Observed deployed package on Railway:** `@nirzon-islam/omega-fca@0.2.4-beta.4` (runtime log confirms exact installed version)  
-**Current source branch:** `fix/e2ee-cat-response-normalization` (`0.2.4-beta.5` published; stage-specific diagnostics included; live validation pending)
+**Current source branch:** `investigation/e2ee-noise-protocol-init-fix` (Noise 32-byte protocol-name initialization corrected in source; independent-peer regression test added; no package published)
 
 
 ## Latest Railway failure and confirmed Noise initialization defect (2026-11-29)
