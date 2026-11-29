@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
-const { createE2EEBootstrap, createSignalE2EERuntime } = require("../dist/index.js");
+const { createE2EEBootstrap, createSignalE2EERuntime, MessengerE2EEService } = require("../dist/index.js");
 
 (async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "omega-real-libsignal-"));
@@ -30,6 +30,28 @@ const { createE2EEBootstrap, createSignalE2EERuntime } = require("../dist/index.
     assert.ok(first.signedPreKey.signature);
     assert.equal(first.preKeys.length, 25);
     assert.equal(first.kyberPreKeys.length, 1);
+
+    // The installed libsignal build lacks the legacy group Sender-Key API.
+    // Messenger service startup and Direct DM readiness must not evaluate that lazy getter.
+    const socketListeners = new Set();
+    const socket = {
+      onNode(fn) { socketListeners.add(fn); return () => socketListeners.delete(fn); },
+      onClose() { return () => {}; },
+      async sendFrame() {},
+      close() { socketListeners.clear(); }
+    };
+    const service = new MessengerE2EEService({
+      accountId: "real-account-001",
+      localDeviceId: first.localDeviceId,
+      runtime: first,
+      socket,
+      signal: bootstrap.signal
+    });
+    await service.ready;
+    assert.throws(() => first.groups, /Sender-Key|group|compatible/i,
+      "fixture confirms the installed package has no compatible group adapter");
+    service.close();
+
     const snapshot = {
       registrationId: first.registrationId,
       identityKey: first.identityKey,
