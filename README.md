@@ -233,7 +233,7 @@ The compatibility audit is still in progress. integrating bot's `sessionGuard()`
 
 ## <img src="https://img.shields.io/badge/07-E2EE%20STATUS-607D8B?style=flat-square" /> End-to-end encryption status
 
-The source includes an opt-in native Messenger E2EE path: account-scoped Signal state, authenticated CAT/ICDC and Noise key-sync integration, peer-device discovery, direct/group encrypted text, durable encrypted outbox recovery, Sender Key rotation, and native encrypted image/video/audio/document media transport. **Steps 1–4 are verified complete for offline source, integration, fixture, and CI scope.** Live Facebook device, message, and media-CDN interoperability remains deferred and unverified; this beta does not claim live E2EE acceptance or production readiness. See [the canonical E2EE roadmap](docs/E2EE-ROADMAP.md) and [current implementation status](docs/E2EE-STATUS.md).
+The source includes an opt-in native Messenger E2EE path: account-scoped Signal state, authenticated CAT/ICDC and Noise key-sync integration, peer-device discovery, direct/group encrypted text, durable encrypted outbox recovery, Sender Key rotation, and native encrypted image/video/audio/document media transport. **Live incoming E2EE Inbox DM has been confirmed:** Railway logs showed `NOISE_MESSAGE_RECEIVED` → `E2EE_DECRYPT_SUCCEEDED` → `FCA_INBOX_CALLBACK_INVOKED` → `E2EE_MESSAGE_EMITTED`. The separate live outgoing encrypted-reply path was still failing in the captured run; the later optional One-Time PreKey parser fix has CI coverage, but post-fix live reply acceptance is not yet confirmed. This distinction does not negate the confirmed incoming E2EE success. See [the canonical E2EE roadmap](docs/E2EE-ROADMAP.md) and [current implementation status](docs/E2EE-STATUS.md).
 
 ## <img src="https://img.shields.io/badge/08-DEVELOPMENT-00B8D9?style=flat-square" /> Development & checks
 
@@ -259,11 +259,11 @@ The test suite contains synthetic checks and an optional live-login test that is
 | FCA API compatibility | In progress |
 | OmegA-integrating bot integration | Pending acceptance tests |
 | Authorized Facebook live login | Not yet verified |
-| Native E2EE | Offline source/fixture scope complete; live interoperability unverified |
+| Native E2EE | Live incoming E2EE Inbox DM confirmed; outgoing encrypted reply post-fix pending live verification |
 
 </div>
 
-**OmegA-FCA 0.2.4 stable release candidate.** Package and lockfile metadata are synchronized to 0.2.4. The latest source/log-cleanup commit passed GitHub Actions on Node.js 20 and 22 (run [46263716024](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46263716024)): dependency/security audit, build and full tests, TypeScript, lint, and package dry-run. The release includes optional One-Time PreKey container handling, privacy-safe PreKey response diagnostics, and suppression of three repetitive successful E2EE inbox lifecycle logs while retaining warnings/errors. Live Facebook login, native Messenger E2EE Inbox DM/reply acceptance, and integrating-bot runtime acceptance remain unverified; offline tests and CI do not prove live Messenger interoperability. DM typing-indicator behavior is deferred. No Railway deployment or npm publication is included in this preparation.
+**OmegA-FCA 0.2.4 stable release candidate.** Package and lockfile metadata are synchronized to 0.2.4. The latest source/log-cleanup commit passed GitHub Actions on Node.js 20 and 22 (run [46263716024](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46263716024)): dependency/security audit, build and full tests, TypeScript, lint, and package dry-run. The release includes optional One-Time PreKey container handling, privacy-safe PreKey response diagnostics, and suppression of three repetitive successful E2EE inbox lifecycle logs while retaining warnings/errors. Live incoming E2EE Inbox DM is confirmed by Railway logs. Live Facebook login as a separate full acceptance item, post-fix outgoing encrypted reply, and integrating-bot runtime acceptance remain unverified; offline tests and CI do not prove those separate items. DM typing-indicator behavior is deferred. No Railway deployment or npm publication is included in this preparation.
 
 ## <img src="https://img.shields.io/badge/10-SOURCE%20%26%20CREDITS-7B2FF7?style=flat-square" /> Source & attribution
 
