@@ -1,3 +1,12 @@
+## Beta.8 diagnostic candidate — processing exception visibility (2026-11-29)
+
+- The current branch adds sanitized exception diagnostics for `E2EE_NODE_PROCESSING_FAILED`: exception name and safe message are included in the stage label.
+- Redaction masks long numeric identifiers and long base64-like sequences before logging.
+- A regression test covers the diagnostic formatting/redaction behavior.
+- This is observability work, not a confirmed functional DM fix. The actual runtime exception must be read from a deployed build before choosing a protocol/decryption correction.
+- Beta.8 metadata is prepared from the current branch. CI and package dry-run are pending; no npm publish or Railway deployment has been performed.
+- Live acceptance remains pending: a real authorized Messenger DM must reach the FCA callback and produce exactly one encrypted reply.
+
 # E2EE Direct Message Inbox — Current Investigation
 
 ## Source audit update — Direct DM is coupled to optional group APIs (2026-11-29)
