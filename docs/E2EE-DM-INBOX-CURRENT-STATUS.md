@@ -1,18 +1,18 @@
 # E2EE Direct Message Inbox — Current Investigation
 
-**Status:** beta.4 is deployed on Railway; beta.5 candidate prepared with stage-specific diagnostics; live Messenger Inbox remains unaccepted  
+**Status:** `0.2.4-beta.5` published to npm `beta` dist-tag; Node 20/22 CI passed; live Messenger Inbox remains unaccepted  
 **Reviewed:** 2026-11-29  
 **Fix branch:** `fix/e2ee-cat-response-normalization`  
 **Base branch:** `investigation/e2ee-dm-inbox`  
 **Base commit:** `cadb6fe3b1d37c385865ccf862611fe71025f965`  
 **Deployed GoatBot branch:** `test/e2ee-inbox-0.2.4-beta`  
 **Observed deployed package on Railway:** `@nirzon-islam/omega-fca@0.2.4-beta.4` (runtime log confirms exact installed version)  
-**Current source branch:** `fix/e2ee-cat-response-normalization` (beta.5 candidate; stage-specific diagnostics included; CI/package validation pending)
+**Current source branch:** `fix/e2ee-cat-response-normalization` (`0.2.4-beta.5` published; stage-specific diagnostics included; live validation pending)
 
 
 ## Beta.5 candidate scope (2026-11-29)
 
-The next package version is `0.2.4-beta.5`. Its purpose is to make the next live run actionable: the login integration now prefixes failures with the exact initialization stage, and the Signal store reports a sanitized authentication failure that distinguishes the two remaining classes (wrong encryption key versus corrupted encrypted file) without exposing secrets. The candidate does **not** yet contain a proven repair for either class. After CI and publication, deploy this exact package to the existing GoatBot test branch and capture the full stage-labelled error before changing persistent state.
+Package `0.2.4-beta.5` is published to npm with the `beta` dist-tag. GitHub Actions run `46230577887` passed on Node 20 and 22 (build, full tests, typecheck, lint, audit, and package dry-run); publish run `46230577869` succeeded and confirms `beta` points to `0.2.4-beta.5`. The package makes the next live run actionable: login errors identify the exact initialization stage, and Signal-store authentication failures are sanitized. It does **not** yet contain a proven repair for the underlying key mismatch/corruption. Deploy this exact package to the existing GoatBot test branch and capture the full stage-labelled error before changing persistent state.
 
 ## Latest live blocker: Signal store authentication / storage persistence (2026-11-29)
 
@@ -53,7 +53,7 @@ FCA `src/domains/e2ee/bootstrap.ts` also creates internal hashed-account metadat
 - FCA now reports a sanitized, explicit Signal-store authentication error identifying key mismatch or encrypted-file corruption without exposing keys or ciphertext.
 - FCA login integration now labels the failing initialization stage (Signal bootstrap, Signal runtime/store, CAT acquisition, ICDC registration, Noise connection, prekey publication, or Inbox service startup) in the fail-open error. This is needed because the deployed beta.4 log omitted the stage and the orphan-store guard did not trigger in the follow-up deployment.
 
-These source changes are committed on the existing test/fix branches. The FCA package metadata is now staged as `0.2.4-beta.5`; this is a diagnostic candidate, not a claim that the live decrypt failure is fixed. CI, npm pack, publication, and a fresh Railway acceptance run are still pending.
+These source changes are committed on the existing test/fix branches. `0.2.4-beta.5` passed CI and was published to npm `beta`. This is a diagnostic release, not a claim that the live decrypt failure is fixed. A fresh Railway acceptance run is still pending.
 
 ### Storage migration / data safety
 
