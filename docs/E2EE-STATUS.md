@@ -80,3 +80,6 @@ Railway deployment `8e694c2b-7dfb-4225-856b-d8a13571e5b4` confirms GoatBot insta
 FCA-only diagnostic instrumentation was added in commits `05df4e302285ba52464784ab521f54572cf478b9` and `9055a6d6a4da7ccad7057e4362756f779804b0f1`. It adds a redacted error summary to the failure-stage diagnostic and a regression fixture for identifier redaction. Documentation update commit: `46fc921e896d0cc855f9416818cca78772faf67d`.
 
 CI for the latest commit is not yet verified. This is diagnostic instrumentation, not a confirmed runtime fix; it has not been published or deployed. Preserve all existing Signal identity/store data. No GoatBot source/config or Railway deployment was changed.
+
+
+Diagnostic follow-up: identifier redaction was tightened to use an explicit numeric-run matcher, and the test assertion was simplified to a literal substring check. Commits: `e70310191bc76cba34a938a457420b6016bfdc31` and `cfec65d4a899c7ce29f8f1abcc29a89994db756d`. CI remains unverified; no package publish or Railway deploy has occurred.
