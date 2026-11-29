@@ -57,6 +57,39 @@ const socket = {
   assert.equal(bundle.preKey.keyId, 5);
   assert.equal(bundle.identityKey.length, 33);
 
+  const missingUserDirectory = new fca.MessengerPeerDirectory({
+    async sendIQ() {
+      return { tag: "iq", attrs: { type: "result" }, content: [
+        { tag: "key", attrs: {}, content: [] }
+      ] };
+    }
+  });
+  await assert.rejects(
+    () => missingUserDirectory.fetchPreKeyBundle({ name: "123456789", deviceId: 17 }),
+    (error) => {
+      assert.match(error.message, /missing node\(s\): user/);
+      assert.match(error.message, /shape=iq\[key\]/);
+      assert.doesNotMatch(error.message, /secret|identity|signature|ciphertext/i);
+      return true;
+    }
+  );
+
+  const missingKeyDirectory = new fca.MessengerPeerDirectory({
+    async sendIQ() {
+      return { tag: "iq", attrs: { type: "result" }, content: [
+        { tag: "user", attrs: {}, content: [] }
+      ] };
+    }
+  });
+  await assert.rejects(
+    () => missingKeyDirectory.fetchPreKeyBundle({ name: "123456789", deviceId: 17 }),
+    (error) => {
+      assert.match(error.message, /missing node\(s\): key/);
+      assert.match(error.message, /shape=iq\[user\]/);
+      return true;
+    }
+  );
+
   let args;
   const signal = {
     PublicKey: { deserialize(value) { assert.equal(value.length, 33); return { value }; } },
