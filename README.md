@@ -7,7 +7,7 @@
 </p>
 
 <p>
-  <img src="https://img.shields.io/badge/VERSION-0.2.4--beta.9-7C3AED?style=for-the-badge&logo=semver&logoColor=white" alt="Version 0.2.4-beta.9" />
+  <img src="https://img.shields.io/badge/VERSION-0.2.4--beta.10-7C3AED?style=for-the-badge&logo=semver&logoColor=white" alt="Version 0.2.4-beta.10" />
   <img src="https://img.shields.io/badge/NODE.JS-20%2B-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js 20+" />
   <img src="https://img.shields.io/badge/LICENSE-AGPL--3.0--or--later-EA580C?style=for-the-badge" alt="AGPL-3.0-or-later" />
   <img src="https://img.shields.io/badge/STATUS-Beta%20Candidate-7C3AED?style=for-the-badge&logo=githubactions&logoColor=white" alt="Beta candidate" />
@@ -57,7 +57,7 @@
 | | Details |
 |:--|:--|
 | **Package** | `@nirzon-islam/omega-fca` |
-| **Current version** | `0.2.4-beta.9` (beta candidate) |
+| **Current version** | `0.2.4-beta.10` (beta candidate) |
 | **Runtime** | Node.js 20+ |
 | **License** | AGPL-3.0-or-later |
 | **Target bot** | the integrating bot |
@@ -263,7 +263,7 @@ The test suite contains synthetic checks and an optional live-login test that is
 
 </div>
 
-**OmegA-FCA 0.2.4-beta.9 is a beta candidate; it is not yet published.** Compatibility with every FCA fork is not guaranteed. The source fix aligns the libsignal v0.70.0 direct-message API arguments, corrects the identity/session-store callback contracts, and adds a real two-runtime encrypted DM/reply round-trip test. Node.js 20/22 CI passed for the source fix and the preceding beta.8 metadata baseline. The beta.9 metadata update still requires its own CI run before publishing. Authorized live Facebook login, Railway deployment, GoatBot runtime acceptance, and native Messenger Inbox DM/reply interoperability have not yet been verified.
+**OmegA-FCA 0.2.4-beta.10 is a beta candidate; it is not yet published.** Compatibility with every FCA fork is not guaranteed. The source fix aligns the libsignal v0.70.0 direct-message API arguments, corrects the identity/session-store callback contracts, and adds a real two-runtime encrypted DM/reply round-trip test. Node.js 20/22 CI passed for the source fix and the preceding beta.8 metadata baseline. The beta.9 metadata update still requires its own CI run before publishing. Authorized live Facebook login, Railway deployment, GoatBot runtime acceptance, and native Messenger Inbox DM/reply interoperability have not yet been verified.
 
 ## <img src="https://img.shields.io/badge/10-SOURCE%20%26%20CREDITS-7B2FF7?style=flat-square" /> Source & attribution
 
