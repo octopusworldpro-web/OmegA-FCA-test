@@ -47,6 +47,7 @@ FCA `src/domains/e2ee/bootstrap.ts` also creates internal hashed-account metadat
 - GoatBot now refuses to generate a replacement `identity.json` when `signal.store` exists but its matching identity file is missing. This is a fail-safe: it preserves encrypted data rather than silently creating an unrelated key.
 - Added a GoatBot regression test proving the orphaned `signal.store` remains unchanged and no replacement identity is created.
 - FCA now reports a sanitized, explicit Signal-store authentication error identifying key mismatch or encrypted-file corruption without exposing keys or ciphertext.
+- FCA login integration now labels the failing initialization stage (Signal bootstrap, Signal runtime/store, CAT acquisition, ICDC registration, Noise connection, prekey publication, or Inbox service startup) in the fail-open error. This is needed because the deployed beta.4 log omitted the stage and the orphan-store guard did not trigger in the follow-up deployment.
 
 These source changes are committed on the existing test/fix branches, but their CI status is not yet verified. They are not included in the already-published beta.4 package.
 
