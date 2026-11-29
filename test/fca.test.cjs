@@ -1615,7 +1615,7 @@ test("Signal direct-message helpers establish sessions, encrypt and decrypt prek
     PreKeySignalMessage: { deserialize: (data) => ({ kind: "prekey", data }) },
     SignalMessage: { deserialize: (data) => ({ kind: "whisper", data }) },
     processPreKeyBundle: async (...args) => { calls.push(["bundle", ...args]); },
-    signalEncrypt: async (...args) => ({ type: () => 2, serialize: () => Buffer.from("cipher") , args }),
+    signalEncrypt: async (...args) => { calls.push(["encrypt", ...args]); return { type: () => 2, serialize: () => Buffer.from("cipher"), args }; },
     signalDecrypt: async (...args) => { calls.push(["decrypt", ...args]); return Buffer.from("plain"); },
     signalDecryptPreKey: async (...args) => { calls.push(["decrypt-prekey", ...args]); return Buffer.from("first message"); }
   };
@@ -1628,10 +1628,29 @@ test("Signal direct-message helpers establish sessions, encrypt and decrypt prek
   assert.equal(Buffer.from(first).toString(), "first message");
   const next = await fca.decryptSignalDirectMessage(deps, { name: "remote-user", deviceId: 2 }, { type: 2, body: Buffer.from("whisper").toString("base64") });
   assert.equal(Buffer.from(next).toString(), "plain");
-  assert.deepEqual(calls.map((entry) => entry[0]), ["bundle", "decrypt-prekey", "decrypt"]);
+  assert.deepEqual(calls.map((entry) => entry[0]), ["bundle", "encrypt", "decrypt-prekey", "decrypt"]);
+  assert.equal(calls[0].length, 6, "processPreKeyBundle receives bundle, remote address, two stores and timestamp");
   assert.equal(calls[0][2].value.name, "remote-user");
-  assert.equal(calls[0][3].value.name, "local-user");
-  await assert.rejects(fca.encryptSignalDirectMessage({ ...deps, localAddress: { name: "", deviceId: 1 } }, { name: "remote-user", deviceId: 2 }, "x"), /local/);
+  assert.equal(calls[0][3], stores.sessionStore);
+  assert.equal(calls[0][4], stores.identityKeyStore);
+  assert.ok(calls[0][5] instanceof Date);
+  assert.equal(calls[1].length, 6, "signalEncrypt receives plaintext, remote address, two stores and timestamp");
+  assert.equal(calls[1][2].value.name, "remote-user");
+  assert.equal(calls[1][3], stores.sessionStore);
+  assert.equal(calls[1][4], stores.identityKeyStore);
+  assert.ok(calls[1][5] instanceof Date);
+  assert.equal(calls[2].length, 8, "signalDecryptPreKey receives message, remote address and five stores");
+  assert.equal(calls[2][2].value.name, "remote-user");
+  assert.equal(calls[2][3], stores.sessionStore);
+  assert.equal(calls[2][4], stores.identityKeyStore);
+  assert.equal(calls[2][5], stores.preKeyStore);
+  assert.equal(calls[2][6], stores.signedPreKeyStore);
+  assert.equal(calls[2][7], stores.kyberPreKeyStore);
+  assert.equal(calls[3].length, 5, "signalDecrypt receives message, remote address and two stores");
+  assert.equal(calls[3][2].value.name, "remote-user");
+  assert.equal(calls[3][3], stores.sessionStore);
+  assert.equal(calls[3][4], stores.identityKeyStore);
+  await assert.rejects(fca.encryptSignalDirectMessage(deps, { name: "", deviceId: 2 }, "x"), /remote/);
   await assert.rejects(fca.decryptSignalDirectMessage(deps, { name: "remote-user", deviceId: 2 }, { type: 7, body: Buffer.from("x").toString("base64") }), /Unsupported direct-message/);
 });
 
