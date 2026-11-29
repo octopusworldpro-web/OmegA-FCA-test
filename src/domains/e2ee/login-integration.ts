@@ -42,6 +42,7 @@ export async function initializeE2EEForLogin(
   let noiseSocket: MessengerNoiseSocket | null = null;
   let messenger: MessengerE2EEService | null = null;
   let reconnectNoise: (() => Promise<MessengerNoiseSocket>) | undefined;
+  let stage = "Signal bootstrap";
   try {
     const bootstrapFactory = factories.bootstrap || createE2EEBootstrap;
     const runtimeFactory = factories.runtime || createSignalE2EERuntime;
@@ -51,6 +52,7 @@ export async function initializeE2EEForLogin(
       localDeviceId: options.localDeviceId,
       signalModule: options.signalModule
     });
+    stage = "Signal runtime / encrypted store initialization";
     const runtime = await runtimeFactory({
       accountId,
       storagePath: bootstrap.storagePath,
@@ -78,7 +80,9 @@ export async function initializeE2EEForLogin(
         userAgent: session.userAgent,
         request: session.requestCAT || (async () => { throw new Error("Authenticated FCA CAT request adapter is unavailable"); })
       };
+      stage = "Messenger CAT acquisition";
       let fbCat = facebookOptions.fbCat || await fetchCAT(catOptions);
+      stage = "Facebook ICDC device registration";
       deviceRegistration = await registerDevice({
         fbid: accountId,
         fbCat,
@@ -99,6 +103,7 @@ export async function initializeE2EEForLogin(
         if (!persistedNoiseKey) throw new Error("Persisted Messenger Noise identity is missing");
         const connectNoise = factories.connectNoise || connectMessengerNoiseSocket;
         const wait = factories.sleep || ((milliseconds: number) => new Promise<void>((resolve) => setTimeout(resolve, milliseconds)));
+        stage = "Messenger Noise WebSocket connection";
         let connectedNoiseSocket: MessengerNoiseSocket | undefined;
         for (let attempt = 0; attempt < 3 && !connectedNoiseSocket; attempt++) {
           try {
@@ -119,6 +124,7 @@ export async function initializeE2EEForLogin(
         }
         if (!connectedNoiseSocket) throw new Error("Messenger Noise connection could not be established");
         noiseSocket = connectedNoiseSocket;
+        stage = "Messenger prekey publication";
         preKeyPublication = await publishFacebookPreKeys(runtime, connectedNoiseSocket.sendIQ.bind(connectedNoiseSocket));
         reconnectNoise = async () => {
           let refreshedCAT: string;
@@ -144,6 +150,7 @@ export async function initializeE2EEForLogin(
         };
       }
       if (noiseSocket && deviceRegistration && typeof noiseSocket.onNode === "function" && typeof noiseSocket.onClose === "function") {
+        stage = "Messenger Inbox service startup";
         messenger = new MessengerE2EEService({
           accountId,
           localDeviceId: deviceRegistration.waDeviceId,
@@ -163,7 +170,7 @@ export async function initializeE2EEForLogin(
     return {
       status: "failed",
       runtime: null,
-      error: error instanceof Error ? error.message : "E2EE initialization failed"
+      error: `${stage}: ${error instanceof Error ? error.message : "E2EE initialization failed"}`
     };
   }
 }
