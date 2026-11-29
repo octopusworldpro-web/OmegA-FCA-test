@@ -121,13 +121,12 @@ export class MessengerPeerDirectory {
     ]);
     const user = findNode(response, "user");
     const keyRoot = findNode(response, "key");
-    if (!user || !keyRoot) {
-      const missing = [!user ? "user" : null, !keyRoot ? "key" : null].filter(Boolean).join(",");
+    if (!user) {
       const responseType = ["result", "error", "get", "set"].includes(response.attrs?.type)
         ? response.attrs.type
         : "other";
       throw new Error(
-        `Messenger PreKey IQ response missing node(s): ${missing}; type=${responseType}; shape=${describeNodeShape(response)}`
+        `Messenger PreKey IQ response missing node(s): user; type=${responseType}; shape=${describeNodeShape(response)}`
       );
     }
     const registration = bytes(findNode(user, "registration"), "registration ID");
@@ -148,7 +147,7 @@ export class MessengerPeerDirectory {
       }
       return undefined;
     };
-    const oneTimeNode = findOneTimeKey(keyRoot);
+    const oneTimeNode = keyRoot ? findOneTimeKey(keyRoot) : undefined;
     const preKey = oneTimeNode && findNode(oneTimeNode, "value")
       ? {
           keyId: keyId(findNode(oneTimeNode, "id"), "one-time prekey ID"),
