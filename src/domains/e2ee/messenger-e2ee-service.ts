@@ -332,7 +332,7 @@ export class MessengerE2EEService extends EventEmitter {
           // Keep the diagnostic actionable without exposing message bodies, ciphertext,
           // cookies, keys, or full Messenger account identifiers.
           const safeMessage = failure.message
-            .replace(/\\b\\d{6,}\\b/g, "[redacted-id]")
+            .replace(/[0-9]{6,}/g, "[redacted-id]")
             .replace(/[A-Za-z0-9+/]{40,}={0,2}/g, "[redacted-data]")
             .slice(0, 180);
           this.emit("inbox_diagnostic", {
