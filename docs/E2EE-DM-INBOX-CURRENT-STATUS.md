@@ -1,10 +1,20 @@
-## Beta.9 candidate — libsignal direct-message processing fix (2026-11-29)
+## Beta.10 diagnostic candidate — Messenger PreKey IQ response visibility (2026-11-29)
+
+- Added privacy-safe diagnostics in `src/domains/e2ee/messenger-peer-directory.ts` for missing required `user` or `key` nodes in Messenger PreKey IQ responses.
+- The error now reports which required node is missing and a sanitized node-tag shape. It does not log identity-key bytes, signed-prekey material, signatures, ciphertext, or binary payload contents.
+- Added regression tests for a response missing `user` and a response missing `key`; optional one-time PreKey behavior remains unchanged.
+- CI passed for diagnostic commits `fbc26b92a2af2ae73f71b58166db509723e5ec50` and `e911165c148523760298a117db047370137bc559` in run [46258652712](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46258652712). The beta.10 metadata commit still requires its own CI run.
+- This candidate provides observability only. It does not claim the live Messenger missing-PreKey issue is fixed. npm publication, Railway deployment, and live diagnostic capture are pending.
+
+---
+
+## Beta.10 candidate — sanitized Messenger PreKey response diagnostics (2026-11-29)
 
 - Corrected the libsignal v0.70.0 argument order for `processPreKeyBundle`, `signalEncrypt`, `signalDecrypt`, and `signalDecryptPreKey`. The extra local `ProtocolAddress` had shifted the store arguments and caused the native `getSession` callback error `failed to downcast any to function`.
 - Corrected `IdentityKeyStoreAdapter.saveIdentity` to return the boolean expected by libsignal; made `getExistingSessions` tolerate absent session records.
 - Added a real two-runtime libsignal round-trip covering PreKey session establishment, encrypted DM delivery/decryption, encrypted reply, and reply decryption.
-- Source commit `a67dae5cbb8e750ed820b55b5efb476fff0dbcab` passed Node.js 20/22 CI run [46252373409](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46252373409). The preceding beta.8 documentation baseline passed Node.js 20/22 CI run [46252463576](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46252463576); that run does not include the beta.9 metadata changes. CI for the final beta.9 metadata commit is still pending/unverified.
-- Beta.9 is a release candidate only. It has not been published or deployed. Railway live Inbox acceptance is still required to prove real Messenger inbound DM and encrypted reply behavior.
+- Diagnostic commits `fbc26b92a2af2ae73f71b58166db509723e5ec50` and `e911165c148523760298a117db047370137bc559` passed OmegA-FCA CI run [46258652712](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46258652712). The beta.10 metadata/documentation commit will receive its own CI validation.
+- Beta.10 is a diagnostic release candidate only. It has not been published or deployed. Railway must run this build and capture a real Messenger PreKey IQ response before the missing-bundle cause can be identified. Live outgoing encrypted-reply acceptance remains pending.
 
 ## Source fix — libsignal 0.70 direct-message API argument alignment (2026-11-29)
 
