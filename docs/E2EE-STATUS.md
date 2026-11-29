@@ -71,3 +71,12 @@ The login adapter can pass an already-parsed HTTP response object to a CAT parse
 Do not label Messenger E2EE DM as working or production-ready based only on package installation, deployment success, E2EE local identity readiness, group MQTT traffic, source tests, or CI. Completion requires a real authorized Inbox DM to reach GoatBot and receive exactly one encrypted reply.
 
 Historical details are retained in [E2EE-ROADMAP.md](E2EE-ROADMAP.md). The current operational findings are maintained only in [E2EE-DM-INBOX-CURRENT-STATUS.md](E2EE-DM-INBOX-CURRENT-STATUS.md).
+
+
+## 2026-11-29 DM inbox failure trace update
+
+Railway deployment `8e694c2b-7dfb-4225-856b-d8a13571e5b4` confirms GoatBot installed FCA `0.2.4-beta.7` and initialized the native Messenger Signal transport. Repeated inbound DMs reached `NOISE_MESSAGE_RECEIVED` but then emitted `E2EE_NODE_PROCESSING_FAILED`; the logs did not show recipient-match or decrypt-success milestones. Source inspection places sender-JID parsing and local recipient matching before Signal decrypt, so the precise failing operation remains unconfirmed.
+
+FCA-only diagnostic instrumentation was added in commits `05df4e302285ba52464784ab521f54572cf478b9` and `9055a6d6a4da7ccad7057e4362756f779804b0f1`. It adds a redacted error summary to the failure-stage diagnostic and a regression fixture for identifier redaction. Documentation update commit: `46fc921e896d0cc855f9416818cca78772faf67d`.
+
+CI for the latest commit is not yet verified. This is diagnostic instrumentation, not a confirmed runtime fix; it has not been published or deployed. Preserve all existing Signal identity/store data. No GoatBot source/config or Railway deployment was changed.
