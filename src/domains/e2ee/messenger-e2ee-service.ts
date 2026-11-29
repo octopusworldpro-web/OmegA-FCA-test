@@ -327,9 +327,21 @@ export class MessengerE2EEService extends EventEmitter {
     this.unsubscribe = socket.onNode((node) => {
       if (node.tag === "message") this.emit("inbox_diagnostic", { stage: "NOISE_MESSAGE_RECEIVED" });
       void this.handleNode(node).catch(async (error) => {
-        if (node.tag === "message") this.emit("inbox_diagnostic", { stage: "E2EE_NODE_PROCESSING_FAILED" });
-        if (node.tag === "message") await this.sendRetryReceipt(node).catch((retryError) => this.emit("e2ee_error", retryError));
-        this.emit("e2ee_error", error instanceof Error ? error : new Error(String(error)));
+        const failure = error instanceof Error ? error : new Error(String(error));
+        if (node.tag === "message") {
+          // Keep the diagnostic actionable without exposing message bodies, ciphertext,
+          // cookies, keys, or full Messenger account identifiers.
+          const safeMessage = failure.message
+            .replace(/\\b\\d{6,}\\b/g, "[redacted-id]")
+            .replace(/[A-Za-z0-9+/]{40,}={0,2}/g, "[redacted-data]")
+            .slice(0, 180);
+          this.emit("inbox_diagnostic", {
+            stage: `E2EE_NODE_PROCESSING_FAILED: ${failure.name}: ${safeMessage}`,
+            errorName: failure.name
+          });
+          await this.sendRetryReceipt(node).catch((retryError) => this.emit("e2ee_error", retryError));
+        }
+        this.emit("e2ee_error", failure);
       });
     });
     this.unsubscribeClose = socket.onClose((error) => this.handleDisconnect(error));
