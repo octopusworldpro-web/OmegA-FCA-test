@@ -1,3 +1,21 @@
+## [0.2.4-beta.7] - 2026-11-29
+
+### Fixed
+- Prevent the prekey publisher from evaluating the lazy Signal group runtime while building the Facebook prekey upload.
+- Defer Messenger group Sender-Key and group-media initialization until a group operation is requested, keeping Direct DM startup independent of optional group APIs.
+- Preserve valid direct-message payload handling when unsupported group distribution metadata is present.
+
+### Tests
+- Add regression coverage for prekey publication with an unavailable group runtime.
+- Add Direct DM send/receive and service-startup coverage with the installed libsignal runtime and existing group snapshots.
+
+### Validation and release boundary
+- Source commit `43d8ee0712b8f07fc8f22fd1ce1f749108b5c034` was reported by the maintainer as CI-passing; this metadata candidate must receive its own CI run.
+- This is a beta candidate only. It has not been published to npm or deployed to Railway.
+- Live Messenger DM acceptance remains pending; CI and synthetic tests do not prove live Messenger interoperability.
+
+---
+
 ## [0.2.4-beta.4] - 2026-11-29
 
 ### Changed
