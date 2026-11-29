@@ -1,13 +1,21 @@
 # OmegA-FCA E2EE — Current Status
 
-**Current Inbox runtime:** BLOCKED at Messenger CAT response parsing  
-**Package observed in Railway:** `@nirzon-islam/omega-fca@0.2.4-beta.1`  
+**Current Inbox runtime:** NOT VERIFIED after Beta.6 publication; live status unknown because Railway viewer permission is unavailable  
+**Latest published package:** `@nirzon-islam/omega-fca@0.2.4-beta.6` (npm beta dist-tag; current Railway install not verified)  
 **Current investigation:** [E2EE-DM-INBOX-CURRENT-STATUS.md](E2EE-DM-INBOX-CURRENT-STATUS.md)  
 **Implementation history and offline-scope evidence:** [E2EE-ROADMAP.md](E2EE-ROADMAP.md)
 
+## Latest operational state (2026-11-29)
+
+- `@nirzon-islam/omega-fca@0.2.4-beta.6` published successfully to npm `beta` in GitHub Actions run [46237125962](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46237125962).
+- The publish job passed lint, typecheck, build, full tests, package verification, and npm publication. Its test log also printed `Invalid list size tag: 76` as an uncaught exception while continuing; trace this separately.
+- Railway service inspection currently fails with `You don't have the required role (viewer) on this resource`. Therefore no current deployed version, runtime error, or live DM result is asserted.
+- Required next action: restore Railway viewer access, inspect current deploy logs, then verify CAT → ICDC → Noise → prekey ack → inbound decrypt → FCA callback → GoatBot dispatch → encrypted reply.
+- Do not claim DM success until one real authorized Messenger DM produces exactly one encrypted reply.
+
 ## Important distinction
 
-The four-step E2EE roadmap records offline source, integration, fixture, and CI implementation scope. Those checks do not prove live Facebook/Messenger interoperability. The latest GoatBot Railway deployment successfully starts, but native Messenger Inbox initialization fails before the Noise transport is established.
+The four-step E2EE roadmap records offline source, integration, fixture, and CI implementation scope. Those checks do not prove live Facebook/Messenger interoperability. Historical Railway deployments failed during Messenger Inbox initialization. Beta.6 is now published, but the current Railway deployment and its failure stage cannot be checked with the connected account (viewer role missing).
 
 ## Latest live evidence (2026-11-28)
 
