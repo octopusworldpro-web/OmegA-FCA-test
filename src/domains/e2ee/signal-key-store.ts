@@ -237,7 +237,16 @@ export async function createSignalKeyStore(options: SignalStoreOptions): Promise
   try {
     const raw = await readFile(storagePath, "utf8");
     const parsed = JSON.parse(raw) as EncryptedEnvelope;
-    const loaded = decryptState(parsed, secret);
+    let loaded: SignalStoreState;
+    try {
+      loaded = decryptState(parsed, secret);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (/authenticate|bad decrypt|unable to authenticate/i.test(message)) {
+        throw new Error("Signal store authentication failed: the supplied encryptionKey does not match this persisted store or the encrypted file is corrupted", { cause: error });
+      }
+      throw error;
+    }
     if (loaded.accountId !== accountId) {
       throw new Error("Signal store belongs to a different account");
     }
