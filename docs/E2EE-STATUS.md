@@ -1,3 +1,11 @@
+## Source fix — libsignal 0.70 direct-message API argument alignment (2026-11-29)
+
+- Railway deployment `1b4441e7-6388-41f7-8172-4cafd14e2f5f` logs showed `NOISE_MESSAGE_RECEIVED` then `getSession` callback failure `failed to downcast any to function`.
+- Confirmed root cause: FCA passed an extra local `ProtocolAddress` to upstream libsignal v0.70.0 functions `processPreKeyBundle`, `signalEncrypt`, `signalDecrypt`, and `signalDecryptPreKey`. Their documented signatures do not accept that argument. The extra value shifted the store arguments, causing the native bridge to invoke the wrong object as SessionStore.
+- Corrected argument order in `src/domains/e2ee/direct-messages.ts`; fixed `getExistingSessions` to return only records that exist.
+- Added a real two-runtime libsignal integration test covering PreKey establishment, encrypted first message, inbound decryption, encrypted reply, and reply decryption.
+- CI, publication, redeployment, and real Messenger acceptance remain pending. This is not yet a verified production fix.
+
 ## Beta.8 diagnostic candidate — 2026-11-29
 
 - Added sanitized `E2EE_NODE_PROCESSING_FAILED` exception-name/message visibility with numeric-ID and base64-like payload redaction.
