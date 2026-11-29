@@ -1,3 +1,21 @@
+## [0.2.4] - 2026-11-29
+
+### Stable release candidate
+
+- Promote the beta.11 code line to the stable 0.2.4 version after Node.js 20 and 22 CI passed on the final source/log-cleanup commit.
+- Accept Messenger PreKey IQ responses when the optional One-Time PreKey container is absent, while continuing to validate required registration, identity and signed-prekey data.
+- Add privacy-safe PreKey response-shape diagnostics and suppress only repetitive successful E2EE inbox lifecycle logs: E2EE_TRANSPORT_DECODED, FCA_INBOX_CALLBACK_INVOKED, and E2EE_MESSAGE_EMITTED. Warnings, errors and other diagnostics remain visible.
+- Node.js 20/22 CI run [46263716024](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46263716024) passed dependency/security audit, build and full tests, TypeScript, lint, and package dry-run on both versions.
+- Live Messenger E2EE Inbox reply acceptance remains unverified. Offline libsignal round-trip tests and CI do not establish live Facebook interoperability. DM typing-indicator behavior is deferred for a separate fix.
+- This release does not claim that live E2EE DM/reply, every FCA fork, or the integrating bot runtime has been accepted. No Railway deployment is included in this release preparation.
+
+### Release boundary
+
+- Package metadata is prepared as 0.2.4; publication and Railway deployment require separate authorization.
+- Preserve existing Signal identity/session data; no reset or credential operation is part of this release.
+
+---
+
 ## [0.2.4-beta.11] - 2026-11-29
 
 ### Fixed
