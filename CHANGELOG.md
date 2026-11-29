@@ -1,5 +1,13 @@
 ## [0.2.4-beta.10] - 2026-11-29
 
+### Fixed
+- Allow Messenger PreKey IQ responses to omit the One-Time PreKey node/container; the bundle continues with validated identity and signed-prekey data and sets the optional one-time prekey to undefined.
+- Add regression coverage for a response containing user, registration, identity and signed prekey but no one-time key node.
+- CI passed for the parser fix and regression test commit `ecc9568aa38c8a565cc9a1d514914855a901676a` in run [46261091631](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46261091631).
+- Live Messenger reply acceptance is not yet confirmed; publish/deploy and runtime test remain pending.
+
+### Diagnostics (carried forward)
+
 ### Changed
 - Add privacy-safe diagnostics to Messenger PreKey IQ response parsing. When the required `user` or `key` node is absent, the error now identifies the missing node and reports only the sanitized response node shape.
 - Keep PreKey response diagnostics free of identity-key bytes, signed-prekey material, signatures, ciphertext, and other binary payload contents.
