@@ -1,3 +1,15 @@
+## [0.2.4-beta.4] - 2026-11-29
+
+### Changed
+- Prepare the beta.4 candidate with the beta.3 source implementation unchanged; no additional protocol behavior is claimed in this version bump.
+- Carry forward the CAT parsing/registration diagnostics and regression coverage from beta.3 for the next live validation cycle.
+
+### Validation notes
+- This candidate requires fresh Node.js 20/22 CI and package dry-run before release.
+- The Facebook ICDC HTTP 414 fix remains unverified against a live Messenger session. E2EE Inbox acceptance is still pending; do not treat this candidate as a confirmed live fix.
+
+---
+
 ## [0.2.4-beta.3] - 2026-11-29
 
 ### Fixed
