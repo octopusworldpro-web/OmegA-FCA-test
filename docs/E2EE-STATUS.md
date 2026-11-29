@@ -1,3 +1,10 @@
+## Beta.10 candidate — optional One-Time PreKey node fix (2026-11-29)
+
+- Live response shape lacked the entire `key` container while including `user` and signed-prekey metadata. Parser previously rejected that response prematurely.
+- `fetchPreKeyBundle()` now accepts missing optional One-Time PreKey container; required registration, identity and signed-prekey validation remains in place.
+- Regression fixture covers no one-time key container; CI passed for commit `ecc9568aa38c8a565cc9a1d514914855a901676a` run [46261091631](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46261091631).
+- Live encrypted reply remains unverified until deployment and Messenger acceptance test.
+
 ## Beta.10 diagnostic candidate — Messenger PreKey IQ response visibility (2026-11-29)
 
 - Added privacy-safe diagnostics for missing required `user` or `key` nodes in Messenger PreKey IQ responses.
