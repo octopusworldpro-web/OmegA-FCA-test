@@ -1,5 +1,37 @@
 # E2EE Direct Message Inbox — Current Investigation
 
+## Source audit update — Direct DM is coupled to optional group APIs (2026-11-29)
+
+This update records a fresh source-level audit of the current FCA fix branch. It does **not** assert that these exact messages were emitted by the currently deployed Railway process: the connected Railway account currently lacks viewer permission, so deployment metadata and live logs are unavailable.
+
+### Confirmed source defect A: prekey upload triggers group initialization
+
+In `src/domains/e2ee/prekey-publisher.ts`, `publishFacebookPreKeys` creates `uploadRuntime` using `{ ...runtime, preKeys: pendingPreKeys }`. The `SignalE2EERuntime.groups` property is a lazy getter. JavaScript object spread evaluates enumerable getters, so prekey publication can initialize the Sender-Key group layer even though the prekey IQ builder consumes only `registrationId`, `identityKey`, `signedPreKey`, and `preKeys`. The group getter therefore creates an unrelated failure path before `sendIQ` can send the prekey upload. The fix is to construct an explicit minimal upload object without reading `groups`.
+
+### Confirmed source defect B: Messenger service eagerly reads group runtime
+
+In `src/domains/e2ee/messenger-e2ee-service.ts`, the constructor eagerly calls `createSignalGroupKeyManager({ groups: options.runtime.groups, ... })` and `createSignalEncryptedGroupMedia(options.runtime.groups)`. This evaluates the same lazy getter before Direct DM service startup. The installed package is pinned to `@signalapp/libsignal-client@0.70.0`; upstream `node/ts/index.ts` for tag `v0.70.0` does not export the legacy `GroupSessionBuilder` or `SenderKeyName` names expected by FCA's current group adapter. Direct DM uses the separate `runtime.directMessages` API and should not require those group exports.
+
+### Required implementation
+
+1. Replace runtime spread in the prekey publisher with explicit projection of only the fields consumed by `buildFacebookPreKeyUpload`.
+2. Make group key and group media engines lazy. Do not access `runtime.groups` during Messenger service construction, direct-only startup, direct send, or direct receive.
+3. Make tracked group snapshot refresh best-effort when group support is unavailable. Existing persisted group snapshots must not block direct Inbox readiness.
+4. Preserve existing group functionality when the group adapter is available. If unavailable, group-only methods and group ciphertext handling must fail with an explicit capability error rather than silently falling back to plaintext or breaking Direct DM.
+
+### Regression coverage required
+
+- Prekey upload succeeds and receives a valid IQ result when a `groups` getter throws; only uploaded keys are marked acknowledged.
+- `MessengerE2EEService` constructs and reaches ready with the actual installed libsignal package even though the group API is unavailable.
+- Direct inbound encrypted DM decrypts and dispatches its normalized message event under that same runtime.
+- Direct outbound text still uses encrypted transport and resolves only after its Messenger acknowledgement.
+- A runtime with saved group-membership snapshots but unavailable group APIs still reaches Direct DM ready.
+- Group-only operations reject with a clear unsupported-capability error; group tests with a compatible fake adapter continue to pass.
+
+### Validation and release boundary
+
+No source fix is claimed complete yet. The implementation must pass build, full test suite, typecheck, lint, and GitHub CI. Then live acceptance still requires Railway access and an authorized real Messenger DM that reaches the FCA callback and produces exactly one encrypted reply. No GoatBot source/config, Railway deployment, npm publish, persistent identity/store, or credential state is changed by this task.
+
 ## Operational update — Beta.6 published; Railway access blocked (2026-11-29)
 
 **Current verified package state:** `@nirzon-islam/omega-fca@0.2.4-beta.6` was published successfully to npm with the `beta` dist-tag by GitHub Actions run [46237125962](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46237125962). The publish job completed lint, typecheck, build, full test command, package-content verification, and npm publish successfully. This proves package publication and deterministic CI only; it does not prove the package is installed on Railway or that Messenger DM works.
