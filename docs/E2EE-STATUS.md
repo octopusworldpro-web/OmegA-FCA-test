@@ -1,3 +1,12 @@
+## Stable 0.2.4 release preparation — 2026-11-29
+
+- Package and lockfile metadata are synchronized to 0.2.4 for the stable release candidate.
+- Latest source/log-cleanup commit 2db81d57b5b0d103815580604416bf972a22856f passed GitHub Actions run [46263716024](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46263716024) on Node.js 20 and 22. Both jobs passed dependency/security audit, build/full tests, TypeScript, lint, and package dry-run.
+- The logger suppresses only the successful E2EE_TRANSPORT_DECODED, FCA_INBOX_CALLBACK_INVOKED, and E2EE_MESSAGE_EMITTED stages. Warnings, errors, and other diagnostics remain visible.
+- This CI result verifies the repository candidate, not live Facebook Messenger behavior. Real Inbox DM/reply acceptance remains unverified; no claim of live E2EE success is made.
+- DM typing-indicator behavior is deferred and remains a separate known issue.
+- No Railway deployment, npm publication, identity/store reset, or credential operation is included in this preparation.
+
 ## Beta.11 candidate — optional One-Time PreKey node fix (2026-11-29)
 
 - Live response shape lacked the entire `key` container while including `user` and signed-prekey metadata. Parser previously rejected that response prematurely.
