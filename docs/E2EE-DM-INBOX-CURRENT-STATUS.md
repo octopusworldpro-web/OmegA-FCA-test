@@ -12,7 +12,7 @@ In `src/domains/e2ee/prekey-publisher.ts`, `publishFacebookPreKeys` creates `upl
 
 In `src/domains/e2ee/messenger-e2ee-service.ts`, the constructor eagerly calls `createSignalGroupKeyManager({ groups: options.runtime.groups, ... })` and `createSignalEncryptedGroupMedia(options.runtime.groups)`. This evaluates the same lazy getter before Direct DM service startup. The installed package is pinned to `@signalapp/libsignal-client@0.70.0`; upstream `node/ts/index.ts` for tag `v0.70.0` does not export the legacy `GroupSessionBuilder` or `SenderKeyName` names expected by FCA's current group adapter. Direct DM uses the separate `runtime.directMessages` API and should not require those group exports.
 
-### Implementation status — code committed, validation pending
+### Implementation status — code committed; source CI reported passing
 
 - [x] Prekey publisher now builds the upload object from explicit registration/identity/signed-prekey/prekey fields; no runtime spread can evaluate `groups`.
 - [x] Added a regression fixture proving prekey upload and IQ acknowledgement work when the lazy `groups` getter throws.
@@ -22,14 +22,14 @@ In `src/domains/e2ee/messenger-e2ee-service.ts`, the constructor eagerly calls `
 - [x] Unsupported group distribution metadata is isolated so it does not discard a valid direct application payload in the same transport.
 - [x] Added Direct DM send/receive coverage with a throwing group getter and a persisted group snapshot, plus a group-only error assertion.
 - [x] Extended the real installed-libsignal test to construct and await `MessengerE2EEService` before explicitly confirming the installed build's group adapter is unavailable.
-- [ ] Run build, full test suite, typecheck, lint, and inspect CI results. No test pass is claimed until logs/results are available.
+- [x] Maintainer confirmed that source commit `43d8ee0712b8f07fc8f22fd1ce1f749108b5c034` passed CI. The connector did not independently retrieve the run record; beta.7 metadata changes require a fresh CI run.
 - [ ] Restore Railway viewer access and complete live Messenger acceptance. No live DM success is claimed.
 
 **Branch:** `investigation/e2ee-noise-protocol-init-fix`. The latest ref must be read before validation because additional code/test/documentation commits are being added incrementally. No GoatBot files, Railway service settings/deployment, npm package, or persisted identity/store data were changed.
 
 ### Validation and release boundary
 
-The source changes are implemented but not yet verified by a local test run or a completed GitHub Actions result. Do not mark this fix complete, publish a new beta, or deploy to Railway until all deterministic checks pass. Live acceptance still requires an authorized real Messenger DM to reach the FCA callback and produce exactly one encrypted reply.
+The source commit is reported CI-passing by the maintainer. The beta.7 metadata candidate still requires its own CI and package dry-run before publishing. Do not claim live Inbox acceptance: it still requires an authorized real Messenger DM to reach the FCA callback and produce exactly one encrypted reply.
 
 ## Operational update — Beta.6 published; Railway access blocked (2026-11-29)
 
@@ -57,14 +57,14 @@ The source changes are implemented but not yet verified by a local test run or a
 ---
 
 
-**Status:** Beta.6 published successfully; live Messenger acceptance pending; Railway viewer permission unavailable during latest inspection  
+**Status:** Beta.6 published; Beta.7 candidate prepared; candidate CI and live Messenger acceptance pending; Railway viewer permission unavailable during latest inspection  
 **Reviewed:** 2026-11-29  
 **Fix branch:** `investigation/e2ee-noise-protocol-init-fix` (validation branch; based on prior FCA E2EE work)  
 **Base branch:** `investigation/e2ee-dm-inbox`  
 **Base commit:** `cadb6fe3b1d37c385865ccf862611fe71025f965`  
 **Deployed GoatBot branch:** `test/e2ee-inbox-0.2.4-beta`  
 **Last historically observed deployed package:** `@nirzon-islam/omega-fca@0.2.4-beta.4` (not verified as current after Beta.6 publication)  
-**Current source branch:** `investigation/e2ee-noise-protocol-init-fix` (Noise 32-byte protocol-name initialization corrected; independent-peer regression test added; Beta.6 published to npm beta)
+**Current source branch:** `investigation/e2ee-noise-protocol-init-fix` (Direct DM startup decoupled from optional group APIs; Beta.7 metadata candidate prepared, not published)
 
 
 ## Latest Railway failure and confirmed Noise initialization defect (2026-11-29)
