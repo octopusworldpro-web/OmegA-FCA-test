@@ -56,6 +56,20 @@ const runtime = {
       };
     })()
   });
+
+  // Prekey publication must not evaluate the optional lazy Sender-Key runtime getter.
+  const noGroupRuntime = Object.create(makeUnpublishedRuntime());
+  Object.defineProperty(noGroupRuntime, "groups", {
+    enumerable: true,
+    get() { throw new Error("group Sender-Key API unavailable"); }
+  });
+  let noGroupUploadCount = 0;
+  const noGroupResult = await publishFacebookPreKeys(noGroupRuntime, async (_payload, id) => {
+    noGroupUploadCount++;
+    return { tag: "iq", attrs: { id, type: "result" } };
+  });
+  assert.equal(noGroupUploadCount, 1, "prekeys upload without initializing optional group APIs");
+  assert.equal(noGroupResult.uploaded, 25);
   await assert.rejects(
     publishFacebookPreKeys(makeUnpublishedRuntime(), async (_payload, id) => ({ tag: "iq", attrs: { id, type: "error" } })),
     /rejected or did not acknowledge/
