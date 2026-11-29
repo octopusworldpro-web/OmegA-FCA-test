@@ -1,3 +1,11 @@
+## [0.2.4-beta.11] - 2026-11-29
+
+### Fixed
+- Carry forward the optional One-Time PreKey container parser fix: Messenger responses without the optional container are accepted when required registration, identity and signed-prekey data are present.
+- Include privacy-safe PreKey IQ response-shape diagnostics to aid live troubleshooting.
+- Regression test covers the missing optional One-Time PreKey container.
+- CI validation of the latest candidate is pending; live Messenger reply acceptance remains unverified.
+
 ## [0.2.4-beta.10] - 2026-11-29
 
 ### Fixed
