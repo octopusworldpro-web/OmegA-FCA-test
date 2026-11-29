@@ -1,3 +1,21 @@
+## [0.2.4-beta.10] - 2026-11-29
+
+### Changed
+- Add privacy-safe diagnostics to Messenger PreKey IQ response parsing. When the required `user` or `key` node is absent, the error now identifies the missing node and reports only the sanitized response node shape.
+- Keep PreKey response diagnostics free of identity-key bytes, signed-prekey material, signatures, ciphertext, and other binary payload contents.
+- Preserve the existing optional one-time PreKey behavior; this diagnostic release does not change session establishment or message encryption logic.
+
+### Tests
+- Add regression cases for PreKey IQ responses missing the `user` node or the `key` node.
+- Verify diagnostic output reports the sanitized node shape and does not expose secret or cryptographic payload material.
+
+### Validation and release boundary
+- Diagnostic implementation commit `fbc26b92a2af2ae73f71b58166db509723e5ec50` and regression-test commit `e911165c148523760298a117db047370137bc559` passed OmegA-FCA CI run [46258652712](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46258652712).
+- This release adds observability only. It does not claim to fix live Messenger outgoing E2EE replies or the missing PreKey bundle response.
+- npm publication, Railway deployment, and live Messenger diagnostic capture remain pending.
+
+---
+
 ## [0.2.4-beta.9] - 2026-11-29
 
 ### Fixed
