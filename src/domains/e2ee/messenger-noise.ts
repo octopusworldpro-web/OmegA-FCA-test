@@ -112,7 +112,13 @@ export class MessengerNoiseHandshakeState {
   private nonce = 0;
 
   constructor() {
-    this.handshakeHash = createHash("sha256").update(NOISE_PATTERN).digest();
+    // Noise spec: protocol names of exactly 32 bytes are used directly as
+    // the initial hash; only names of other lengths are SHA-256 hashed.
+    // Messenger's Noise_XX_25519_AESGCM_SHA256\0\0\0\0 is exactly 32 bytes.
+    const protocolName = Buffer.from(NOISE_PATTERN);
+    this.handshakeHash = protocolName.length === 32
+      ? protocolName
+      : createHash("sha256").update(protocolName).digest();
     this.chainingKey = Buffer.from(this.handshakeHash);
     this.mixHash(WA_HEADER);
   }
