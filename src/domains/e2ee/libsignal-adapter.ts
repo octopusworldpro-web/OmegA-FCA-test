@@ -40,7 +40,9 @@ export function createLibsignalStores(signal: Dynamic, store: SignalKeyStore) {
     }
     async getExistingSessions(addresses: Dynamic[]): Promise<Dynamic[]> {
       const records = await Promise.all(addresses.map((address) => this.getSession(address)));
-      return records.map((record, index) => required(record, `session ${addresses[index].name()}.${addresses[index].deviceId()}`));
+      // libsignal asks for a set of existing sessions; missing sessions are
+      // intentionally omitted rather than treated as a storage failure.
+      return records.filter((record): record is Dynamic => record !== null && record !== undefined);
     }
   }
 
