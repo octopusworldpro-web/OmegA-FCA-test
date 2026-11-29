@@ -10,6 +10,32 @@
 **Current source branch:** `fix/e2ee-cat-response-normalization` (`0.2.4-beta.5` published; stage-specific diagnostics included; live validation pending)
 
 
+## Latest Railway failure and confirmed Noise initialization defect (2026-11-29)
+
+Latest inspected Railway deployment:
+- Deployment: `b08789f4-0617-45e4-bc8c-5ff3c85bad58`
+- Service branch: `fca/e2ee-inbox-fix`
+- Service commit: `5bf647bb622b9eeb9270af849470a9f26ee8b859`
+- Installed package: `@nirzon-islam/omega-fca v0.2.4-beta.5`
+- Facebook AppState/account identity validation passed and GoatBot created the local E2EE identity.
+- E2EE then failed at `Messenger Noise WebSocket connection` with Node AES-GCM error `Unsupported state or unable to authenticate data`. Ordinary MQTT remained active; Messenger Inbox did not become ready.
+- DNS resolved both `reg-e2ee.facebook.com` and `web-chat-e2ee.facebook.com`; this is not evidence of a DNS failure.
+
+### Root cause found in FCA source
+
+`src/domains/e2ee/messenger-noise.ts` initialized the Noise handshake hash by always computing SHA-256 over the protocol name. That is incorrect for this exact pattern: `Noise_XX_25519_AESGCM_SHA256\0\0\0\0` is exactly 32 bytes, and Noise requires a 32-byte protocol name to be used directly as the initial hash (only names of other lengths are hashed).
+
+The reference Whatsmeow implementation confirms this rule: `NoiseHandshake.Start` uses the pattern bytes directly when their length is 32, otherwise SHA-256 hashes them; it then authenticates the WA connection header before the client ephemeral key. FCA's implementation hashed the 32-byte name first. That changes the transcript hash/AES-GCM AAD, so the server's encrypted static-key authentication fails at the first handshake decrypt. This matches the live error.
+
+The previous offline handshake test did not catch this because it instantiated FCA's own `MessengerNoiseHandshakeState` for the simulated server. Both sides therefore shared the same incorrect initialization and falsely agreed.
+
+### FCA-only correction prepared
+
+- Correct Noise initialization: use the exact 32-byte protocol name as initial `handshakeHash` and `chainingKey`, then mix the WA header.
+- Replace the test's simulated server state with an independent reference Noise XX state that follows the protocol initialization rule. The full fixture then exercises server static-key decrypt, certificate-payload decrypt, client finish, and transport key agreement across independent states.
+- No GoatBot files, branch, config, or deployment are changed by this FCA patch.
+- This source correction is not yet a live acceptance claim. CI and a later user-controlled beta publish/deploy are still required before testing a real Messenger DM.
+
 ## Beta.5 candidate scope (2026-11-29)
 
 Package `0.2.4-beta.5` is published to npm with the `beta` dist-tag. GitHub Actions run `46230577887` passed on Node 20 and 22 (build, full tests, typecheck, lint, audit, and package dry-run); publish run `46230577869` succeeded and confirms `beta` points to `0.2.4-beta.5`. The package makes the next live run actionable: login errors identify the exact initialization stage, and Signal-store authentication failures are sanitized. It does **not** yet contain a proven repair for the underlying key mismatch/corruption. Deploy this exact package to the existing GoatBot test branch and capture the full stage-labelled error before changing persistent state.
