@@ -37,6 +37,24 @@ The previous offline handshake test did not catch this because it instantiated F
 - GitHub Actions CI run [46235363285](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46235363285) passed on Node.js 20 and 22, including dependency audit, build/full tests (with the independent-peer Noise regression fixture), TypeScript, lint, and npm pack dry-run.
 - This is not yet a live acceptance claim. A later user-controlled beta publish/deploy is still required before testing a real Messenger DM.
 
+## Beta.6 release candidate (2026-11-29)
+
+Candidate version: `0.2.4-beta.6` (npm dist-tag: `beta`).
+
+### Included fix
+- Corrects Noise XX initialization for the 32-byte Messenger protocol name: use the protocol-name bytes directly as the initial handshake hash/chaining key, then mix the WA connection header.
+- Replaces the old self-referential simulated-server handshake test with an independent Noise XX peer fixture, so a matching bug on both test sides cannot mask protocol initialization errors.
+
+### Validation
+- The source and independent-peer regression test passed GitHub Actions CI on Node.js 20 and 22 in run [46235363285](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46235363285).
+- Beta.6 package metadata and lockfile have been synchronized. A fresh CI run for this exact versioned commit is required before publishing.
+- Live Facebook Messenger Noise handshake, inbound E2EE DM, and encrypted reply are still unverified. This candidate must not be described as a confirmed live fix.
+
+### Publishing
+- Tag: `v0.2.4-beta.6`
+- The repository publish workflow assigns the npm `beta` dist-tag for prerelease versions.
+- Maintainer publishes manually. No tag, publish workflow, npm publish, or Railway deployment was triggered while preparing this candidate.
+
 ## Beta.5 candidate scope (2026-11-29)
 
 Package `0.2.4-beta.5` is published to npm with the `beta` dist-tag. GitHub Actions run `46230577887` passed on Node 20 and 22 (build, full tests, typecheck, lint, audit, and package dry-run); publish run `46230577869` succeeded and confirms `beta` points to `0.2.4-beta.5`. The package makes the next live run actionable: login errors identify the exact initialization stage, and Signal-store authentication failures are sanitized. It does **not** yet contain a proven repair for the underlying key mismatch/corruption. Deploy this exact package to the existing GoatBot test branch and capture the full stage-labelled error before changing persistent state.
