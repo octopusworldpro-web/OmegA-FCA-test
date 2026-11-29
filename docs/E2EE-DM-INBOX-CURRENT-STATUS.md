@@ -1,3 +1,13 @@
+## Source fix — libsignal 0.70 direct-message API argument alignment (2026-11-29)
+
+- Railway production logs for deployment `1b4441e7-6388-41f7-8172-4cafd14e2f5f` showed `NOISE_MESSAGE_RECEIVED` followed by `getSession` callback failure: `failed to downcast any to function`.
+- Root cause confirmed by comparing FCA calls with upstream `signalapp/libsignal` tag `v0.70.0`, `node/ts/index.ts`: `processPreKeyBundle`, `signalEncrypt`, `signalDecrypt`, and `signalDecryptPreKey` do not accept a local `ProtocolAddress` argument. FCA passed one anyway, shifting the native store parameters; the remote ProtocolAddress was valid, but the native call received the local address where the SessionStore belonged.
+- `src/domains/e2ee/direct-messages.ts` now calls all four APIs with the documented v0.70.0 argument order. Local identity is supplied through the IdentityKeyStore; it is not a positional argument to these operations.
+- `SessionStoreAdapter.getExistingSessions` now omits missing records, matching the upstream contract for a list of existing sessions rather than throwing when a requested address has no session.
+- `test/e2ee-runtime-real.test.cjs` now exercises an actual two-runtime libsignal PreKey session, encrypted first DM, inbound decrypt, encrypted reply, and reply decrypt. This extends beyond the previous startup-only real-libsignal check.
+- EryXen FCA was reviewed as the legacy MQTT/FCA compatibility reference; it does not provide the Signal v0.70 native-store API. The authoritative E2EE call signatures are therefore the upstream libsignal v0.70.0 source.
+- This is a source fix candidate only. CI, package publish, Railway redeploy, and live Messenger DM acceptance have not yet been verified. Do not claim the production inbox is fixed until the new package is deployed and a real DM produces exactly one encrypted reply.
+
 ## Beta.8 diagnostic candidate — processing exception visibility (2026-11-29)
 
 - The current branch adds sanitized exception diagnostics for `E2EE_NODE_PROCESSING_FAILED`: exception name and safe message are included in the stage label.
