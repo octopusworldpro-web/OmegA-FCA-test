@@ -12,6 +12,7 @@ const { createE2EEBootstrap, createSignalE2EERuntime, MessengerE2EEService } = r
   process.env.OMEGA_FCA_DATA_DIR = root;
   process.env.OMEGA_FCA_E2EE_MASTER_KEY = "real-libsignal-test-master-secret-32-bytes-min";
   let first;
+  let peerRuntime;
   let restored;
   try {
     const bootstrap = await createE2EEBootstrap("real-account-001");
@@ -53,6 +54,42 @@ const { createE2EEBootstrap, createSignalE2EERuntime, MessengerE2EEService } = r
       "fixture confirms the installed package has no compatible group adapter");
     service.close();
 
+    // Exercise the actual libsignal v0.70.0 APIs end-to-end. This catches
+    // argument-order drift that a startup-only test cannot see.
+    const peerBootstrap = await createE2EEBootstrap("real-account-002");
+    peerRuntime = await createSignalE2EERuntime({
+      accountId: "real-account-002",
+      storagePath: peerBootstrap.storagePath,
+      encryptionKey: peerBootstrap.encryptionKey,
+      localDeviceId: peerBootstrap.localDeviceId,
+      signal: peerBootstrap.signal
+    });
+    const peerAddress = { name: "real-account-002", deviceId: peerRuntime.localDeviceId };
+    const peerPreKey = peerRuntime.preKeys[0];
+    const preKeyBundle = signal.PreKeyBundle.new(
+      peerRuntime.registrationId,
+      peerRuntime.localDeviceId,
+      peerPreKey.keyId,
+      signal.PublicKey.deserialize(Buffer.from(peerPreKey.publicKey, "base64")),
+      peerRuntime.signedPreKey.keyId,
+      signal.PublicKey.deserialize(Buffer.from(peerRuntime.signedPreKey.publicKey, "base64")),
+      Buffer.from(peerRuntime.signedPreKey.signature, "base64"),
+      signal.PublicKey.deserialize(Buffer.from(peerRuntime.identityKey, "base64"))
+    );
+    await first.directMessages.establishSession(peerAddress, preKeyBundle);
+    const firstCiphertext = await first.directMessages.encrypt(peerAddress, "real libsignal first DM");
+    const firstPlaintext = await peerRuntime.directMessages.decrypt(
+      { name: "real-account-001", deviceId: first.localDeviceId },
+      firstCiphertext
+    );
+    assert.equal(Buffer.from(firstPlaintext).toString("utf8"), "real libsignal first DM");
+    const replyCiphertext = await peerRuntime.directMessages.encrypt(
+      { name: "real-account-001", deviceId: first.localDeviceId },
+      "real libsignal reply"
+    );
+    const replyPlaintext = await first.directMessages.decrypt(peerAddress, replyCiphertext);
+    assert.equal(Buffer.from(replyPlaintext).toString("utf8"), "real libsignal reply");
+
     const snapshot = {
       registrationId: first.registrationId,
       identityKey: first.identityKey,
@@ -62,6 +99,8 @@ const { createE2EEBootstrap, createSignalE2EERuntime, MessengerE2EEService } = r
     };
     await first.close();
     first = null;
+    await peerRuntime.close();
+    peerRuntime = null;
 
     const reopened = await createE2EEBootstrap("real-account-001");
     restored = await createSignalE2EERuntime({
@@ -87,6 +126,7 @@ const { createE2EEBootstrap, createSignalE2EERuntime, MessengerE2EEService } = r
     console.log("Real @signalapp/libsignal-client runtime, encrypted persistence, restart and account isolation passed");
   } finally {
     if (first) await first.close().catch(() => {});
+    if (peerRuntime) await peerRuntime.close().catch(() => {});
     if (restored) await restored.close().catch(() => {});
     if (previousRoot === undefined) delete process.env.OMEGA_FCA_DATA_DIR; else process.env.OMEGA_FCA_DATA_DIR = previousRoot;
     if (previousKey === undefined) delete process.env.OMEGA_FCA_E2EE_MASTER_KEY; else process.env.OMEGA_FCA_E2EE_MASTER_KEY = previousKey;
