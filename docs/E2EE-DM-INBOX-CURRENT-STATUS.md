@@ -1,13 +1,13 @@
 # E2EE Direct Message Inbox — Current Investigation
 
-**Status:** beta.2 is published and deployed; beta.3 CAT encoding/diagnostics fix is under validation. Live Messenger Inbox acceptance remains pending  
+**Status:** beta.3 source implementation carried into beta.4 candidate; live Messenger Inbox acceptance remains pending  
 **Reviewed:** 2026-11-29  
 **Fix branch:** `fix/e2ee-cat-response-normalization`  
 **Base branch:** `investigation/e2ee-dm-inbox`  
 **Base commit:** `cadb6fe3b1d37c385865ccf862611fe71025f965`  
 **Deployed GoatBot branch:** `test/e2ee-inbox-0.2.4-beta`  
 **Observed deployed package on Railway:** `@nirzon-islam/omega-fca@0.2.4-beta.2` (build confirmed npm beta dist-tag and installed version match)  
-**Prepared candidate:** `@nirzon-islam/omega-fca@0.2.4-beta.3` (CAT encoding and safe ICDC diagnostics fix; CI pending)
+**Prepared candidate:** `@nirzon-islam/omega-fca@0.2.4-beta.4` (same source implementation as beta.3; version and release documentation prepared; fresh CI and live acceptance pending)
 
 ## Previous live blocker
 
@@ -23,9 +23,9 @@ Facebook E2EE fb_icdc_fetch failed: HTTP 414
 
 The failure is in the ICDC device-registration request, not the CAT GraphQL parser. Source inspection found that the same opaque CAT token was serialized inconsistently: `fb_icdc_fetch` decoded CAT bytes as UTF-8 while `fb_register_v2` sent base64. Invalid UTF-8 bytes can expand into replacement characters and corrupt/inflate the form field.
 
-The beta.3 candidate now sends the canonical base64 CAT representation to both ICDC endpoints. The registration regression fixture uses non-UTF-8 token bytes to prove the encoding stays unchanged, and asserts that HTTP 414 diagnostics redact query strings and redirect tokens. ICDC HTTP failures now expose only safe metadata (response origin/path, redirect flag, body byte length, form field names, and sanitized Location origin/path); query strings, response bodies, cookies, and CAT values are excluded.
+The beta.3 implementation, carried forward unchanged into beta.4, sends the canonical base64 CAT representation to both ICDC endpoints. The registration regression fixture uses non-UTF-8 token bytes to prove the encoding stays unchanged, and asserts that HTTP 414 diagnostics redact query strings and redirect tokens. ICDC HTTP failures now expose only safe metadata (response origin/path, redirect flag, body byte length, form field names, and sanitized Location origin/path); query strings, response bodies, cookies, and CAT values are excluded.
 
-**This is not yet a live-confirmed fix.** Re-run CI, deploy beta.3 to the GoatBot test branch, and verify that ICDC fetch/register succeeds before investigating Noise, prekeys, inbound decrypt, callback, and encrypted reply. If HTTP 414 remains, the sanitized response metadata will show whether Facebook redirected the POST or rejected the endpoint request itself.
+**This is not yet a live-confirmed fix.** Run fresh CI for beta.4, publish/deploy beta.4 to the GoatBot test branch, and verify that ICDC fetch/register succeeds before investigating Noise, prekeys, inbound decrypt, callback, and encrypted reply. If HTTP 414 remains, the sanitized response metadata will show whether Facebook redirected the POST or rejected the endpoint request itself.
 
 ## Source diagnosis and CAT fix
 
