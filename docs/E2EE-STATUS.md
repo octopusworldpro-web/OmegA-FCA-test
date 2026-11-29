@@ -3,7 +3,8 @@
 - Package and lockfile metadata are synchronized to 0.2.4 for the stable release candidate.
 - Latest source/log-cleanup commit 2db81d57b5b0d103815580604416bf972a22856f passed GitHub Actions run [46263716024](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46263716024) on Node.js 20 and 22. Both jobs passed dependency/security audit, build/full tests, TypeScript, lint, and package dry-run.
 - The logger suppresses only the successful E2EE_TRANSPORT_DECODED, FCA_INBOX_CALLBACK_INVOKED, and E2EE_MESSAGE_EMITTED stages. Warnings, errors, and other diagnostics remain visible.
-- This CI result verifies the repository candidate, not live Facebook Messenger behavior. Real Inbox DM/reply acceptance remains unverified; no claim of live E2EE success is made.
+- Live incoming E2EE Inbox DM success was confirmed in Railway logs: `NOISE_MESSAGE_RECEIVED` → `E2EE_DECRYPT_SUCCEEDED` → `E2EE_TRANSPORT_DECODED` → `FCA_INBOX_CALLBACK_INVOKED` → `E2EE_MESSAGE_EMITTED`. This verifies live inbound decrypt and FCA event delivery; it must not be described as wholly unverified.
+- Outgoing encrypted reply was a separate failing path in the captured run. The optional One-Time PreKey parser fix has regression-test and CI coverage, but live outgoing reply acceptance after that fix remains unverified. CI alone does not establish that separate live behavior.
 - DM typing-indicator behavior is deferred and remains a separate known issue.
 - No Railway deployment, npm publication, identity/store reset, or credential operation is included in this preparation.
 
@@ -12,7 +13,7 @@
 - Live response shape lacked the entire `key` container while including `user` and signed-prekey metadata. Parser previously rejected that response prematurely.
 - `fetchPreKeyBundle()` now accepts missing optional One-Time PreKey container; required registration, identity and signed-prekey validation remains in place.
 - Regression fixture covers no one-time key container; CI passed for commit `ecc9568aa38c8a565cc9a1d514914855a901676a` run [46261091631](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46261091631).
-- Live encrypted reply remains unverified until deployment and Messenger acceptance test.
+- Live incoming E2EE Inbox DM was already confirmed in Railway logs (decrypt succeeded and the FCA Inbox callback/event emission completed). The outgoing encrypted reply remained unverified at this beta.11 candidate stage until a post-fix live Messenger acceptance test.
 
 ## Beta.11 diagnostic candidate — Messenger PreKey IQ response visibility (2026-11-29)
 
