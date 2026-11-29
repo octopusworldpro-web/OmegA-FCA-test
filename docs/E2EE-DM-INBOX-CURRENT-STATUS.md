@@ -4,9 +4,10 @@
 - Root cause confirmed by comparing FCA calls with upstream `signalapp/libsignal` tag `v0.70.0`, `node/ts/index.ts`: `processPreKeyBundle`, `signalEncrypt`, `signalDecrypt`, and `signalDecryptPreKey` do not accept a local `ProtocolAddress` argument. FCA passed one anyway, shifting the native store parameters; the remote ProtocolAddress was valid, but the native call received the local address where the SessionStore belonged.
 - `src/domains/e2ee/direct-messages.ts` now calls all four APIs with the documented v0.70.0 argument order. Local identity is supplied through the IdentityKeyStore; it is not a positional argument to these operations.
 - `SessionStoreAdapter.getExistingSessions` now omits missing records, matching the upstream contract for a list of existing sessions rather than throwing when a requested address has no session.
+- `IdentityKeyStoreAdapter.saveIdentity` now returns the boolean required by libsignal v0.70.0; the previous code referenced a nonexistent `signal.IdentityChange` enum and threw during PreKey session setup.
 - `test/e2ee-runtime-real.test.cjs` now exercises an actual two-runtime libsignal PreKey session, encrypted first DM, inbound decrypt, encrypted reply, and reply decrypt. This extends beyond the previous startup-only real-libsignal check.
 - EryXen FCA was reviewed as the legacy MQTT/FCA compatibility reference; it does not provide the Signal v0.70 native-store API. The authoritative E2EE call signatures are therefore the upstream libsignal v0.70.0 source.
-- This is a source fix candidate only. CI, package publish, Railway redeploy, and live Messenger DM acceptance have not yet been verified. Do not claim the production inbox is fixed until the new package is deployed and a real DM produces exactly one encrypted reply.
+- CI passed for commit `a67dae5cbb8e750ed820b55b5efb476fff0dbcab` on Node 20 and Node 22, including full tests, TypeScript check, lint, and package dry run ([run 46252373409](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46252373409)). The source fix is still unpublished and not deployed to Railway. Live Messenger DM acceptance remains pending; do not claim the production inbox is fixed until the new package is deployed and a real DM produces exactly one encrypted reply.
 
 ## Beta.8 diagnostic candidate — processing exception visibility (2026-11-29)
 
