@@ -1,3 +1,19 @@
+## [0.2.4-beta.8] - 2026-11-29
+
+### Changed
+- Carry forward the Direct DM startup decoupling from optional Signal group APIs introduced in beta.7.
+- Add sanitized diagnostics for `E2EE_NODE_PROCESSING_FAILED`, exposing the exception name and safe message while redacting long numeric identifiers and base64-like payloads.
+
+### Tests
+- Add regression coverage for sanitized processing-error diagnostics and redaction.
+
+### Validation and release boundary
+- This is a beta candidate prepared from the current E2EE investigation branch; fresh CI, full test suite, typecheck, lint, and package dry-run must pass before publishing.
+- The diagnostic update identifies the failing processing stage; it does not itself prove that live Messenger DM decryption or Inbox delivery is fixed.
+- Not published to npm and not deployed to Railway. Live Messenger DM acceptance remains pending.
+
+---
+
 ## [0.2.4-beta.7] - 2026-11-29
 
 ### Fixed
