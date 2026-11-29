@@ -57,9 +57,10 @@ export async function establishSignalDirectSession(
   if (!preKeyBundle || typeof preKeyBundle !== "object") throw new TypeError("preKeyBundle is required");
   if (!(now instanceof Date) || !Number.isFinite(now.getTime())) throw new TypeError("now must be a valid Date");
   const address = makeAddress(deps.signal, remote, "remote");
-  const local = makeAddress(deps.signal, deps.localAddress, "local");
+  // libsignal-client v0.70.0 accepts the remote address followed by the two
+  // stores and timestamp. It does not take a local ProtocolAddress argument.
   await deps.signal.processPreKeyBundle(
-    preKeyBundle, address, local, deps.stores.sessionStore, deps.stores.identityKeyStore, now
+    preKeyBundle, address, deps.stores.sessionStore, deps.stores.identityKeyStore, now
   );
 }
 
@@ -73,9 +74,10 @@ export async function encryptSignalDirectMessage(
   requireDeps(deps);
   if (!(now instanceof Date) || !Number.isFinite(now.getTime())) throw new TypeError("now must be a valid Date");
   const address = makeAddress(deps.signal, remote, "remote");
-  const local = makeAddress(deps.signal, deps.localAddress, "local");
+  // The local identity is supplied by IdentityKeyStore; passing a local
+  // ProtocolAddress here shifts the native store arguments and breaks callbacks.
   const encrypted = await deps.signal.signalEncrypt(
-    bytes(plaintext), address, local, deps.stores.sessionStore, deps.stores.identityKeyStore, now
+    bytes(plaintext), address, deps.stores.sessionStore, deps.stores.identityKeyStore, now
   );
   if (!encrypted || typeof encrypted.type !== "function" || typeof encrypted.serialize !== "function") {
     throw new Error("libsignal returned an invalid ciphertext message");
@@ -98,19 +100,18 @@ export async function decryptSignalDirectMessage(
     throw new TypeError("ciphertext.body must be valid base64");
   }
   const address = makeAddress(deps.signal, remote, "remote");
-  const local = makeAddress(deps.signal, deps.localAddress, "local");
   let plaintext: Uint8Array;
   if (ciphertext.type === deps.signal.CiphertextMessageType?.PreKey) {
     const message = deps.signal.PreKeySignalMessage.deserialize(encoded);
     plaintext = await deps.signal.signalDecryptPreKey(
-      message, address, local,
+      message, address,
       deps.stores.sessionStore, deps.stores.identityKeyStore,
       deps.stores.preKeyStore, deps.stores.signedPreKeyStore, deps.stores.kyberPreKeyStore
     );
   } else if (ciphertext.type === deps.signal.CiphertextMessageType?.Whisper) {
     const message = deps.signal.SignalMessage.deserialize(encoded);
     plaintext = await deps.signal.signalDecrypt(
-      message, address, local, deps.stores.sessionStore, deps.stores.identityKeyStore
+      message, address, deps.stores.sessionStore, deps.stores.identityKeyStore
     );
   } else {
     throw new TypeError(`Unsupported direct-message ciphertext type: ${ciphertext.type}`);
