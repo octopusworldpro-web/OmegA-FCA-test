@@ -113,6 +113,13 @@ const { initializeE2EEForLogin, FACEBOOK_E2EE_APP_ID } = require("../dist/index.
   });
   assert.equal(failed.status, "failed");
   assert.equal(failed.runtime, null);
-  assert.match(failed.error, /simulated E2EE failure/);
+  assert.match(failed.error, /Signal bootstrap: simulated E2EE failure/);
+
+  const storeFailure = await initializeE2EEForLogin("123456789", { enabled: true, facebook: false }, {
+    bootstrap: async () => ({ storagePath: "/tmp/account.signal", encryptionKey: Buffer.alloc(32, 7), localDeviceId: 123, signal: { marker: true } }),
+    runtime: async () => { throw new Error("Signal store authentication failed"); }
+  });
+  assert.equal(storeFailure.status, "failed");
+  assert.match(storeFailure.error, /Signal runtime \/ encrypted store initialization: Signal store authentication failed/);
   console.log("E2EE authenticated-login integration and fail-open tests passed");
 })().catch((error) => { console.error(error); process.exitCode = 1; });
