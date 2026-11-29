@@ -349,5 +349,51 @@ const runtime = {
   assert.equal(groupMediaEvents[0].groupId, "123-456@g.us");
 
   service.close();
+
+  // Direct messaging must remain available when the optional Sender-Key getter fails,
+  // including when a persisted group-membership snapshot exists.
+  const dmOnlySocket = new FakeSocket();
+  const dmOnlyRuntime = {
+    ...runtime,
+    store: {
+      ...runtime.store,
+      getGroupMembershipSnapshot: () => ["stale-group-device"],
+      listGroupMembershipSnapshots: () => [{ groupId: "123-456@g.us", members: ["stale-group-device"] }]
+    }
+  };
+  Object.defineProperty(dmOnlyRuntime, "groups", {
+    enumerable: true,
+    get() { throw new Error("compatible libsignal Sender-Key API is unavailable"); }
+  });
+  const dmOnlyService = new fca.MessengerE2EEService({
+    accountId: "123456789", localDeviceId: 42, runtime: dmOnlyRuntime, socket: dmOnlySocket,
+    signal: { CiphertextMessageType: { PreKey: 3, Whisper: 2 } }
+  });
+  await dmOnlyService.ready;
+  const dmOnlySentId = await dmOnlyService.sendDirectText("987654321", "direct without group APIs");
+  assert.ok(dmOnlySocket.frames.map((frame) => fca.decodeMessengerNode(frame))
+    .some((node) => node.tag === "message" && node.attrs.id === dmOnlySentId),
+  "direct send remains encrypted and available without group APIs");
+
+  const dmOnlyReceived = [];
+  dmOnlyService.on("message", (message) => dmOnlyReceived.push(message));
+  incomingTransport = textTransport("direct inbound without group APIs");
+  dmOnlySocket.emit({
+    tag: "message",
+    attrs: { from: "987654321.17@msgr", id: "incoming-dm-only", t: "1700000020" },
+    content: [{ tag: "participants", attrs: {}, content: [{
+      tag: "to", attrs: { jid: "123456789.42@msgr" }, content: [{
+        tag: "enc", attrs: { type: "msg" }, content: Buffer.from("dm-only-cipher")
+      }]
+    }] }]
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(dmOnlyReceived.length, 1, "direct inbound decrypt and callback work without group APIs");
+  assert.equal(dmOnlyReceived[0].text, "direct inbound without group APIs");
+  await assert.rejects(dmOnlyService.sendGroupText("123-456@g.us", "group unsupported"),
+    /Messenger E2EE group operations are unavailable/,
+  "group-only operations fail with an explicit capability error");
+  dmOnlyService.close();
+
   console.log("Messenger direct/group send, receive, and media fanout fixtures passed");
 })().catch((error) => { console.error(error); process.exitCode = 1; });
