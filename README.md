@@ -7,7 +7,7 @@
 </p>
 
 <p>
-  <img src="https://img.shields.io/badge/VERSION-0.2.3-7C3AED?style=for-the-badge&logo=semver&logoColor=white" alt="Version 0.2.3" />
+  <img src="https://img.shields.io/badge/VERSION-0%2E2%2E4-beta%2E7-7C3AED?style=for-the-badge&logo=semver&logoColor=white" alt="Version 0.2.3" />
   <img src="https://img.shields.io/badge/NODE.JS-20%2B-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js 20+" />
   <img src="https://img.shields.io/badge/LICENSE-AGPL--3.0--or--later-EA580C?style=for-the-badge" alt="AGPL-3.0-or-later" />
   <img src="https://img.shields.io/badge/STATUS-Stable%20Release-16A34A?style=for-the-badge&logo=githubactions&logoColor=white" alt="Stable release" />
@@ -57,7 +57,7 @@
 | | Details |
 |:--|:--|
 | **Package** | `@nirzon-islam/omega-fca` |
-| **Current version** | `0.2.3` |
+| **Current version** | `0.2.4-beta.7` (beta candidate) |
 | **Runtime** | Node.js 20+ |
 | **License** | AGPL-3.0-or-later |
 | **Target bot** | the integrating bot |
@@ -255,7 +255,7 @@ The test suite contains synthetic checks and an optional live-login test that is
 | Area | Status |
 |:--|:--:|
 | Core source integration | Implemented; live acceptance pending |
-| Build & automated validation | Latest source-code commit CI passed on Node 20 and 22; release-metadata CI is running |
+| Build & automated validation | Source-code commit 43d8ee0 was reported CI-passing; beta.7 metadata CI is pending |
 | FCA API compatibility | In progress |
 | OmegA-integrating bot integration | Pending acceptance tests |
 | Authorized Facebook live login | Not yet verified |
@@ -263,7 +263,7 @@ The test suite contains synthetic checks and an optional live-login test that is
 
 </div>
 
-**OmegA-FCA 0.2.3 is the initial stable-channel package release.** Compatibility with every FCA fork is not guaranteed. The latest source-code commit passed dependency/security audit, build and full tests, TypeScript check, lint, and package dry-run on Node.js 20 and 22 ([run 46138729592](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46138729592)). CI for the release metadata/version update is running separately. The release includes the E2EE Inbox transport activation and Humanizer timing configuration fixes. Important: authorized live Facebook login, GoatBot runtime acceptance, and native Messenger Inbox DM/reply interoperability have not yet been verified; these checks remain explicitly pending and will be tested after this package release.
+**OmegA-FCA 0.2.4-beta.7 is a beta candidate; it is not yet published.** Compatibility with every FCA fork is not guaranteed. The source-code commit 43d8ee0 was confirmed by the maintainer as CI-passing. The beta.7 version/lockfile metadata candidate requires its own CI run before publishing. This candidate includes the Direct DM startup decoupling from optional Signal group APIs. Authorized live Facebook login, GoatBot runtime acceptance, and native Messenger Inbox DM/reply interoperability have not yet been verified. Important: authorized live Facebook login, GoatBot runtime acceptance, and native Messenger Inbox DM/reply interoperability have not yet been verified; these checks remain explicitly pending and will be tested after this package release.
 
 ## <img src="https://img.shields.io/badge/10-SOURCE%20%26%20CREDITS-7B2FF7?style=flat-square" /> Source & attribution
 
