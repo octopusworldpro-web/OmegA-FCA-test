@@ -1,13 +1,39 @@
 # E2EE Direct Message Inbox — Current Investigation
 
-**Status:** FCA Noise protocol-initialization correction passed CI on Node 20/22; live Messenger acceptance pending  
+## Operational update — Beta.6 published; Railway access blocked (2026-11-29)
+
+**Current verified package state:** `@nirzon-islam/omega-fca@0.2.4-beta.6` was published successfully to npm with the `beta` dist-tag by GitHub Actions run [46237125962](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46237125962). The publish job completed lint, typecheck, build, full test command, package-content verification, and npm publish successfully. This proves package publication and deterministic CI only; it does not prove the package is installed on Railway or that Messenger DM works.
+
+**Current Railway inspection limitation:** On 2026-11-29, the connected Railway account returned `You don't have the required role (viewer) on this resource` when reading the known project/service. Therefore the current deployment ID, deployed branch/commit, installed npm version, runtime logs, and current failure stage could not be re-verified in this session. Older Railway observations below are historical and must not be presented as the current Beta.6 runtime state.
+
+**Additional CI log anomaly to investigate:** The Beta.6 publish job's test output contains `Uncaught exception (attempting to continue): Invalid list size tag: 76` while the overall test command and job still exit successfully. This is not yet tied to the live DM failure. Identify which parser/test emits it, turn it into a deterministic failing regression test if it represents malformed Messenger binary input, and do not suppress it as harmless without tracing its source.
+
+### Current diagnosis and required fix sequence
+
+1. **Confirm deployed artifact first.** Read Railway deployment metadata and startup logs to verify the service is actually running `@nirzon-islam/omega-fca@0.2.4-beta.6`. If not, resolve deployment/package pinning before diagnosing runtime behavior.
+2. **Persistent identity/store pairing.** Verify the account's `identity.json` and `signal.store` are both present and correspond to the same encryption key. The earlier inspected service had no persistent volume, so deployment replacement could lose container-local state. Attach persistent storage only after inspecting and preserving existing data; never mount over `/data/e2ee` blindly, and never delete/reset the encrypted store as a diagnostic shortcut.
+3. **CAT acquisition.** Beta source parser accepts raw text, Buffer, parsed GraphQL payload, and Axios-like response envelopes. Capture only sanitized status/content-type/response-shape metadata (never CAT, cookies, tokens, or raw body) and verify CAT extraction succeeds.
+4. **ICDC registration.** Confirm both fetch and register requests receive the canonical base64 CAT bytes and inspect safe HTTP status/redirect metadata. The historical HTTP 414 issue was addressed in source, but live success must be verified.
+5. **Noise XX handshake.** Beta.6 contains the 32-byte protocol-name initialization correction and independent-peer regression fixture. Confirm live WebSocket handshake and server certificate validation succeed.
+6. **Prekey publication.** Verify server acknowledgement and persisted prekey state.
+7. **Inbound message pipeline.** Verify encrypted frame receipt, binary envelope parsing, recipient/device match, Signal decrypt, and normalized FCA inbox event.
+8. **GoatBot dispatch and encrypted reply.** Without changing GoatBot files, verify the existing listener callback reaches its command handler and that one encrypted direct reply is sent successfully.
+
+**Acceptance:** One authorized real Messenger DM must be received by the bot and produce exactly one encrypted reply. CI green, npm publication, Railway deployment success, group MQTT activity, or local fixtures alone are insufficient.
+
+**Scope:** FCA repository only. No GoatBot source/config edits, no Railway deployment/restart, no credential reset, and no data deletion were performed in this update.
+
+---
+
+
+**Status:** Beta.6 published successfully; live Messenger acceptance pending; Railway viewer permission unavailable during latest inspection  
 **Reviewed:** 2026-11-29  
 **Fix branch:** `investigation/e2ee-noise-protocol-init-fix` (validation branch; based on prior FCA E2EE work)  
 **Base branch:** `investigation/e2ee-dm-inbox`  
 **Base commit:** `cadb6fe3b1d37c385865ccf862611fe71025f965`  
 **Deployed GoatBot branch:** `test/e2ee-inbox-0.2.4-beta`  
-**Observed deployed package on Railway:** `@nirzon-islam/omega-fca@0.2.4-beta.4` (runtime log confirms exact installed version)  
-**Current source branch:** `investigation/e2ee-noise-protocol-init-fix` (Noise 32-byte protocol-name initialization corrected in source; independent-peer regression test added; no package published)
+**Last historically observed deployed package:** `@nirzon-islam/omega-fca@0.2.4-beta.4` (not verified as current after Beta.6 publication)  
+**Current source branch:** `investigation/e2ee-noise-protocol-init-fix` (Noise 32-byte protocol-name initialization corrected; independent-peer regression test added; Beta.6 published to npm beta)
 
 
 ## Latest Railway failure and confirmed Noise initialization defect (2026-11-29)
@@ -39,21 +65,22 @@ The previous offline handshake test did not catch this because it instantiated F
 
 ## Beta.6 release candidate (2026-11-29)
 
-Candidate version: `0.2.4-beta.6` (npm dist-tag: `beta`).
+Package version: `0.2.4-beta.6` (published to npm dist-tag: `beta`).
 
 ### Included fix
 - Corrects Noise XX initialization for the 32-byte Messenger protocol name: use the protocol-name bytes directly as the initial handshake hash/chaining key, then mix the WA connection header.
 - Replaces the old self-referential simulated-server handshake test with an independent Noise XX peer fixture, so a matching bug on both test sides cannot mask protocol initialization errors.
 
 ### Validation
-- The source and independent-peer regression test passed GitHub Actions CI on Node.js 20 and 22 in run [46235363285](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46235363285).
-- Beta.6 package metadata and lockfile have been synchronized. A fresh CI run for this exact versioned commit is required before publishing.
+- Beta.6 package build, lint, typecheck, full test command, package verification, and npm publication completed successfully in publish workflow [46237125962](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46237125962).
+- The publish log contains a non-fatal `Invalid list size tag: 76` uncaught-exception diagnostic during tests; its origin still needs tracing.
+- Railway deployment and live Messenger acceptance could not be checked after publication because the connected Railway account lacks viewer permission.
 - Live Facebook Messenger Noise handshake, inbound E2EE DM, and encrypted reply are still unverified. This candidate must not be described as a confirmed live fix.
 
 ### Publishing
 - Tag: `v0.2.4-beta.6`
-- The repository publish workflow assigns the npm `beta` dist-tag for prerelease versions.
-- Maintainer publishes manually. No tag, publish workflow, npm publish, or Railway deployment was triggered while preparing this candidate.
+- GitHub Actions publish workflow [46237125962](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46237125962) successfully published the package and synchronized npm `beta` to `0.2.4-beta.6`.
+- Railway deployment was not triggered or verified by this update.
 
 ## Beta.5 candidate scope (2026-11-29)
 
