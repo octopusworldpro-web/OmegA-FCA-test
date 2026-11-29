@@ -890,10 +890,16 @@ export class MessengerE2EEService extends EventEmitter {
       const participantPayload = decodeTransport(Buffer.from(dm));
       this.emit("inbox_diagnostic", { stage: "E2EE_PARTICIPANT_TRANSPORT_DECODED" });
       if (participantPayload.skdm) {
-        await this.getGroupRuntime().processDistribution({
-          groupId: participantPayload.skdm.groupId, sender, body: participantPayload.skdm.bytes.toString("base64")
-        });
-        participantProcessed = true;
+        try {
+          await this.getGroupRuntime().processDistribution({
+            groupId: participantPayload.skdm.groupId, sender, body: participantPayload.skdm.bytes.toString("base64")
+          });
+          participantProcessed = true;
+        } catch (error) {
+          // A device-fanout DM may carry an unrelated group distribution alongside
+          // its direct payload. Missing optional group APIs must not drop that DM.
+          this.emit("e2ee_error", error instanceof Error ? error : new Error(String(error)));
+        }
       }
       if (participantPayload.messageApp) {
         pendingApplications.push({
@@ -946,9 +952,15 @@ export class MessengerE2EEService extends EventEmitter {
     const decoded = decodeTransport(plaintext);
     this.emit("inbox_diagnostic", { stage: "E2EE_TRANSPORT_DECODED" });
     if (decoded.skdm) {
-      await this.getGroupRuntime().processDistribution({
-        groupId: decoded.skdm.groupId, sender, body: decoded.skdm.bytes.toString("base64")
-      });
+      try {
+        await this.getGroupRuntime().processDistribution({
+          groupId: decoded.skdm.groupId, sender, body: decoded.skdm.bytes.toString("base64")
+        });
+      } catch (error) {
+        // Keep a valid direct application payload dispatchable if its transport
+        // also contains group metadata unsupported by this libsignal build.
+        this.emit("e2ee_error", error instanceof Error ? error : new Error(String(error)));
+      }
     }
     if (decoded.messageApp) {
       pendingApplications.push({
