@@ -55,9 +55,13 @@ export function createLibsignalStores(signal: Dynamic, store: SignalKeyStore) {
       return required(store.getRegistrationId(), "registration ID");
     }
     async saveIdentity(address: Dynamic, key: Dynamic): Promise<number> {
-      const previous = store.isTrustedIdentity(addressOf(address), bytesToBase64(key.serialize()));
-      await store.saveIdentity(addressOf(address), bytesToBase64(key.serialize()));
-      return previous ? signal.IdentityChange.NewOrUnchanged : signal.IdentityChange.ReplacedExisting;
+      const addressRecord = addressOf(address);
+      const serializedKey = bytesToBase64(key.serialize());
+      const wasTrusted = store.isTrustedIdentity(addressRecord, serializedKey);
+      await store.saveIdentity(addressRecord, serializedKey);
+      // libsignal-client v0.70.0 requires a boolean indicating whether an
+      // existing identity was replaced; it has no IdentityChange enum.
+      return !wasTrusted;
     }
     async isTrustedIdentity(address: Dynamic, key: Dynamic): Promise<boolean> {
       return store.isTrustedIdentity(addressOf(address), bytesToBase64(key.serialize()));
