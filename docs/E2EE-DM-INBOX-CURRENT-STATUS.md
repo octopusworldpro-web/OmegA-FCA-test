@@ -12,25 +12,24 @@ In `src/domains/e2ee/prekey-publisher.ts`, `publishFacebookPreKeys` creates `upl
 
 In `src/domains/e2ee/messenger-e2ee-service.ts`, the constructor eagerly calls `createSignalGroupKeyManager({ groups: options.runtime.groups, ... })` and `createSignalEncryptedGroupMedia(options.runtime.groups)`. This evaluates the same lazy getter before Direct DM service startup. The installed package is pinned to `@signalapp/libsignal-client@0.70.0`; upstream `node/ts/index.ts` for tag `v0.70.0` does not export the legacy `GroupSessionBuilder` or `SenderKeyName` names expected by FCA's current group adapter. Direct DM uses the separate `runtime.directMessages` API and should not require those group exports.
 
-### Required implementation
+### Implementation status — code committed, validation pending
 
-1. Replace runtime spread in the prekey publisher with explicit projection of only the fields consumed by `buildFacebookPreKeyUpload`.
-2. Make group key and group media engines lazy. Do not access `runtime.groups` during Messenger service construction, direct-only startup, direct send, or direct receive.
-3. Make tracked group snapshot refresh best-effort when group support is unavailable. Existing persisted group snapshots must not block direct Inbox readiness.
-4. Preserve existing group functionality when the group adapter is available. If unavailable, group-only methods and group ciphertext handling must fail with an explicit capability error rather than silently falling back to plaintext or breaking Direct DM.
+- [x] Prekey publisher now builds the upload object from explicit registration/identity/signed-prekey/prekey fields; no runtime spread can evaluate `groups`.
+- [x] Added a regression fixture proving prekey upload and IQ acknowledgement work when the lazy `groups` getter throws.
+- [x] Messenger group Sender-Key and group-media engines are now lazy; constructor and Direct DM startup do not initialize them.
+- [x] Existing group-membership snapshot refresh remains best-effort and cannot reject Direct DM startup when group support is missing.
+- [x] Group-only operations resolve group support on demand and report an explicit unsupported-capability error.
+- [x] Unsupported group distribution metadata is isolated so it does not discard a valid direct application payload in the same transport.
+- [x] Added Direct DM send/receive coverage with a throwing group getter and a persisted group snapshot, plus a group-only error assertion.
+- [x] Extended the real installed-libsignal test to construct and await `MessengerE2EEService` before explicitly confirming the installed build's group adapter is unavailable.
+- [ ] Run build, full test suite, typecheck, lint, and inspect CI results. No test pass is claimed until logs/results are available.
+- [ ] Restore Railway viewer access and complete live Messenger acceptance. No live DM success is claimed.
 
-### Regression coverage required
-
-- Prekey upload succeeds and receives a valid IQ result when a `groups` getter throws; only uploaded keys are marked acknowledged.
-- `MessengerE2EEService` constructs and reaches ready with the actual installed libsignal package even though the group API is unavailable.
-- Direct inbound encrypted DM decrypts and dispatches its normalized message event under that same runtime.
-- Direct outbound text still uses encrypted transport and resolves only after its Messenger acknowledgement.
-- A runtime with saved group-membership snapshots but unavailable group APIs still reaches Direct DM ready.
-- Group-only operations reject with a clear unsupported-capability error; group tests with a compatible fake adapter continue to pass.
+**Current code head:** `0c16d2644884dc6e98588fac2ea67c7af879d2a3` (the subsequent test-fixture socket-interface commit is `e026ab51ba3437eb38df07a476edbb431f7299cf`; the latest branch head must be checked before validation). The implementation remains on `investigation/e2ee-noise-protocol-init-fix`. No GoatBot files, Railway service settings/deployment, npm package, or persisted identity/store data were changed.
 
 ### Validation and release boundary
 
-No source fix is claimed complete yet. The implementation must pass build, full test suite, typecheck, lint, and GitHub CI. Then live acceptance still requires Railway access and an authorized real Messenger DM that reaches the FCA callback and produces exactly one encrypted reply. No GoatBot source/config, Railway deployment, npm publish, persistent identity/store, or credential state is changed by this task.
+The source changes are implemented but not yet verified by a local test run or a completed GitHub Actions result. Do not mark this fix complete, publish a new beta, or deploy to Railway until all deterministic checks pass. Live acceptance still requires an authorized real Messenger DM to reach the FCA callback and produce exactly one encrypted reply.
 
 ## Operational update — Beta.6 published; Railway access blocked (2026-11-29)
 
