@@ -1,3 +1,9 @@
+## Beta.8 diagnostic candidate — 2026-11-29
+
+- Added sanitized `E2EE_NODE_PROCESSING_FAILED` exception-name/message visibility with numeric-ID and base64-like payload redaction.
+- Diagnostic coverage is included in the current branch; this helps identify the exact failing processing stage but does not prove the DM protocol path is fixed.
+- Beta.8 metadata is prepared; fresh CI, package dry-run, npm publication, Railway deployment, and live DM acceptance are all pending.
+
 # OmegA-FCA E2EE — Current Status
 
 ## Source audit — Direct DM startup blockers (2026-11-29)
