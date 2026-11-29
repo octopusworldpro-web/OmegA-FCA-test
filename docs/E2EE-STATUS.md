@@ -7,21 +7,22 @@ A source-level audit of the FCA fix branch identified two independent group-API 
 1. **Prekey publisher evaluates the lazy group getter.** `publishFacebookPreKeys` builds its upload runtime with object spread (`{ ...runtime, preKeys: pendingPreKeys }`). The runtime exposes `groups` as a lazy getter; spreading the runtime evaluates it. The prekey IQ builder needs only registration ID, identity key, signed prekey, pending prekeys, and no group sender-key implementation. Change to an explicit projection and add a regression fixture whose `groups` getter throws.
 2. **Messenger service eagerly constructs group engines.** `MessengerE2EEService` constructor accesses `runtime.groups` to create Sender-Key and group-media engines before Direct DM can start. The installed `@signalapp/libsignal-client@0.70.0` does not export the legacy `GroupSessionBuilder` and `SenderKeyName` APIs expected by the current group adapter. Make group facilities lazy/optional; Direct DM startup and direct send/receive must not touch the group getter. Existing persisted group snapshots must not make startup fail. Group-only operations should return a clear unsupported-capability error when no compatible adapter is available.
 
-### Implementation status — validation pending
+### Implementation status — source CI reported passing; release candidate validation pending
 
 - [x] Prekey upload uses an explicit projection and no longer evaluates the lazy `groups` getter.
 - [x] Messenger group Sender-Key/group-media engines initialize only on group use.
 - [x] Group membership snapshot refresh is deferred until the first group operation, so Direct DM startup does not inspect stored group state.
 - [x] Unsupported group distribution metadata does not discard a valid direct application payload.
 - [x] Regression tests cover prekey upload with a throwing group getter, direct send/receive with unavailable group APIs and stored group snapshots, and startup with the installed libsignal package.
-- [ ] Build, full test suite, typecheck, lint, and GitHub CI must pass before this implementation is marked complete.
+- [x] Maintainer confirmed CI passed for source commit `43d8ee0712b8f07fc8f22fd1ce1f749108b5c034`; the CI run record was not independently visible through the connector.
+- [ ] Beta.7 version/lockfile metadata candidate must pass its own CI and package dry-run before publishing.
 - [ ] Live Messenger acceptance remains pending; Railway viewer permission must be restored before deployment/runtime inspection.
 
 **Safety boundary:** FCA branch only. No GoatBot source/config change, no Railway deploy/restart, no npm publish, no identity/store reset, and no credential operation is included in this fix task. Live acceptance remains blocked until Railway access is restored and a real Messenger DM produces exactly one encrypted reply.
 
 
 **Current Inbox runtime:** NOT VERIFIED after Beta.6 publication; live status unknown because Railway viewer permission is unavailable  
-**Latest published package:** `@nirzon-islam/omega-fca@0.2.4-beta.6` (npm beta dist-tag; current Railway install not verified)  
+**Latest published package:** `@nirzon-islam/omega-fca@0.2.4-beta.6` (npm beta dist-tag; Beta.7 candidate is not published; current Railway install not verified)  
 **Current investigation:** [E2EE-DM-INBOX-CURRENT-STATUS.md](E2EE-DM-INBOX-CURRENT-STATUS.md)  
 **Implementation history and offline-scope evidence:** [E2EE-ROADMAP.md](E2EE-ROADMAP.md)
 
@@ -35,9 +36,9 @@ A source-level audit of the FCA fix branch identified two independent group-API 
 
 ## Implementation progress — Direct DM group API decoupling (2026-11-29)
 
-The FCA fix branch now contains targeted code and regression-test changes for the two source-level blockers described above: explicit prekey upload projection, lazy group Sender-Key/group-media construction, group snapshot refresh deferred until first group use, and Direct DM preservation when unsupported group metadata accompanies a direct payload. Regression coverage has been added for a throwing lazy group getter, direct send/receive, existing group snapshots, and service startup with the installed libsignal package.
+The FCA fix branch now contains targeted code and regression-test changes for the two source-level blockers described above: explicit prekey upload projection, lazy group Sender-Key/group-media construction, group snapshot refresh deferred until first group use, and Direct DM preservation when unsupported group metadata accompanies a direct payload. Regression coverage has been added for a throwing lazy group getter, direct send/receive, existing group snapshots, and service startup with the installed libsignal package. The maintainer reports CI passed for source commit `43d8ee0`; beta.7 metadata validation remains separate.
 
-**Validation is pending.** No local test output or completed CI result has yet been verified for these commits. The changes are not marked complete, no new beta has been published, and no Railway deployment has been triggered. Railway viewer access remains unavailable, so live Messenger status is unknown. See [the detailed DM investigation](E2EE-DM-INBOX-CURRENT-STATUS.md) for the exact tests and acceptance criteria.
+**Source CI is reported passing by the maintainer.** The beta.7 metadata candidate still requires its own CI/package dry-run. No new beta has been published, and no Railway deployment has been triggered. Railway viewer access remains unavailable, so live Messenger status is unknown. See [the detailed DM investigation](E2EE-DM-INBOX-CURRENT-STATUS.md) for the exact tests and acceptance criteria.
 
 ## Important distinction
 
