@@ -1,6 +1,6 @@
 # E2EE Direct Message Inbox — Current Investigation
 
-**Status:** Live Messenger E2EE fails during Noise handshake; FCA protocol-initialization correction prepared; CI and live acceptance pending  
+**Status:** FCA Noise protocol-initialization correction passed CI on Node 20/22; live Messenger acceptance pending  
 **Reviewed:** 2026-11-29  
 **Fix branch:** `investigation/e2ee-noise-protocol-init-fix` (validation branch; based on prior FCA E2EE work)  
 **Base branch:** `investigation/e2ee-dm-inbox`  
@@ -34,7 +34,8 @@ The previous offline handshake test did not catch this because it instantiated F
 - Correct Noise initialization: use the exact 32-byte protocol name as initial `handshakeHash` and `chainingKey`, then mix the WA header.
 - Replace the test's simulated server state with an independent reference Noise XX state that follows the protocol initialization rule. The full fixture then exercises server static-key decrypt, certificate-payload decrypt, client finish, and transport key agreement across independent states.
 - No GoatBot files, branch, config, or deployment are changed by this FCA patch.
-- This source correction is not yet a live acceptance claim. CI and a later user-controlled beta publish/deploy are still required before testing a real Messenger DM.
+- GitHub Actions CI run [46235363285](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/46235363285) passed on Node.js 20 and 22, including dependency audit, build/full tests (with the independent-peer Noise regression fixture), TypeScript, lint, and npm pack dry-run.
+- This is not yet a live acceptance claim. A later user-controlled beta publish/deploy is still required before testing a real Messenger DM.
 
 ## Beta.5 candidate scope (2026-11-29)
 
