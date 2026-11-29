@@ -17,7 +17,7 @@ In `src/domains/e2ee/messenger-e2ee-service.ts`, the constructor eagerly calls `
 - [x] Prekey publisher now builds the upload object from explicit registration/identity/signed-prekey/prekey fields; no runtime spread can evaluate `groups`.
 - [x] Added a regression fixture proving prekey upload and IQ acknowledgement work when the lazy `groups` getter throws.
 - [x] Messenger group Sender-Key and group-media engines are now lazy; constructor and Direct DM startup do not initialize them.
-- [x] Existing group-membership snapshot refresh remains best-effort and cannot reject Direct DM startup when group support is missing.
+- [x] Group-membership snapshot refresh is deferred until first group use; Direct DM startup does not inspect group state, even when persisted snapshots exist.
 - [x] Group-only operations resolve group support on demand and report an explicit unsupported-capability error.
 - [x] Unsupported group distribution metadata is isolated so it does not discard a valid direct application payload in the same transport.
 - [x] Added Direct DM send/receive coverage with a throwing group getter and a persisted group snapshot, plus a group-only error assertion.
@@ -25,7 +25,7 @@ In `src/domains/e2ee/messenger-e2ee-service.ts`, the constructor eagerly calls `
 - [ ] Run build, full test suite, typecheck, lint, and inspect CI results. No test pass is claimed until logs/results are available.
 - [ ] Restore Railway viewer access and complete live Messenger acceptance. No live DM success is claimed.
 
-**Current code head:** `0c16d2644884dc6e98588fac2ea67c7af879d2a3` (the subsequent test-fixture socket-interface commit is `e026ab51ba3437eb38df07a476edbb431f7299cf`; the latest branch head must be checked before validation). The implementation remains on `investigation/e2ee-noise-protocol-init-fix`. No GoatBot files, Railway service settings/deployment, npm package, or persisted identity/store data were changed.
+**Branch:** `investigation/e2ee-noise-protocol-init-fix`. The latest ref must be read before validation because additional code/test/documentation commits are being added incrementally. No GoatBot files, Railway service settings/deployment, npm package, or persisted identity/store data were changed.
 
 ### Validation and release boundary
 
