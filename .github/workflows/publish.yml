@@ -3,6 +3,8 @@ name: Publish to npm from private repository
 on:
   workflow_dispatch:
   push:
+    branches:
+      - "fix/**"
     tags:
       - "v*.*.*"
 
