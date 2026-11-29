@@ -76,7 +76,10 @@ function keyNode(tag: "key" | "skey", id: number, publicKey: string, signature?:
 }
 
 /** Builds the Messenger encrypt IQ containing a signed prekey and one-time Curve25519 prekeys. */
-export function buildFacebookPreKeyUpload(runtime: SignalE2EERuntime, id = `pk-${randomUUID()}`): Buffer {
+export function buildFacebookPreKeyUpload(
+  runtime: Pick<SignalE2EERuntime, "registrationId" | "identityKey" | "signedPreKey" | "preKeys">,
+  id = `pk-${randomUUID()}`
+): Buffer {
   if (!Number.isSafeInteger(runtime.registrationId) || runtime.registrationId < 1 || runtime.registrationId > 0xffffffff) {
     throw new RangeError("Signal registration ID must be a positive uint32");
   }
@@ -146,7 +149,14 @@ async function publishFacebookPreKeysLocked(
   }
 
   const id = `pk-${randomUUID()}`;
-  const uploadRuntime = { ...runtime, preKeys: pendingPreKeys };
+  // Do not spread the runtime: its lazy `groups` getter can initialize an optional
+  // Sender-Key adapter that prekey publication does not depend on.
+  const uploadRuntime = {
+    registrationId: runtime.registrationId,
+    identityKey: runtime.identityKey,
+    signedPreKey: runtime.signedPreKey,
+    preKeys: pendingPreKeys
+  };
   const response = await sendIQ(buildFacebookPreKeyUpload(uploadRuntime, id), id);
   if (!response || response.tag !== "iq" || response.attrs?.id !== id || response.attrs?.type !== "result") {
     const reason = response?.attrs?.type || "missing/invalid IQ result";
