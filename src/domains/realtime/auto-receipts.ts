@@ -42,7 +42,12 @@ export function dispatchAutomaticReceipts(
     dispatch("delivery", () => api.markAsDelivered(threadID, messageID));
   }
 
-  if (options.autoMarkRead && typeof api.markAsRead === "function") {
-    dispatch("read", () => api.markAsRead(threadID, true));
+  if (options.autoMarkRead) {
+    if (typeof api.markAsRead !== "function") {
+      logger("Automatic read receipt skipped: api.markAsRead is unavailable", "warn");
+    } else {
+      logger(`Automatic read receipt requested for thread ${threadID}`, "info");
+      dispatch("read", () => api.markAsRead(threadID, true));
+    }
   }
 }
