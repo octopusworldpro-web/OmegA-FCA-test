@@ -25,41 +25,63 @@ export function createMarkReadCommand(deps: MarkReadCommandDeps) {
         : ensureNodeCallback(callback);
     const shouldRead = typeof read === "boolean" ? read : true;
 
+    const publishMqttRead = async () => {
+      await publishRealtimeMessage({
+        client: ctx.mqttClient as Loose,
+        topic: "/mark_thread",
+        payload: { threadID, mark: "read", state: shouldRead }
+      });
+    };
+
     try {
       const transport = resolveMarkAsReadTransport(ctx);
 
       if (transport === "page-http") {
-        const resData = await changeReadStatusViaMercury({
-          defaultFuncs,
-          ctx,
-          threadID,
-          read: shouldRead
-        });
-
-        if (resData?.error) {
-          const error = resData.error;
-          logError?.("markAsRead", error);
-          if (typeof error === "object" && error && (error as Record<string, Loose>).error === "Not logged in.") {
-            (ctx as Loose).loggedIn = false;
+        let httpError: Loose;
+        try {
+          const resData = await changeReadStatusViaMercury({
+            defaultFuncs,
+            ctx,
+            threadID,
+            read: shouldRead
+          });
+          if (!resData?.error) {
+            cb();
+            return null;
           }
-          cb(error);
-          return error;
+          httpError = resData.error;
+        } catch (error) {
+          httpError = error;
         }
 
-        cb();
-        return null;
+        // If the page HTTP receipt request fails but MQTT is already available,
+        // fall back to the live realtime transport instead of silently failing.
+        if (ctx.mqttClient && typeof (ctx.mqttClient as Loose).publish === "function") {
+          try {
+            await publishMqttRead();
+            cb();
+            return null;
+          } catch (fallbackError) {
+            logError?.("markAsRead MQTT fallback", fallbackError);
+            const combined = new Error(
+              "Page HTTP read receipt failed and MQTT fallback failed: " +
+              (fallbackError?.message ? String(fallbackError.message) : String(fallbackError))
+            ) as Loose;
+            combined.cause = httpError;
+            cb(combined);
+            return combined;
+          }
+        }
+
+        logError?.("markAsRead", httpError);
+        if (typeof httpError === "object" && httpError && (httpError as Record<string, Loose>).error === "Not logged in.") {
+          (ctx as Loose).loggedIn = false;
+        }
+        cb(httpError);
+        return httpError;
       }
 
-      await publishRealtimeMessage({
-        client: ctx.mqttClient as Loose,
-        topic: "/mark_thread",
-        payload: {
-          threadID,
-          mark: "read",
-          state: shouldRead
-        }
-      });
-
+      await publishMqttRead();
       cb();
       return null;
     } catch (error) {
