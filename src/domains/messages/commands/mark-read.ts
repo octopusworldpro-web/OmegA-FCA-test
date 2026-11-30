@@ -63,9 +63,9 @@ export function createMarkReadCommand(deps: MarkReadCommandDeps) {
             return null;
           } catch (fallbackError) {
             logError?.("markAsRead MQTT fallback", fallbackError);
+            const fallbackDetail = fallbackError instanceof Error ? fallbackError.message : String(fallbackError);
             const combined = new Error(
-              "Page HTTP read receipt failed and MQTT fallback failed: " +
-              (fallbackError?.message ? String(fallbackError.message) : String(fallbackError))
+              "Page HTTP read receipt failed and MQTT fallback failed: " + fallbackDetail
             ) as Loose;
             combined.cause = httpError;
             cb(combined);
