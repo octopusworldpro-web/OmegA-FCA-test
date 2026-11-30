@@ -23,15 +23,19 @@ export function dispatchAutomaticReceipts(
   if (!threadID) return;
 
   const dispatch = (name: string, operation: () => Loose) => {
-    try {
-      void Promise.resolve().then(operation).catch((error: Loose) => {
+    void Promise.resolve()
+      .then(operation)
+      .then((result: Loose) => {
+        // FCA legacy APIs may resolve with an error object instead of rejecting.
+        if (result?.error) {
+          const detail = result.error?.message ? String(result.error.message) : String(result.error);
+          logger(`Automatic ${name} receipt failed: ${detail}`, "warn");
+        }
+      })
+      .catch((error: Loose) => {
         const detail = error?.message ? String(error.message) : String(error);
         logger(`Automatic ${name} receipt failed: ${detail}`, "warn");
       });
-    } catch (error: Loose) {
-      const detail = error?.message ? String(error.message) : String(error);
-      logger(`Automatic ${name} receipt failed: ${detail}`, "warn");
-    }
   };
 
   if (options.autoMarkDelivery && messageID && typeof api.markAsDelivered === "function") {
