@@ -60,7 +60,7 @@ async function main() {
   assert.equal(warnings.length, 2);
   assert.ok(warnings.every((entry) => entry.level === "warn"));
 
-  // Verify receipts are wired into the actual MQTT incoming-message callback.
+  // Verify receipts are wired into the shared incoming-message callback (MQTT and bridged E2EE).
   const listenerCalls = [];
   let mqttCallback;
   const listenerApi = {
@@ -95,6 +95,18 @@ async function main() {
   assert.deepEqual(listenerCalls, [
     ["delivery", "thread-live", "message-live"],
     ["read", "thread-live", true]
+  ]);
+
+
+  // Bridged E2EE incoming messages must share the same automatic-receipt path.
+  listenerCalls.length = 0;
+  mqttCallback(null, {
+    type: "message", threadID: "thread-e2ee", messageID: "message-e2ee", isE2EE: true
+  });
+  await flush();
+  assert.deepEqual(listenerCalls, [
+    ["delivery", "thread-e2ee", "message-e2ee"],
+    ["read", "thread-e2ee", true]
   ]);
 
   listenerCalls.length = 0;
