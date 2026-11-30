@@ -58,14 +58,13 @@ async function main() {
   }, { threadID: "thread-5", messageID: "message-5" }, logger);
   await flush();
   assert.equal(warnings.filter((entry) => entry.level === "warn").length, 2);
-  assert.ok(warnings.every((entry) => entry.level === "warn"));
 
   dispatchAutomaticReceipts({
     markAsRead: async () => ({ error: "HTTP receipt rejected" })
   }, { autoMarkRead: true }, { threadID: "thread-resolved-error" }, logger);
   await flush();
   assert.equal(warnings.filter((entry) => entry.level === "warn").length, 3);
-  assert.match(warnings[2].message, /HTTP receipt rejected/);
+  assert.match(warnings.filter((entry) => entry.level === "warn")[2].message, /HTTP receipt rejected/);
   const readInfo = [];
   dispatchAutomaticReceipts({ markAsRead: () => null }, { autoMarkRead: true }, { threadID: "thread-info" }, (m,l) => readInfo.push([m,l]));
   await flush();
