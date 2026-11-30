@@ -60,6 +60,13 @@ async function main() {
   assert.equal(warnings.length, 2);
   assert.ok(warnings.every((entry) => entry.level === "warn"));
 
+  dispatchAutomaticReceipts({
+    markAsRead: async () => ({ error: "HTTP receipt rejected" })
+  }, { autoMarkRead: true }, { threadID: "thread-resolved-error" }, logger);
+  await flush();
+  assert.equal(warnings.length, 3);
+  assert.match(warnings[2].message, /HTTP receipt rejected/);
+
   // Verify receipts are wired into the shared incoming-message callback (MQTT and bridged E2EE).
   const listenerCalls = [];
   let mqttCallback;
