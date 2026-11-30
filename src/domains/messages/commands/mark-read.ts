@@ -35,6 +35,7 @@ export function createMarkReadCommand(deps: MarkReadCommandDeps) {
 
     try {
       const transport = resolveMarkAsReadTransport(ctx);
+      logError?.("markAsRead transport", { transport, threadID, read: shouldRead });
 
       if (transport === "page-http") {
         let httpError: Loose;
@@ -46,6 +47,7 @@ export function createMarkReadCommand(deps: MarkReadCommandDeps) {
             read: shouldRead
           });
           if (!resData?.error) {
+            logError?.("markAsRead HTTP acknowledged", { threadID });
             cb();
             return null;
           }
@@ -59,6 +61,7 @@ export function createMarkReadCommand(deps: MarkReadCommandDeps) {
         if (ctx.mqttClient && typeof (ctx.mqttClient as Loose).publish === "function") {
           try {
             await publishMqttRead();
+            logError?.("markAsRead MQTT fallback acknowledged", { threadID });
             cb();
             return null;
           } catch (fallbackError) {
@@ -82,6 +85,7 @@ export function createMarkReadCommand(deps: MarkReadCommandDeps) {
       }
 
       await publishMqttRead();
+      logError?.("markAsRead MQTT acknowledged", { threadID });
       cb();
       return null;
     } catch (error) {
