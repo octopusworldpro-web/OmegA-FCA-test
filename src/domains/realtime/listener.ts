@@ -1,5 +1,5 @@
 import type { ListenMqttError, MqttEvent } from "../../types/events";
-import { getMqttReconnectDelay } from "./reconnect-policy";
+import { getMqttReconnectDelay, isMqttCycleSafe } from "./reconnect-policy";
 import { detectFacebookCheckpoint } from "../../utils/request/checkpoint";
 import { dispatchAutomaticReceipts } from "./auto-receipts";
 import { attachE2EEInboxBridge } from "./e2ee-inbox-bridge";
@@ -331,8 +331,19 @@ export function createRealtimeListener(deps: RealtimeListenerDeps) {
     }
 
     function forceCycle() {
-      if (ctx._cycling || ctx._ending || ctx._stopRequested) {
-        logger("mqtt force cycle skipped - lifecycle transition active", "warn");
+      const cycleSafe = isMqttCycleSafe({
+        connected: isConnected(),
+        reconnectPending: Boolean(ctx._reconnectTimer),
+        getSeqRetryPending: Boolean(ctx._getSeqRetryTimer),
+        getSeqInFlight: Boolean(ctx._getSeqPromise),
+        syncPending: Boolean(ctx._rTimeout || ctx.tmsWait),
+        reconnectAttempts: Number(ctx._mqttReconnectAttempts) || 0,
+        stopRequested: Boolean(ctx._stopRequested),
+        ending: Boolean(ctx._ending),
+        cycling: Boolean(ctx._cycling)
+      });
+      if (!cycleSafe) {
+        logger("mqtt force cycle deferred - connection is not fully synchronized/healthy", "warn");
         return;
       }
       ctx._cycling = true;
