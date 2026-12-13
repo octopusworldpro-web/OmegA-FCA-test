@@ -237,3 +237,14 @@ This sequence is a strong correlation between an unhealthy MQTT connection, the 
 ## Current release status
 
 No npm package has been published. No beta dist-tag has been changed. No Railway deployment has been triggered. The work remains confined to the FCA investigation branch.
+
+
+### CI audit remediation — safe lockfile update
+
+**Status:** One-time GitHub Actions remediation workflow added; execution and resulting audit/CI validation pending.
+
+The latest workflow run `49057533016` confirms that Node.js 20 and 22 both pass build/full tests, TypeScript, lint, and package dry-run. Both jobs fail only at `npm audit --audit-level=high` with 16 findings (1 low, 13 moderate, 1 high, 1 critical). The critical finding is `cross-spawn` 7.0.6 (fixed in 7.1.0+); the high findings include vulnerable `tar` releases.
+
+Added `.github/workflows/audit-remediation.yml`, scoped to pushes of that workflow file on this investigation branch. It runs `npm audit fix --package-lock-only --ignore-scripts`, commits only `package-lock.json` when a semver-compatible update is available, then rechecks the high/critical audit gate. It does not use `--force`, change direct dependency declarations, publish a package, or deploy a service. The normal CI workflow will validate any resulting lockfile commit. If no safe lockfile update is available or the audit remains red, the workflow fails and the unresolved findings remain a release blocker.
+
+**Do not mark the audit resolved until both the remediation workflow and the subsequent Node.js 20/22 CI runs pass.**
