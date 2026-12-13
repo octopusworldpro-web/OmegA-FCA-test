@@ -4,7 +4,7 @@
  */
 import { tokensViaAPI, normalizeCookieHeaderString } from "../../core/auth";
 import { normalizeMqttSequenceId } from "./sync-protocol";
-import { isDefinitiveFacebookAuthError } from "../../domains/realtime/reconnect-policy";
+import { getFacebookAuthFailureReason, isDefinitiveFacebookAuthError } from "../../domains/realtime/reconnect-policy";
 import { loadConfig } from "../../core/config";
 import { parseAndCheckLogin, saveCookies } from "../../utils/client";
 import formatMod from "../../utils/format";
@@ -276,13 +276,7 @@ function createGetSeqID(deps: GetSeqDeps) {
             return getSeqID(defaultFuncs, api, ctx, globalCallback, form, 0);
           }
 
-          if (/blocked/i.test(msg)) {
-            return emitAuth(ctx, api, globalCallback, "login_blocked", msg);
-          }
-          if (/Not logged in/i.test(msg)) {
-            return emitAuth(ctx, api, globalCallback, "not_logged_in", msg);
-          }
-          return emitAuth(ctx, api, globalCallback, "auth_error", msg);
+          return emitAuth(ctx, api, globalCallback, getFacebookAuthFailureReason(msg), msg);
         }
 
         // Transport and protocol failures are retried by the listener's bounded
