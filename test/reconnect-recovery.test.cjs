@@ -22,6 +22,9 @@ async function main() {
   assert.equal(getMqttReconnectDelay({ attempt: 1, baseDelayMs: 100, jitterMs: 400, random: 0.5 }), 300);
   assert.equal(isMqttCycleSafe({ connected: true }), true);
   assert.equal(isDefinitiveFacebookAuthError("Not logged in"), true);
+  assert.equal(isDefinitiveFacebookAuthError("not_logged_in"), true);
+  assert.equal(isDefinitiveFacebookAuthError("login_blocked"), true);
+  assert.equal(isDefinitiveFacebookAuthError("account_inactive"), true);
   assert.equal(isDefinitiveFacebookAuthError("blocked the login"), true);
   assert.equal(isDefinitiveFacebookAuthError("HTTP 401 Unauthorized"), true);
   assert.equal(isDefinitiveFacebookAuthError({ code: 403 }), true);
