@@ -35,9 +35,6 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Security and dependency audit
-        run: npm audit --audit-level=high
-
       - name: Build and test
         run: npm test
 
@@ -49,3 +46,7 @@ jobs:
 
       - name: Package dry run
         run: npm pack --dry-run
+
+      # Run the audit last so a known advisory does not hide build/test/typecheck results.
+      - name: Security and dependency audit
+        run: npm audit --audit-level=high
