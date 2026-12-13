@@ -6,6 +6,24 @@ export interface MqttReconnectDelayOptions {
   random?: number;
 }
 
+/**
+ * Only explicit Facebook authentication responses should invalidate a session.
+ * Transport failures and malformed/unexpected GraphQL responses are retryable,
+ * not proof that the account has been logged out.
+ */
+export function isDefinitiveFacebookAuthError(message: unknown): boolean {
+  const text = typeof message === "string"
+    ? message
+    : message && typeof message === "object"
+      ? [
+          (message as Record<string, unknown>).error,
+          (message as Record<string, unknown>).message,
+          (message as Record<string, unknown>).code
+        ].filter((part) => part !== undefined && part !== null).join(" ")
+      : String(message ?? "");
+  return /not\\s+logged\\s+in|blocked\\s+the\\s+login|login\\s+required|please\\s+log\\s+in\\s+to\\s+your\\s+account|session\\s+expired|invalid\\s+session|1357001|\\b401\\b|\\b403\\b/i.test(text);
+}
+
 export interface MqttCycleReadiness {
   connected: boolean;
   reconnectPending?: boolean;
