@@ -7,6 +7,7 @@ const path = require("node:path");
 const {
   createSessionGuard,
   createEmitAuth,
+  createGetSeqID,
   getFacebookAuthFailureReason,
   getMqttReconnectDelay,
   isDefinitiveFacebookAuthError,
@@ -56,6 +57,29 @@ async function main() {
   assert.equal(getFacebookAuthFailureReason("account_inactive"), "account_inactive");
   assert.equal(getFacebookAuthFailureReason("not_logged_in"), "not_logged_in");
   assert.equal(getFacebookAuthFailureReason("HTTP 403 Forbidden"), "auth_error");
+  let sequenceAuthEvents = 0;
+  const getSeqID = createGetSeqID({
+    listenMqtt() {},
+    logger() {},
+    emitAuth() { sequenceAuthEvents += 1; }
+  });
+  const transientContext = {
+    _stopRequested: false,
+    _ending: false,
+    jar: {},
+    globalOptions: {}
+  };
+  await assert.rejects(
+    getSeqID(
+      { post: () => Promise.reject(new Error("socket hang up")) },
+      {},
+      transientContext,
+      () => {},
+      {}
+    ),
+    /socket hang up/
+  );
+  assert.equal(sequenceAuthEvents, 0);
   assert.equal(isDefinitiveFacebookAuthError("blocked the login"), true);
   assert.equal(isDefinitiveFacebookAuthError("HTTP 401 Unauthorized"), true);
   assert.equal(isDefinitiveFacebookAuthError({ code: 403 }), true);
