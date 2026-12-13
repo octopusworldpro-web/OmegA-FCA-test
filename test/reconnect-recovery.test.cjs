@@ -6,6 +6,7 @@ const os = require("node:os");
 const path = require("node:path");
 const {
   createSessionGuard,
+  createEmitAuth,
   getMqttReconnectDelay,
   isDefinitiveFacebookAuthError,
   isMqttCycleSafe,
@@ -21,6 +22,31 @@ async function main() {
   assert.equal(getMqttReconnectDelay({ attempt: 9, baseDelayMs: 100, maxDelayMs: 1000 }), 1000);
   assert.equal(getMqttReconnectDelay({ attempt: 1, baseDelayMs: 100, jitterMs: 400, random: 0.5 }), 300);
   assert.equal(isMqttCycleSafe({ connected: true }), true);
+  let sessionGuardStops = 0;
+  let authEvent = null;
+  let authLog = [];
+  const pendingSeqRetry = setTimeout(() => {}, 60000);
+  pendingSeqRetry.unref();
+  const authContext = {
+    loggedIn: true,
+    _getSeqRetryTimer: pendingSeqRetry,
+    _getSeqRetryAttempts: 4
+  };
+  const emitAuth = createEmitAuth({
+    logger: (message, type) => authLog.push({ message, type })
+  });
+  emitAuth(
+    authContext,
+    { stopSessionGuard() { sessionGuardStops += 1; } },
+    (error) => { authEvent = error; },
+    "not_logged_in",
+    "Not logged in"
+  );
+  assert.equal(sessionGuardStops, 1);
+  assert.equal(authContext._getSeqRetryTimer, null);
+  assert.equal(authContext._getSeqRetryAttempts, 0);
+  assert.equal(authContext.loggedIn, false);
+  assert.equal(authEvent.type, "account_inactive");
   assert.equal(isDefinitiveFacebookAuthError("Not logged in"), true);
   assert.equal(isDefinitiveFacebookAuthError("not_logged_in"), true);
   assert.equal(isDefinitiveFacebookAuthError("login_blocked"), true);
