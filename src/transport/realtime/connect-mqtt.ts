@@ -3,7 +3,7 @@
  * Connects to edge-chat.facebook.com, subscribes to topics, parses deltas and typing/presence.
  */
 import formatMod from "../../utils/format";
-import { getMqttReconnectDelay, parseMqttJsonPayload } from "../../domains/realtime/reconnect-policy";
+import { getFacebookAuthFailureReason, getMqttReconnectDelay, isDefinitiveFacebookAuthError, parseMqttJsonPayload } from "../../domains/realtime/reconnect-policy";
 import { buildMqttWebSocketUrl, getMqttWebSocketHost } from "./mqtt-url";
 import { buildInitialMqttSyncQueue, normalizeMqttSyncState, validateMqttSubscriptionAck } from "./sync-protocol";
 import { consumeMqttTaskResponse } from "./task-registry";
@@ -148,16 +148,13 @@ function createListenMqtt(deps: Loose) {
         return;
       }
 
-      if (/Not logged in|Not logged in.|blocked the login|401|403/i.test(msg)) {
+      if (isDefinitiveFacebookAuthError(msg)) {
         try {
           if (mqttClient && mqttClient.connected) {
             mqttClient.end(true);
           }
         } catch (_) { }
-        return emitAuth(ctx, api, globalCallback,
-          /blocked/i.test(msg) ? "login_blocked" : "not_logged_in",
-          msg
-        );
+        return emitAuth(ctx, api, globalCallback, getFacebookAuthFailureReason(msg), msg);
       }
       logger(`mqtt error: ${msg}`, "error");
       try {
