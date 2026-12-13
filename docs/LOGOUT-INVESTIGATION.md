@@ -44,7 +44,7 @@ This sequence is a strong correlation between an unhealthy MQTT connection, the 
 
 ### Step 1 — Prevent unsafe periodic MQTT cycles
 
-**Status:** Source and regression test changes committed; validation pending.
+**Status:** Source and regression test changes committed; CI validation is blocked before build/test by existing dependency-audit findings.
 
 **Problem addressed:** A periodic force-cycle could run while MQTT was disconnected, reconnecting, waiting for initial sync, or retrying sequence-ID retrieval. That could unnecessarily tear down the listener and immediately start a new sequence-ID request while transport/session state was already unhealthy.
 
@@ -70,7 +70,7 @@ This sequence is a strong correlation between an unhealthy MQTT connection, the 
 - `src/index.ts`
 - `test/reconnect-recovery.test.cjs`
 
-**Validation evidence:** Not yet run in this step. Do not mark Step 1 complete until build, typecheck, and focused regression tests pass.
+**Validation evidence:** GitHub Actions run `49056725598` started on Node.js 20 and 22. Both jobs run `npm audit --audit-level=high` before build/test. Node.js 22 audit failed with 16 dependency advisories (including critical `cross-spawn`, high `tar`, plus moderate transitive issues); build, tests, typecheck, lint, and package dry-run were skipped. Therefore the new regression test has not yet executed in CI and Step 1 remains incomplete. Do not apply `npm audit fix --force`: the audit output proposes breaking dependency downgrades (including Cheerio/MQTT/Sequelize). Resolve dependency constraints deliberately or run a separate validation workflow before claiming the code is verified.
 
 **Commits:**
 
