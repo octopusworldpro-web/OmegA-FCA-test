@@ -44,7 +44,7 @@ This sequence is a strong correlation between an unhealthy MQTT connection, the 
 
 ### Step 1 — Prevent unsafe periodic MQTT cycles
 
-**Status:** Source and regression test changes committed; CI validation is blocked before build/test by existing dependency-audit findings.
+**Status:** Source and regression test changes committed; CI was adjusted to run build/test/typecheck before the existing security audit. New validation run pending.
 
 **Problem addressed:** A periodic force-cycle could run while MQTT was disconnected, reconnecting, waiting for initial sync, or retrying sequence-ID retrieval. That could unnecessarily tear down the listener and immediately start a new sequence-ID request while transport/session state was already unhealthy.
 
@@ -60,6 +60,7 @@ This sequence is a strong correlation between an unhealthy MQTT connection, the 
    - the listener is not stopping, ending, or already cycling.
 3. Exported the readiness helper and its type from `src/index.ts`.
 4. Added regression cases to `test/reconnect-recovery.test.cjs` for a healthy connection and each unsafe state.
+5. Reordered `.github/workflows/ci.yml` so build, tests, typecheck, lint, and package dry-run execute before the dependency audit. The audit remains a required failing gate; this only prevents audit findings from hiding test results.
 
 **Intended behavior:** If the cycle timer fires while the connection is unhealthy or not fully synchronized, it logs a deferred-cycle warning and leaves the existing reconnect/recovery path in control. It does not force-close the socket or reset sequence state.
 
@@ -69,8 +70,9 @@ This sequence is a strong correlation between an unhealthy MQTT connection, the 
 - `src/domains/realtime/listener.ts`
 - `src/index.ts`
 - `test/reconnect-recovery.test.cjs`
+- `.github/workflows/ci.yml`
 
-**Validation evidence:** GitHub Actions run `49056725598` started on Node.js 20 and 22. Both jobs run `npm audit --audit-level=high` before build/test. Node.js 22 audit failed with 16 dependency advisories (including critical `cross-spawn`, high `tar`, plus moderate transitive issues); build, tests, typecheck, lint, and package dry-run were skipped. Therefore the new regression test has not yet executed in CI and Step 1 remains incomplete. Do not apply `npm audit fix --force`: the audit output proposes breaking dependency downgrades (including Cheerio/MQTT/Sequelize). Resolve dependency constraints deliberately or run a separate validation workflow before claiming the code is verified.
+**Validation evidence:** Initial GitHub Actions run `49056725598` on Node.js 20 and 22 failed at `npm audit --audit-level=high` before build/test. Node.js 22 reported 16 dependency advisories, including critical `cross-spawn` and high `tar`; build, tests, typecheck, lint, and package dry-run were skipped. CI was reordered in commit `1f0afa1` to expose these validation results while retaining the required audit gate. The follow-up CI run is pending. Step 1 remains incomplete until the focused regression test, build, and typecheck have passing evidence. Do not apply `npm audit fix --force`: the audit output proposes breaking dependency downgrades (including Cheerio/MQTT/Sequelize).
 
 **Commits:**
 
@@ -78,6 +80,7 @@ This sequence is a strong correlation between an unhealthy MQTT connection, the 
 - `5af415b` — defer auto-cycle during reconnect or sync
 - `b67a7ea` — export readiness policy
 - `252f254` — add unsafe-cycle regression cases
+- `1f0afa1` — run validation before the dependency audit
 
 ## Remaining investigation and implementation work
 
