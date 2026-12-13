@@ -48,7 +48,7 @@ export { createRealtimeMiddlewareSystem, type RealtimeMiddlewareSystem } from ".
 export { createHumanizerController, type HumanizerController, type HumanizerOptions } from "./domains/realtime/humanizer";
 
 export * from "./types";
-export { getMqttReconnectDelay, isDefinitiveFacebookAuthError, isMqttCycleSafe, parseMqttJsonPayload, type MqttCycleReadiness, type MqttReconnectDelayOptions } from "./domains/realtime/reconnect-policy";
+export { getFacebookAuthFailureReason, getMqttReconnectDelay, isDefinitiveFacebookAuthError, isMqttCycleSafe, parseMqttJsonPayload, type FacebookAuthFailureReason, type MqttCycleReadiness, type MqttReconnectDelayOptions } from "./domains/realtime/reconnect-policy";
 export { saveCookies, getAppState } from "./utils/cookies";
 export { requestWithRetry } from "./utils/request/retry";
 export { detectFacebookCheckpoint } from "./utils/request/checkpoint";
