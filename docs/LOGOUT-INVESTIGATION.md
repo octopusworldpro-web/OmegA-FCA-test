@@ -1,0 +1,106 @@
+# Facebook Session Logout Investigation
+
+**Target branch:** `investigation/autoseen/logout`  
+**Next intended package version:** `0.2.5-beta.4`  
+**GoatBot reference:** `nirzon-islam/OmegA-Goatbot` branch `fca/e2ee-inbox-fix` (read-only)  
+**Investigation status:** In progress  
+**Last updated:** 2026-12-13
+
+## Scope and safety boundaries
+
+- All FCA code and investigation-document changes for this issue belong on `investigation/autoseen/logout`.
+- GoatBot is a read-only integration reference. Do not modify its repository for this investigation.
+- Do not change `main`, unrelated branches, production deployments, or published npm tags as part of this work.
+- Never store or print Facebook cookies, AppState, passwords, or secret environment values in this document or logs.
+- A source change is not considered complete until its focused tests and required build/type checks have evidence.
+- Beta.4 publication and Railway deployment are separate release actions and are not authorized by this investigation step.
+
+## Incident summary
+
+The operator manually authenticates in a browser, exports the session cookies/AppState, submits them through the agent workflow, and the Railway GoatBot instance uses that session through OmegA-FCA. The reported symptom is repeated loss of the Facebook session/bot authentication, often within several minutes.
+
+### Evidence observed
+
+Railway Staging service `vibrant-appreciation` (GoatBot branch `fca/e2ee-inbox-fix`) was inspected. In the captured 2026-12-12 UTC log window:
+
+- Facebook login succeeded at approximately `20:35:53 UTC`.
+- MQTT transport repeatedly reported `Server unavailable` and attempted reconnects.
+- Approximately one hour after login, the scheduled MQTT force-cycle began.
+- Shortly after that cycle, the sequence-ID request reported `login_blocked` / `auth_error`.
+- Session Guard subsequently reported that the current session snapshot did not match the active account identity.
+
+This sequence is a strong correlation between an unhealthy MQTT connection, the periodic listener cycle, and the later authentication rejection. It does **not** prove that the cycle itself invalidated Facebook's session. Facebook-side security enforcement, cookie expiry/revocation, or another request failure remain possible until additional live evidence is collected.
+
+### Source findings
+
+- FCA's realtime listener defaults to a 60-minute MQTT cycle (`CYCLE_MS_DEFAULT`).
+- Before this step, `forceCycle()` only skipped when another lifecycle transition was already active. It did not require the MQTT socket to be connected or the initial `/t_ms` sync to have completed.
+- MQTT reconnect attempts, sequence-ID retries, in-flight sequence requests, and the initial sync timeout are tracked separately in listener context.
+- The GoatBot config has no explicit `cycleMs` override, so FCA's default applies.
+- GoatBot's configured AppState refresh interval is 24 hours, but its email/password fields are empty. That setting cannot independently refresh a manually supplied browser session in this configuration.
+- The missing `OMEGA_FCA_SESSION_BACKUP_KEY` warning means encrypted backup was skipped. This is a recovery limitation, not proof of Facebook session invalidation.
+
+## Step-by-step change log
+
+### Step 1 — Prevent unsafe periodic MQTT cycles
+
+**Status:** Source and regression test changes committed; validation pending.
+
+**Problem addressed:** A periodic force-cycle could run while MQTT was disconnected, reconnecting, waiting for initial sync, or retrying sequence-ID retrieval. That could unnecessarily tear down the listener and immediately start a new sequence-ID request while transport/session state was already unhealthy.
+
+**Changes:**
+
+1. Added `MqttCycleReadiness` and `isMqttCycleSafe()` to `src/domains/realtime/reconnect-policy.ts`.
+2. Updated `src/domains/realtime/listener.ts` so a periodic cycle is deferred unless:
+   - the MQTT client is connected;
+   - no reconnect timer is pending;
+   - no sequence-ID retry or request is in flight;
+   - initial MQTT sync is not pending;
+   - reconnect-attempt count is zero; and
+   - the listener is not stopping, ending, or already cycling.
+3. Exported the readiness helper and its type from `src/index.ts`.
+4. Added regression cases to `test/reconnect-recovery.test.cjs` for a healthy connection and each unsafe state.
+
+**Intended behavior:** If the cycle timer fires while the connection is unhealthy or not fully synchronized, it logs a deferred-cycle warning and leaves the existing reconnect/recovery path in control. It does not force-close the socket or reset sequence state.
+
+**Files changed:**
+
+- `src/domains/realtime/reconnect-policy.ts`
+- `src/domains/realtime/listener.ts`
+- `src/index.ts`
+- `test/reconnect-recovery.test.cjs`
+
+**Validation evidence:** Not yet run in this step. Do not mark Step 1 complete until build, typecheck, and focused regression tests pass.
+
+**Commits:**
+
+- `bc090d3` — add MQTT cycle readiness policy
+- `5af415b` — defer auto-cycle during reconnect or sync
+- `b67a7ea` — export readiness policy
+- `252f254` — add unsafe-cycle regression cases
+
+## Remaining investigation and implementation work
+
+1. Run the focused regression test, full test suite, build, and typecheck on supported Node.js versions.
+2. Inspect and test authentication-error classification. A transient transport failure must not be promoted to a definitive Facebook authentication rejection without reliable evidence.
+3. Inspect the complete candidate-login recovery path and its handling of transient MQTT errors.
+4. Verify Session Guard start/stop ownership across successful login, failed candidate login, account replacement, and definitive auth rejection.
+5. Verify the live package version actually installed by GoatBot at runtime without exposing secrets.
+6. Verify encrypted session backup configuration and persistent storage requirements.
+7. Run authorized Staging acceptance and a soak test covering at least one full automatic-cycle interval.
+8. Prepare `0.2.5-beta.4` release notes and tarball verification only after tests pass and release approval is confirmed.
+
+## Acceptance criteria
+
+- Periodic MQTT cycling never tears down a disconnected or reconnecting listener.
+- Periodic cycling waits until initial MQTT sync is complete.
+- Transient transport failures do not create false authentication-invalid states.
+- Confirmed authentication failures are surfaced accurately and stop stale session-saving activity.
+- Session replacement remains atomic and account-bound.
+- Build, typecheck, full tests, and supported Node.js checks pass.
+- Authorized live login and sustained MQTT operation are observed in Staging.
+- No secrets or cookie material appear in source, documentation, or logs.
+
+## Current release status
+
+No npm package has been published. No beta dist-tag has been changed. No Railway deployment has been triggered. The work remains confined to the FCA investigation branch.
