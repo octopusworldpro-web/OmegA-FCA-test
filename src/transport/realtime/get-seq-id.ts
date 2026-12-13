@@ -4,6 +4,7 @@
  */
 import { tokensViaAPI, normalizeCookieHeaderString } from "../../core/auth";
 import { normalizeMqttSequenceId } from "./sync-protocol";
+import { isDefinitiveFacebookAuthError } from "../../domains/realtime/reconnect-policy";
 import { loadConfig } from "../../core/config";
 import { parseAndCheckLogin, saveCookies } from "../../utils/client";
 import formatMod from "../../utils/format";
@@ -212,14 +213,15 @@ function createGetSeqID(deps: GetSeqDeps) {
         if (getType(resData) !== "Array") {
           logger(`getSeqID: Unexpected response type: ${getType(resData)}, value: ${JSON.stringify(resData).substring(0, 200)}`, "warn");
 
-          if (resData && typeof resData === "object") {
-            const errorMsg = resData.error || resData.message || "";
-            if (/Not logged in|login|blocked|401|403|checkpoint/i.test(errorMsg)) {
-              throw { error: "Not logged in", originalResponse: resData };
-            }
+          const errorMsg = resData && typeof resData === "object"
+            ? (resData.error || resData.message || "")
+            : "";
+          if (isDefinitiveFacebookAuthError(errorMsg)) {
+            throw { error: "Not logged in", originalResponse: resData };
           }
 
-          throw { error: "Not logged in", originalResponse: resData };
+          // Unexpected GraphQL payloads are not proof that Facebook revoked the session.
+          throw new Error(`getSeqID: Unexpected response type: ${getType(resData)}`);
         }
         if (!Array.isArray(resData) || resData.length === 0) {
           throw new Error("getSeqID: GraphQL returned an empty batch response");
@@ -244,7 +246,7 @@ function createGetSeqID(deps: GetSeqDeps) {
         const detail = err && err.detail && err.detail.message ? ` | detail=${err.detail.message}` : "";
         const msg = ((err && err.error) || (err && err.message) || String(err || "")) + detail;
 
-        const isAuthError = /Not logged in|no sync_sequence_id found|blocked the login|401|403/i.test(msg);
+        const isAuthError = isDefinitiveFacebookAuthError(msg);
         if (ctx._stopRequested || ctx._ending) return;
         if (isAuthError) {
           if (retryCount < MAX_RETRIES) {
@@ -282,8 +284,10 @@ function createGetSeqID(deps: GetSeqDeps) {
           }
         }
 
-        logger(`getSeqID error: ${msg}`, "error");
-        return emitAuth(ctx, api, globalCallback, "auth_error", msg);
+        // Transport and protocol failures are retried by the listener's bounded
+        // reconnect policy. Do not convert them into account_inactive events.
+        logger(`getSeqID transient/protocol error: ${msg}`, "warn");
+        throw err instanceof Error ? err : new Error(msg || "getSeqID failed");
       });
   };
 }
