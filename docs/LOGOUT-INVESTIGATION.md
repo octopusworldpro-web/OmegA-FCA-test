@@ -184,6 +184,34 @@ This sequence is a strong correlation between an unhealthy MQTT connection, the 
 - `efc8dfe` — export shared auth reason helper
 - `ae360ac` — test normalized auth reason mapping
 
+### Step 5 — Add a sequence-bootstrap transport regression test
+
+**Status:** Source and regression test committed; validation pending.
+
+**Problem addressed:** The classifier unit tests verified message recognition, but did not exercise the actual sequence-ID bootstrap catch path. A network failure must be rethrown to the listener reconnect policy and must not emit an authentication/logout event.
+
+**Changes:**
+
+1. Exported the sequence bootstrap factory for focused testing.
+2. Added a regression test that injects a rejected HTTP request (`socket hang up`) into `createGetSeqID()`.
+3. Asserted that the transient request error propagates and the auth-event callback is not called.
+
+**Files changed:**
+
+- `src/transport/realtime/get-seq-id.ts`
+- `src/index.ts`
+- `test/reconnect-recovery.test.cjs`
+
+**Intended behavior:** Network failures from the sequence bootstrap remain retryable and cannot directly trigger `account_inactive`.
+
+**Validation evidence:** Pending the next Node.js 20/22 CI run. Steps 1–2 previously passed build/full tests, typecheck, lint, and package dry-run on both versions; Step 3–5 require fresh validation.
+
+**Commits:**
+
+- `d1f445b` — export sequence bootstrap factory
+- `780f4b7` — expose factory for tests
+- `05bad09` — test transient sequence request failures
+
 ## Remaining investigation and implementation work
 
 1. Run the focused regression test, full test suite, build, and typecheck on supported Node.js versions.
