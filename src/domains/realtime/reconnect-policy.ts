@@ -34,15 +34,15 @@ export type FacebookAuthFailureReason =
  */
 export function isDefinitiveFacebookAuthError(message: unknown): boolean {
   const text = normalizeFacebookAuthErrorText(message);
-  return /not[\\s_-]+logged[\\s_-]+in|blocked[\\s_-]+the[\\s_-]+login|login[\\s_-]?blocked|account[\\s_-]?inactive|login[\\s_-]+required|please[\\s_-]+log[\\s_-]+in[\\s_-]+to[\\s_-]+your[\\s_-]+account|session[\\s_-]+expired|invalid[\\s_-]+session|1357001|\\b401\\b|\\b403\\b/i.test(text);
+  return /not[\s_-]+logged[\s_-]+in|blocked[\s_-]+the[\s_-]+login|login[\s_-]?blocked|account[\s_-]?inactive|login[\s_-]+required|please[\s_-]+log[\s_-]+in[\s_-]+to[\s_-]+your[\s_-]+account|session[\s_-]+expired|invalid[\s_-]+session|1357001|\b401\b|\b403\b/i.test(text);
 }
 
 /** Preserve a meaningful auth reason for downstream integrations. */
 export function getFacebookAuthFailureReason(message: unknown): FacebookAuthFailureReason {
   const text = normalizeFacebookAuthErrorText(message);
-  if (/blocked[\\s_-]+the[\\s_-]+login|login[\\s_-]?blocked/i.test(text)) return "login_blocked";
-  if (/account[\\s_-]?inactive/i.test(text)) return "account_inactive";
-  if (/not[\\s_-]+logged[\\s_-]+in/i.test(text)) return "not_logged_in";
+  if (/blocked[\s_-]+the[\s_-]+login|login[\s_-]?blocked/i.test(text)) return "login_blocked";
+  if (/account[\s_-]?inactive/i.test(text)) return "account_inactive";
+  if (/not[\s_-]+logged[\s_-]+in/i.test(text)) return "not_logged_in";
   return "auth_error";
 }
 
