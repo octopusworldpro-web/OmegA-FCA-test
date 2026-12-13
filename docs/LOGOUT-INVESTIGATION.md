@@ -82,6 +82,39 @@ This sequence is a strong correlation between an unhealthy MQTT connection, the 
 - `252f254` — add unsafe-cycle regression cases
 - `1f0afa1` — run validation before the dependency audit
 
+### Step 2 — Separate definitive authentication rejection from retryable failures
+
+**Status:** Source and regression tests committed; validation pending.
+
+**Problem addressed:** The sequence-ID bootstrap path treated any non-array GraphQL response as `Not logged in`. It also classified `no sync_sequence_id found` as an authentication failure, and its final catch path emitted `account_inactive` for generic failures. A malformed response, changed GraphQL payload, or transient request failure could therefore be escalated into a false session-logout event.
+
+**Changes:**
+
+1. Added `isDefinitiveFacebookAuthError()` to `src/domains/realtime/reconnect-policy.ts`. It recognizes explicit login rejection markers and HTTP 401/403; it does not classify network errors, generic unexpected payloads, or a missing sequence ID as proof of logout.
+2. Updated `src/transport/realtime/get-seq-id.ts` so unexpected non-array responses become protocol errors unless their error details explicitly indicate authentication rejection.
+3. Removed `no sync_sequence_id found` from the authentication classifier.
+4. Generic transport/protocol failures are rethrown to the listener's existing exponential reconnect policy instead of emitting `account_inactive`.
+5. Exported the classifier and added regression assertions for definitive auth errors and retryable failures.
+
+**Files changed:**
+
+- `src/domains/realtime/reconnect-policy.ts`
+- `src/transport/realtime/get-seq-id.ts`
+- `src/index.ts`
+- `test/reconnect-recovery.test.cjs`
+
+**Intended behavior:** Only explicit authentication rejection is eligible for auth recovery and account-inactive signaling. Generic request/protocol errors remain in the reconnect path.
+
+**Validation evidence:** Pending the current Node.js 20/22 GitHub Actions run. Do not mark Step 2 complete until build, typecheck, focused regression tests, and full suite pass.
+
+**Commits:**
+
+- `1d86c88` — add explicit Facebook auth classifier
+- `43114ae` — correct classifier regex
+- `0d775cf` — keep transient sequence errors in reconnect policy
+- `a7395b4` — export auth classifier
+- `bcf8754` — add auth classification regression cases
+
 ## Remaining investigation and implementation work
 
 1. Run the focused regression test, full test suite, build, and typecheck on supported Node.js versions.
