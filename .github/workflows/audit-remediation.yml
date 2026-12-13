@@ -20,18 +20,20 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Apply non-breaking lockfile security updates
-        run: npm audit fix --package-lock-only --ignore-scripts --no-fund
-      - name: Commit lockfile only
+      - name: Pin patched transitive security dependencies
         run: |
-          if git diff --quiet -- package-lock.json; then
-            echo "No semver-compatible lockfile remediation was available."
+          npm pkg set 'overrides.cross-spawn=^7.1.1' 'overrides.tar=^8.0.2'
+          npm install --package-lock-only --ignore-scripts --no-fund
+      - name: Commit dependency manifest and lockfile
+        run: |
+          if git diff --quiet -- package.json package-lock.json; then
+            echo "No dependency remediation changes were produced."
             exit 1
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package-lock.json
-          git commit -m "fix(deps): apply safe audit remediations"
+          git add package.json package-lock.json
+          git commit -m "fix(deps): override vulnerable transitive packages"
           git push origin HEAD:investigation/autoseen/logout
       - name: Recheck remaining high and critical advisories
         run: npm audit --audit-level=high
