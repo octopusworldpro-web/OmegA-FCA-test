@@ -255,3 +255,8 @@ Added `.github/workflows/audit-remediation.yml`, scoped to pushes of that workfl
 The one-time workflow's first run showed that `npm audit fix --package-lock-only` could not clear the remaining high-severity `tar` finding without a major transitive update. It left the committed manifest and lockfile unchanged, so no dependency update was falsely recorded as complete.
 
 The remediation workflow has now been revised to add explicit npm overrides for patched `cross-spawn` (`^7.1.1`) and `tar` (`^8.0.2`), regenerate the lockfile without running install scripts, and commit only `package.json` plus `package-lock.json`. This deliberately changes the transitive `tar` major line used by `node-gyp` and `sqlite3`; therefore the full Node.js 20/22 test matrix and package checks must pass before considering this acceptable. The high/critical audit must also pass. If compatibility fails, revert the override rather than weakening the audit gate.
+
+
+#### Compatibility refinement — tar patch level
+
+The first override run resolved `tar@8.1.8`, whose published engine requirement is Node.js 22+. Because this project explicitly supports Node.js 20, the remediation workflow was refined to pin `tar@8.0.5` rather than accept the newer 8.1.x line. The next lockfile commit and both Node.js matrix jobs must confirm this compatibility; do not release with a Node 20 engine mismatch.
