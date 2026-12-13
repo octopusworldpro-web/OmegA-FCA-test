@@ -114,6 +114,7 @@ This sequence is a strong correlation between an unhealthy MQTT connection, the 
 - `0d775cf` — keep transient sequence errors in reconnect policy
 - `a7395b4` — export auth classifier
 - `bcf8754` — add auth classification regression cases
+- `ba78ea7` — emit remaining definitive auth failures after recovery
 
 ## Remaining investigation and implementation work
 
