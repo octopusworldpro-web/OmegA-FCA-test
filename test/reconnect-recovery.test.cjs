@@ -7,6 +7,7 @@ const path = require("node:path");
 const {
   createSessionGuard,
   getMqttReconnectDelay,
+  isDefinitiveFacebookAuthError,
   isMqttCycleSafe,
   parseMqttJsonPayload,
   disposePreviousMqttClient,
@@ -20,6 +21,20 @@ async function main() {
   assert.equal(getMqttReconnectDelay({ attempt: 9, baseDelayMs: 100, maxDelayMs: 1000 }), 1000);
   assert.equal(getMqttReconnectDelay({ attempt: 1, baseDelayMs: 100, jitterMs: 400, random: 0.5 }), 300);
   assert.equal(isMqttCycleSafe({ connected: true }), true);
+  assert.equal(isDefinitiveFacebookAuthError("Not logged in"), true);
+  assert.equal(isDefinitiveFacebookAuthError("blocked the login"), true);
+  assert.equal(isDefinitiveFacebookAuthError("HTTP 401 Unauthorized"), true);
+  assert.equal(isDefinitiveFacebookAuthError({ code: 403 }), true);
+  assert.equal(isDefinitiveFacebookAuthError("1357001 session expired"), true);
+  for (const retryableError of [
+    "Connection refused: Server unavailable",
+    "socket hang up",
+    "request timeout",
+    "no sync_sequence_id found",
+    "Unexpected response type: Object"
+  ]) {
+    assert.equal(isDefinitiveFacebookAuthError(retryableError), false, retryableError);
+  }
   for (const unsafeState of [
     { connected: false },
     { connected: true, reconnectPending: true },
