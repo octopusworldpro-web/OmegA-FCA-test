@@ -260,3 +260,10 @@ The remediation workflow has now been revised to add explicit npm overrides for 
 #### Compatibility refinement — tar patch level
 
 The first override run resolved `tar@8.1.8`, whose published engine requirement is Node.js 22+. Because this project explicitly supports Node.js 20, the remediation workflow was refined to pin `tar@8.0.5` rather than accept the newer 8.1.x line. The next lockfile commit and both Node.js matrix jobs must confirm this compatibility; do not release with a Node 20 engine mismatch.
+
+
+#### Audit result and compatibility gate
+
+The remediation workflow successfully committed `cross-spawn@7.1.2` and `tar@8.0.5` and its `npm audit --audit-level=high` step passed. The audit now reports 14 remaining findings, all below high severity (1 low, 13 moderate).
+
+**Important unresolved compatibility risk:** `tar@8.0.5` declares Node.js `>=22`, while the package and roadmap still require Node.js 20 support. Tar 8 is also a major API line. Therefore the audit passing does not make this dependency change release-ready. The Node.js 20/22 full CI matrix must verify install, build, tests, and package checks. If Node.js 20 compatibility fails, remove the tar override and keep the high-severity audit as an explicit release blocker until a Node-20-compatible dependency path is found. Do not weaken the audit gate or change the project's Node.js support promise to make CI green.
