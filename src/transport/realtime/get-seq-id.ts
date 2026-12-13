@@ -287,6 +287,7 @@ function createGetSeqID(deps: GetSeqDeps) {
   };
 }
 
+export { createGetSeqID };
 export default createGetSeqID;
 
 
