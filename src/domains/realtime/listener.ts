@@ -1,5 +1,5 @@
 import type { ListenMqttError, MqttEvent } from "../../types/events";
-import { getMqttReconnectDelay, isMqttCycleSafe } from "./reconnect-policy";
+import { getFacebookAuthFailureReason, getMqttReconnectDelay, isDefinitiveFacebookAuthError, isMqttCycleSafe } from "./reconnect-policy";
 import { detectFacebookCheckpoint } from "../../utils/request/checkpoint";
 import { dispatchAutomaticReceipts } from "./auto-receipts";
 import { attachE2EEInboxBridge } from "./e2ee-inbox-bridge";
@@ -112,14 +112,8 @@ export function createRealtimeListener(deps: RealtimeListenerDeps) {
           return response;
         }).catch((error: Loose) => {
           const message = (error && error.error) || (error && error.message) || String(error || "");
-          if (/Not logged in|blocked the login/i.test(message)) {
-            emitAuth(
-              ctx,
-              api,
-              globalCallback,
-              /blocked/i.test(message) ? "login_blocked" : "not_logged_in",
-              message
-            );
+          if (isDefinitiveFacebookAuthError(message)) {
+            emitAuth(ctx, api, globalCallback, getFacebookAuthFailureReason(message), message);
           }
           throw error;
         });
