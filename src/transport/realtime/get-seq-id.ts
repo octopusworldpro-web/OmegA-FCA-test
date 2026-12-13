@@ -282,6 +282,7 @@ function createGetSeqID(deps: GetSeqDeps) {
           if (/Not logged in/i.test(msg)) {
             return emitAuth(ctx, api, globalCallback, "not_logged_in", msg);
           }
+          return emitAuth(ctx, api, globalCallback, "auth_error", msg);
         }
 
         // Transport and protocol failures are retried by the listener's bounded
