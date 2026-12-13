@@ -9,6 +9,8 @@ interface EmitAuthDeps {
 interface EmitAuthContext {
   _autoCycleTimer?: NodeJS.Timeout | null;
   _reconnectTimer?: NodeJS.Timeout | null;
+  _getSeqRetryTimer?: NodeJS.Timeout | null;
+  _getSeqRetryAttempts?: number;
   _ending?: boolean;
   _cycling?: boolean;
   mqttClient?: {
@@ -42,7 +44,7 @@ type GlobalCallback = ((err: AccountInactiveEvent, event: null) => void) | null 
 function createEmitAuth({ logger }: EmitAuthDeps) {
   return function emitAuth(
     ctx: EmitAuthContext,
-    _api: Loose,
+    api: Loose,
     globalCallback: GlobalCallback,
     reason: string,
     detail?: string
@@ -60,6 +62,24 @@ function createEmitAuth({ logger }: EmitAuthDeps) {
         ctx._reconnectTimer = null;
       }
     } catch { }
+
+    try {
+      if (ctx._getSeqRetryTimer) {
+        clearTimeout(ctx._getSeqRetryTimer);
+        ctx._getSeqRetryTimer = null;
+      }
+      ctx._getSeqRetryAttempts = 0;
+    } catch { }
+
+    // A confirmed auth rejection must stop any external periodic AppState saver.
+    // This is optional for classic FCA consumers and idempotent for bot wrappers.
+    try {
+      if (api && typeof api.stopSessionGuard === "function") {
+        api.stopSessionGuard();
+      }
+    } catch (guardError: Loose) {
+      logger(`auth change -> session guard stop failed: ${guardError && guardError.message ? guardError.message : String(guardError)}`, "warn");
+    }
 
     try {
       ctx._ending = true;
