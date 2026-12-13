@@ -7,6 +7,7 @@ const path = require("node:path");
 const {
   createSessionGuard,
   getMqttReconnectDelay,
+  isMqttCycleSafe,
   parseMqttJsonPayload,
   disposePreviousMqttClient,
   isValidSessionUserId,
@@ -18,6 +19,20 @@ async function main() {
   assert.equal(getMqttReconnectDelay({ attempt: 3, baseDelayMs: 100, maxDelayMs: 1000 }), 400);
   assert.equal(getMqttReconnectDelay({ attempt: 9, baseDelayMs: 100, maxDelayMs: 1000 }), 1000);
   assert.equal(getMqttReconnectDelay({ attempt: 1, baseDelayMs: 100, jitterMs: 400, random: 0.5 }), 300);
+  assert.equal(isMqttCycleSafe({ connected: true }), true);
+  for (const unsafeState of [
+    { connected: false },
+    { connected: true, reconnectPending: true },
+    { connected: true, getSeqRetryPending: true },
+    { connected: true, getSeqInFlight: true },
+    { connected: true, syncPending: true },
+    { connected: true, reconnectAttempts: 1 },
+    { connected: true, stopRequested: true },
+    { connected: true, ending: true },
+    { connected: true, cycling: true }
+  ]) {
+    assert.equal(isMqttCycleSafe(unsafeState), false, JSON.stringify(unsafeState));
+  }
   assert.deepEqual(parseMqttJsonPayload(Buffer.from('{"type":"message"}')), { type: "message" });
   assert.equal(parseMqttJsonPayload("{broken"), null);
   assert.equal(parseMqttJsonPayload("[]"), null);
