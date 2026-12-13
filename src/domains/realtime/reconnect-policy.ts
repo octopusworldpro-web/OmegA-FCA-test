@@ -6,6 +6,30 @@ export interface MqttReconnectDelayOptions {
   random?: number;
 }
 
+export interface MqttCycleReadiness {
+  connected: boolean;
+  reconnectPending?: boolean;
+  getSeqRetryPending?: boolean;
+  getSeqInFlight?: boolean;
+  syncPending?: boolean;
+  reconnectAttempts?: number;
+  stopRequested?: boolean;
+  ending?: boolean;
+  cycling?: boolean;
+}
+
+/**
+ * A periodic MQTT cycle is safe only after the current connection has completed
+ * its initial sync and has no reconnect or sequence-ID work in flight.
+ */
+export function isMqttCycleSafe(state: MqttCycleReadiness): boolean {
+  if (!state || state.connected !== true) return false;
+  if (state.reconnectPending || state.getSeqRetryPending || state.getSeqInFlight || state.syncPending) return false;
+  if (Number(state.reconnectAttempts || 0) > 0) return false;
+  if (state.stopRequested || state.ending || state.cycling) return false;
+  return true;
+}
+
 /** Exponential reconnect backoff with bounded jitter. Attempt numbers start at one. */
 export function getMqttReconnectDelay(options: MqttReconnectDelayOptions): number {
   const attempt = Math.max(1, Math.floor(Number(options.attempt) || 1));
