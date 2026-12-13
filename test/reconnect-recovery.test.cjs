@@ -7,6 +7,7 @@ const path = require("node:path");
 const {
   createSessionGuard,
   createEmitAuth,
+  getFacebookAuthFailureReason,
   getMqttReconnectDelay,
   isDefinitiveFacebookAuthError,
   isMqttCycleSafe,
@@ -51,6 +52,10 @@ async function main() {
   assert.equal(isDefinitiveFacebookAuthError("not_logged_in"), true);
   assert.equal(isDefinitiveFacebookAuthError("login_blocked"), true);
   assert.equal(isDefinitiveFacebookAuthError("account_inactive"), true);
+  assert.equal(getFacebookAuthFailureReason("login_blocked"), "login_blocked");
+  assert.equal(getFacebookAuthFailureReason("account_inactive"), "account_inactive");
+  assert.equal(getFacebookAuthFailureReason("not_logged_in"), "not_logged_in");
+  assert.equal(getFacebookAuthFailureReason("HTTP 403 Forbidden"), "auth_error");
   assert.equal(isDefinitiveFacebookAuthError("blocked the login"), true);
   assert.equal(isDefinitiveFacebookAuthError("HTTP 401 Unauthorized"), true);
   assert.equal(isDefinitiveFacebookAuthError({ code: 403 }), true);
