@@ -84,7 +84,7 @@ This sequence is a strong correlation between an unhealthy MQTT connection, the 
 
 ### Step 2 — Separate definitive authentication rejection from retryable failures
 
-**Status:** Source and regression tests committed; validation pending.
+**Status:** Source and regression tests committed and validated on Node.js 20 and 22. Live Facebook/Railway acceptance remains pending.
 
 **Problem addressed:** The sequence-ID bootstrap path treated any non-array GraphQL response as `Not logged in`. It also classified `no sync_sequence_id found` as an authentication failure, and its final catch path emitted `account_inactive` for generic failures. A malformed response, changed GraphQL payload, or transient request failure could therefore be escalated into a false session-logout event.
 
