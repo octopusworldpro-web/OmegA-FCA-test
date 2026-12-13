@@ -147,6 +147,43 @@ This sequence is a strong correlation between an unhealthy MQTT connection, the 
 - `fe2ffe8` — expose auth cleanup factory for focused testing
 - `7f779c9` — test auth cleanup and stale guard shutdown
 
+### Step 4 — Use one authentication classifier across MQTT and HTTP paths
+
+**Status:** Source and regression tests committed; validation pending.
+
+**Problem addressed:** The sequence-ID path, MQTT socket error handler, and guarded HTTP request path previously used different regular expressions and could interpret the same Facebook rejection differently. Some normalized reasons such as `login_blocked` or `account_inactive` could be missed by one path.
+
+**Changes:**
+
+1. Added `getFacebookAuthFailureReason()` beside the shared definitive-auth classifier.
+2. Updated `src/transport/realtime/connect-mqtt.ts` to use the shared classifier and reason mapping.
+3. Updated `src/domains/realtime/listener.ts` guarded HTTP request handling to use the same classifier.
+4. Updated `src/transport/realtime/get-seq-id.ts` to use the shared reason mapping after bounded auth recovery attempts.
+5. Exported the reason helper/type and added tests for `login_blocked`, `account_inactive`, `not_logged_in`, and generic 403 reason mapping.
+
+**Files changed:**
+
+- `src/domains/realtime/reconnect-policy.ts`
+- `src/transport/realtime/connect-mqtt.ts`
+- `src/domains/realtime/listener.ts`
+- `src/transport/realtime/get-seq-id.ts`
+- `src/index.ts`
+- `test/reconnect-recovery.test.cjs`
+
+**Intended behavior:** The same Facebook response is classified consistently regardless of whether it arrives through MQTT, sequence-ID bootstrap, or a guarded HTTP request. Transport failures remain reconnectable and do not become `account_inactive` events.
+
+**Validation evidence:** Pending the next Node.js 20/22 CI run. The previous run `49057099364` passed build/full tests, typecheck, lint, and package dry-run on both versions for Steps 1–2; its dependency audit failed on existing advisories.
+
+**Commits:**
+
+- `0d4d736` — centralize auth failure reason mapping
+- `0cb4720` — correct normalized auth reason matchers
+- `0dd0619` — use shared classifier for MQTT errors
+- `4219c34` — use shared classifier for guarded HTTP errors
+- `61a0336` — use shared auth reason mapping in sequence bootstrap
+- `efc8dfe` — export shared auth reason helper
+- `ae360ac` — test normalized auth reason mapping
+
 ## Remaining investigation and implementation work
 
 1. Run the focused regression test, full test suite, build, and typecheck on supported Node.js versions.
