@@ -21,7 +21,7 @@ export function isDefinitiveFacebookAuthError(message: unknown): boolean {
           (message as Record<string, unknown>).code
         ].filter((part) => part !== undefined && part !== null).join(" ")
       : String(message ?? "");
-  return /not\\s+logged\\s+in|blocked\\s+the\\s+login|login\\s+required|please\\s+log\\s+in\\s+to\\s+your\\s+account|session\\s+expired|invalid\\s+session|1357001|\\b401\\b|\\b403\\b/i.test(text);
+  return /not\s+logged\s+in|blocked\s+the\s+login|login\s+required|please\s+log\s+in\s+to\s+your\s+account|session\s+expired|invalid\s+session|1357001|\b401\b|\b403\b/i.test(text);
 }
 
 export interface MqttCycleReadiness {
