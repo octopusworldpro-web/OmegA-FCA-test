@@ -105,7 +105,7 @@ This sequence is a strong correlation between an unhealthy MQTT connection, the 
 
 **Intended behavior:** Only explicit authentication rejection is eligible for auth recovery and account-inactive signaling. Generic request/protocol errors remain in the reconnect path.
 
-**Validation evidence:** Pending the current Node.js 20/22 GitHub Actions run. Do not mark Step 2 complete until build, typecheck, focused regression tests, and full suite pass.
+**Validation evidence:** GitHub Actions run `49056977541` on the preceding Step 2 commit passed build/full tests, TypeScript check, lint, and package dry-run on both Node.js 20 and 22. The required dependency audit failed on both versions due existing dependency advisories (16 reported in the captured audit output, including critical `cross-spawn` and high `tar`). The normalized `login_blocked` / `account_inactive` matcher and its three extra regression assertions were added after that run; final-tip rerun is pending. Do not mark Step 2 complete until the rerun passes all code checks.
 
 **Commits:**
 
@@ -115,6 +115,8 @@ This sequence is a strong correlation between an unhealthy MQTT connection, the 
 - `a7395b4` — export auth classifier
 - `bcf8754` — add auth classification regression cases
 - `ba78ea7` — emit remaining definitive auth failures after recovery
+- `6c11575` — recognize normalized auth rejection reason strings
+- `9587ae8` — test normalized auth rejection event names
 
 ## Remaining investigation and implementation work
 
