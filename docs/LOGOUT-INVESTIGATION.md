@@ -118,6 +118,35 @@ This sequence is a strong correlation between an unhealthy MQTT connection, the 
 - `6c11575` — recognize normalized auth rejection reason strings
 - `9587ae8` — test normalized auth rejection event names
 
+### Step 3 — Stop stale session persistence after definitive auth rejection
+
+**Status:** Source and regression test committed; validation pending.
+
+**Problem addressed:** The FCA auth emitter stopped MQTT and reconnect timers, but did not stop the optional sequence-ID retry timer or the integration's session snapshot guard. A confirmed authentication rejection should stop stale background work before notifying the consumer.
+
+**Changes:**
+
+1. Updated `src/domains/realtime/emit-auth.ts` to call the optional `api.stopSessionGuard()` when a definitive auth rejection is emitted.
+2. Cleared `_getSeqRetryTimer` and reset `_getSeqRetryAttempts` during auth cleanup.
+3. Kept the session guard hook optional for classic FCA integrations and guarded it so a cleanup exception cannot suppress the auth event.
+4. Added a regression test that verifies the guard stop hook runs, the sequence retry timer is cleared, retry attempts reset, and the API emits `account_inactive`.
+
+**Files changed:**
+
+- `src/domains/realtime/emit-auth.ts`
+- `src/index.ts`
+- `test/reconnect-recovery.test.cjs`
+
+**Intended behavior:** Once the library has confirmed an authentication rejection, no stale AppState snapshot timer or pending sequence retry should continue running for that rejected API instance.
+
+**Validation evidence:** Pending a fresh Node.js 20/22 CI run. The prior run `49057099364` passed build/full tests, typecheck, lint, and package dry-run on both versions for Steps 1–2; the dependency audit remained failed as recorded above.
+
+**Commits:**
+
+- `60b499b` — stop the session guard and clear sequence retries on auth rejection
+- `fe2ffe8` — expose auth cleanup factory for focused testing
+- `7f779c9` — test auth cleanup and stale guard shutdown
+
 ## Remaining investigation and implementation work
 
 1. Run the focused regression test, full test suite, build, and typecheck on supported Node.js versions.
