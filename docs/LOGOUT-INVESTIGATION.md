@@ -267,3 +267,53 @@ The first override run resolved `tar@8.1.8`, whose published engine requirement 
 The remediation workflow successfully committed `cross-spawn@7.1.2` and `tar@8.0.5` and its `npm audit --audit-level=high` step passed. The audit now reports 14 remaining findings, all below high severity (1 low, 13 moderate).
 
 **Important unresolved compatibility risk:** `tar@8.0.5` declares Node.js `>=22`, while the package and roadmap still require Node.js 20 support. Tar 8 is also a major API line. Therefore the audit passing does not make this dependency change release-ready. The Node.js 20/22 full CI matrix must verify install, build, tests, and package checks. If Node.js 20 compatibility fails, remove the tar override and keep the high-severity audit as an explicit release blocker until a Node-20-compatible dependency path is found. Do not weaken the audit gate or change the project's Node.js support promise to make CI green.
+
+
+## Update — 2026-12-14 (Steps 1–4 follow-up)
+
+### Step 1 — Dependency audit remediation and compatibility gate
+
+- The investigation branch manifest now overrides cross-spawn to ^7.1.1 and tar to 8.0.5; the current lockfile resolves cross-spawn@7.1.2 and tar@8.0.5.
+- The earlier remediation workflow reported that npm audit --audit-level=high passed, with 14 remaining low/moderate findings (1 low, 13 moderate). This is not a clean audit; the required high/critical gate is the CI threshold.
+- **Node.js 20 compatibility is still unverified.** The lockfile shows tar@8.0.5 nested under both node-gyp@12.4.0 and sqlite3@6.0.1, while tar declares Node.js >=22. The project and GoatBot still use Node.js 20. Do not call the dependency remediation complete until the Node.js 20 and 22 install/build/full-test/package jobs pass on the current branch tip.
+- The latest verified CI run before this lockfile remediation was 49057533016; it passed build/full tests, typecheck, lint and package dry-run on Node.js 20 and 22, but failed the high/critical audit with 16 findings. A current-tip CI result is still required.
+
+### Step 2 — Shared CookieJar concurrency issue identified
+
+- Source audit found that src/core/login-helper.impl.ts created its requestCore and destructured its CookieJar at module load. Every login attempt therefore used the same module-level CookieJar.
+- GoatBot's recovery path intentionally starts a candidate FCA login while the previous listener is still active and only stops/swaps the old listener after the candidate becomes ready. With the module-level jar, the old and candidate API instances could read/write the same cookie state.
+- This is a concrete concurrency/isolation defect and is consistent with the Session Guard identity mismatch seen in Railway logs. It is a strong root-cause candidate, but live account evidence is still needed to establish whether it caused the reported Facebook logout.
+
+### Step 3 — Per-login CookieJar isolation fix
+
+**Status:** Source and regression test committed; current-tip CI validation pending.
+
+Changes on investigation/autoseen/logout:
+
+1. Added createCookieJar() in src/utils/request/client.ts.
+2. Changed loginHelper() to create a fresh CookieJar for each login attempt rather than reusing the module-level jar.
+3. Passed that login-owned jar through AppState import, auto-login recovery, DB hydration, HTTP requests, API facade, MQTT context, E2EE bootstrap and Session Guard setup.
+4. Updated the auto-login and DB hydration helpers to receive the owning jar explicitly.
+5. Added test/login-session-isolation.test.cjs and included it in the full test command. It verifies that two login jars do not share c_user or xs cookie state.
+
+**Safety:** This change does not change Facebook credentials, AppState contents, or session renewal behavior. It isolates local cookie state between concurrent FCA login instances. No GoatBot source was modified.
+
+### Step 4 — Deployed runtime version and live log confirmation
+
+- Railway Staging environment OmegA-Goatbot / service vibrant-appreciation is live on branch fca/e2ee-inbox-fix, deployment commit 0b4121d5ad5e43448e8be4d5573c2c7083897297, deployed 2026-12-11 08:55 UTC.
+- The deployment build log explicitly prints Installed OmegA-FCA: 0.2.5-beta.3. This confirms the actual version in that deployment; it is not a guess based on the mutable npm beta tag.
+- GoatBot's Dockerfile installs @nirzon-islam/omega-fca@beta at image build time, without a lockfile pin. The deployed build therefore needs an explicit version check on every deployment.
+- The FCA investigation branch's package.json still reports 0.2.4; source inspection on this branch is not byte-for-byte proof of the deployed beta.3 package. Compare the published beta.3 tarball/source to the investigation branch before claiming the new fix is already running in Railway.
+- Runtime logs from 2026-12-14 05:36–08:33 UTC contain repeated Session Guard errors every three minutes: Session snapshot account identity does not match the active account. The query returned no login_blocked entries in the same 24-hour window. The logs do not expose cookie values, and none are recorded here.
+- The staging environment currently reports no mounted persistent volume. This is a storage/recovery concern to review separately; it is not evidence that Facebook itself revoked the session.
+- The agent bridge also logged transient fetch failed errors while polling/reporting status. Those are bridge connectivity errors, not proof of Facebook authentication failure.
+
+**Step 4 status:** Runtime package version is confirmed. Source/tarball equivalence and full causal attribution remain pending.
+
+### Current verification boundary
+
+- Per-login CookieJar fix: committed, regression test added; current-tip CI evidence pending.
+- Audit threshold: remediation reported high/critical audit pass; Node.js 20/22 current-tip compatibility still pending.
+- Runtime version: confirmed as 0.2.5-beta.3 for the latest inspected Railway deployment.
+- Root cause: shared CookieJar concurrency is now a strong source-level candidate; live acceptance is still required.
+- No npm package was published and no Railway deployment was triggered.
