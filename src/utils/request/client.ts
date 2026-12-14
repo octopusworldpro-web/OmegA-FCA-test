@@ -2,7 +2,11 @@ import axios, { type AxiosInstance } from "axios";
 import { wrapper } from "axios-cookiejar-support";
 import { CookieJar } from "tough-cookie";
 
-const jar = new CookieJar();
+export function createCookieJar(): CookieJar {
+  return new CookieJar();
+}
+
+const jar = createCookieJar();
 const client = wrapper(
   axios.create({
     jar,
