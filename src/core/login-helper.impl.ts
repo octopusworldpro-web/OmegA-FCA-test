@@ -14,6 +14,7 @@ import { loadConfig } from "./config";
 import { attachMqttCompatibility } from "./mqtt";
 import { setOptions } from "./options";
 import { createRequestCore } from "./request";
+import { createCookieJar } from "../utils/request/client";
 import { attachThreadInfoRealtimeSync } from "./thread-info-realtime-sync";
 import { attachThreadUpdater, createApiFacade, createFcaState } from "./state";
 import { DataTypes } from "sequelize";
@@ -31,7 +32,7 @@ const g = globalThis as Loose;
 const { config } = loadConfig();
 const axiosBase = axios;
 const requestCore = createRequestCore();
-const { get, post, jar, makeDefaults } = requestCore;
+const { get, post, makeDefaults } = requestCore;
 const authCore = createAuthCore({ config, logger, axiosBase });
 const REGION_MAP = authCore.REGION_MAP;
 
@@ -288,7 +289,7 @@ async function tokens(username: string, password: string, twofactor: string | nu
   return tokensViaAPI(username, password, twofactor);
 }
 
-async function hydrateJarFromDB(userID: Loose) {
+async function hydrateJarFromDB(userID: Loose, targetJar: Loose) {
   try {
     const normalizedUserID = String(userID || "");
     // Never select a global "latest" backup: it can silently restore another account.\n    if (!isValidSessionUserId(normalizedUserID)) return false;
@@ -297,7 +298,7 @@ async function hydrateJarFromDB(userID: Loose) {
     if (ck) {
       const pairs = normalizeCookieHeaderString(ck);
       if (pairs.length) {
-        setJarFromPairs(jar, pairs, ".facebook.com");
+        setJarFromPairs(targetJar, pairs, ".facebook.com");
         return true;
       }
     }
@@ -308,7 +309,7 @@ async function hydrateJarFromDB(userID: Loose) {
       } catch { }
       if (Array.isArray(parsed)) {
         const pairs = parsed.map(c => [c.name || c.key, c.value].join("="));
-        setJarFromPairs(jar, pairs, ".facebook.com");
+        setJarFromPairs(targetJar, pairs, ".facebook.com");
         return true;
       }
     }
@@ -323,7 +324,8 @@ async function tryAutoLoginIfNeeded(
   currentCookies: Loose,
   globalOptions: Loose,
   ctxRef: Loose,
-  hadAppStateInput = false
+  hadAppStateInput = false,
+  targetJar: Loose
 ) {
   // Helper to validate UID - must be a non-zero positive number string
   const isValidUID = (uid: Loose) =>
@@ -357,7 +359,7 @@ async function tryAutoLoginIfNeeded(
     const isCheckpoint = currentHtml.includes("/checkpoint/block/?next");
     if (!isCheckpoint) {
       try {
-        const refreshedCookies = await Promise.resolve(jar.getCookies("https://www.facebook.com"));
+        const refreshedCookies = await Promise.resolve(targetJar.getCookies("https://www.facebook.com"));
         userID = getUID(refreshedCookies);
         if (isValidUID(userID)) {
           return { html: currentHtml, cookies: refreshedCookies, userID };
@@ -435,7 +437,7 @@ async function tryAutoLoginIfNeeded(
     throw new Error("API login returned no cookies");
   } else {
     logger(`tryAutoLoginIfNeeded: Parsed ${cookiePairs.length} cookies from API response`, "info");
-    setJarFromPairs(jar, cookiePairs, ".facebook.com");
+    setJarFromPairs(targetJar, cookiePairs, ".facebook.com");
   }
 
   // Wait a bit for cookies to be set
@@ -455,8 +457,8 @@ async function tryAutoLoginIfNeeded(
       const urlToUse = retryCount === 0 ? urlsToTry[0] : urlsToTry[retryCount % urlsToTry.length];
       logger(`tryAutoLoginIfNeeded: Refreshing ${urlToUse} (attempt ${retryCount + 1}/${maxRetries})...`, "info");
       
-      const initial2 = await get(urlToUse, jar, null, globalOptions).then(saveCookies(jar));
-      res2 = (await ctxRef.bypassAutomation(initial2, jar)) || initial2;
+      const initial2 = await get(urlToUse, targetJar, null, globalOptions).then(saveCookies(targetJar));
+      res2 = (await ctxRef.bypassAutomation(initial2, targetJar)) || initial2;
       html2 = res2 && res2.data ? res2.data : "";
 
       if (html2.includes("/checkpoint/block/?next")) {
@@ -493,7 +495,7 @@ async function tryAutoLoginIfNeeded(
     }
   }
 
-  const cookies2 = await Promise.resolve(jar.getCookies("https://www.facebook.com"));
+  const cookies2 = await Promise.resolve(targetJar.getCookies("https://www.facebook.com"));
   const uid2 = getUID(cookies2);
   const htmlUserID2 = htmlUID(html2);
 
@@ -553,6 +555,9 @@ function loginHelper(
     const ui = logger as Loose;
     const loginFlow = { spinner: null as Loose };
     const expectedSessionUserID = extractExpectedSessionUserId(appState, Cookie);
+    // Every login attempt owns its own CookieJar. Candidate logins must never mutate
+    // the active API instance or its Session Guard through a module-level shared jar.
+    const jar = createCookieJar();
     (async () => {
       if (typeof ui.showBanner === "function") {
         await ui.showBanner();
@@ -677,14 +682,14 @@ function loginHelper(
         const initial = await get("https://www.facebook.com/", jar, null, globalOptions).then(saveCookies(jar));
         return (await ctx.bypassAutomation(initial, jar)) || initial;
       }
-      const hydrated = await hydrateJarFromDB(null);
+      const hydrated = await hydrateJarFromDB(null, jar);
       if (hydrated) {
         logger("AppState backup live — proceeding to login", "info");
         const initial = await get("https://www.facebook.com/", jar, null, globalOptions).then(saveCookies(jar));
         return (await ctx.bypassAutomation(initial, jar)) || initial;
       }
       logger("AppState expired — proceeding to email/password login", "warn");
-      return get("https://www.facebook.com/", null, null, globalOptions)
+      return get("https://www.facebook.com/", jar, null, globalOptions)
         .then(saveCookies(jar))
         .then(makeLogin(jar, email, password, globalOptions))
         .then(function () {
@@ -772,7 +777,7 @@ function loginHelper(
         if (!isValidUID(userID)) {
           logger("Invalid userID detected (missing or 0), attempting auto-login...", "warn");
           // Pass hadAppStateInput=true if appState/Cookie was originally provided
-          const retried = await tryAutoLoginIfNeeded(html, cookies, globalOptions, ctx, !!(appState || Cookie));
+          const retried = await tryAutoLoginIfNeeded(html, cookies, globalOptions, ctx, !!(appState || Cookie), jar);
           html = retried.html;
           cookies = retried.cookies;
           userID = retried.userID;
