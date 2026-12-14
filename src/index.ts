@@ -16,6 +16,7 @@ export { createRequestHelper } from "./core/request";
 export { listenMqtt } from "./core/mqtt";
 export { createGetSeqID } from "./transport/realtime/get-seq-id";
 export { createSessionGuard } from "./core/session-guard";
+export { createCookieJar } from "./utils/request/client";
 export { default as createEmitAuth } from "./domains/realtime/emit-auth";
 export { extractExpectedSessionUserId, assertSessionIdentity, validateSessionCookieInput } from "./core/session-validation";
 export { createAuthCore } from "./core/auth-helpers";
