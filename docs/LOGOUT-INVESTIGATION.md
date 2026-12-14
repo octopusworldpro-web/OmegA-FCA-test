@@ -326,3 +326,12 @@ Changes on investigation/autoseen/logout:
 - The audit still reports 14 findings below the configured failure threshold: 1 low and 13 moderate. No high or critical findings were reported in this run. The CI gate is green, but the dependency tree is not vulnerability-free. The remaining findings include css-what/cheerio, esbuild, glob/mqtt, and uuid/sequelize paths; avoid npm audit fix --force because npm reports breaking downgrades.
 - Node.js 20 and 22 compatibility for the current branch tip is now supported by this full CI matrix. This is automated compatibility evidence, not a substitute for live Facebook login/MQTT acceptance.
 - The login CookieJar isolation regression test is included in the full suite and passed on both Node.js versions.
+
+
+### Deployed beta.3 source comparison — 2026-12-14
+
+- The repository tag v0.2.5-beta.3 exists and its package.json reports version 0.2.5-beta.3, matching the version printed by the inspected Railway build.
+- That tag's src/core/login-helper.impl.ts still creates requestCore and destructures jar at module scope; its src/utils/request/client.ts also exports one module-level CookieJar and has no per-login factory. The same shared-cookie design is therefore present in the tagged beta.3 source that corresponds to the deployed version.
+- The investigation branch now replaces that design with a fresh CookieJar per login attempt. This directly removes cross-login cookie sharing in the source path used by loginHelper. The deployed Railway service has not received this fix; no deployment was triggered.
+- Railway logs for the inspected 24-hour period show repeated Session Guard snapshot identity mismatch messages, but no matching login_blocked, account_inactive, not_logged_in, or explicit login-success/recovery messages in that same window. This supports the cookie-state mismatch diagnosis but does not prove that Facebook invalidated the session or that the shared jar alone caused the reported 5–10 minute logout.
+- The exact published npm tarball was not independently unpacked and byte-compared with the Git tag. The build log and matching Git tag provide strong version/source correspondence, but tarball-level identity remains unverified.
