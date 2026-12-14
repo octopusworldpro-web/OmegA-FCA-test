@@ -317,3 +317,12 @@ Changes on investigation/autoseen/logout:
 - Runtime version: confirmed as 0.2.5-beta.3 for the latest inspected Railway deployment.
 - Root cause: shared CookieJar concurrency is now a strong source-level candidate; live acceptance is still required.
 - No npm package was published and no Railway deployment was triggered.
+
+
+### Current-tip CI result — 2026-12-14
+
+- GitHub Actions run 49246020339 (run #1659), triggered for the updated investigation branch, completed successfully on Node.js 20 and Node.js 22.
+- Both matrix jobs passed dependency installation, build and full test suite (including login-session-isolation.test.cjs), TypeScript check, lint, package dry-run, and npm audit --audit-level=high.
+- The audit still reports 14 findings below the configured failure threshold: 1 low and 13 moderate. No high or critical findings were reported in this run. The CI gate is green, but the dependency tree is not vulnerability-free. The remaining findings include css-what/cheerio, esbuild, glob/mqtt, and uuid/sequelize paths; avoid npm audit fix --force because npm reports breaking downgrades.
+- Node.js 20 and 22 compatibility for the current branch tip is now supported by this full CI matrix. This is automated compatibility evidence, not a substitute for live Facebook login/MQTT acceptance.
+- The login CookieJar isolation regression test is included in the full suite and passed on both Node.js versions.
