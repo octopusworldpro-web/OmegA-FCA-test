@@ -324,8 +324,8 @@ async function tryAutoLoginIfNeeded(
   currentCookies: Loose,
   globalOptions: Loose,
   ctxRef: Loose,
-  hadAppStateInput = false,
-  targetJar: Loose
+  targetJar: Loose,
+  hadAppStateInput = false
 ) {
   // Helper to validate UID - must be a non-zero positive number string
   const isValidUID = (uid: Loose) =>
@@ -777,7 +777,7 @@ function loginHelper(
         if (!isValidUID(userID)) {
           logger("Invalid userID detected (missing or 0), attempting auto-login...", "warn");
           // Pass hadAppStateInput=true if appState/Cookie was originally provided
-          const retried = await tryAutoLoginIfNeeded(html, cookies, globalOptions, ctx, !!(appState || Cookie), jar);
+          const retried = await tryAutoLoginIfNeeded(html, cookies, globalOptions, ctx, jar, !!(appState || Cookie));
           html = retried.html;
           cookies = retried.cookies;
           userID = retried.userID;
