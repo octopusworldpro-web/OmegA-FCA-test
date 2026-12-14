@@ -1,3 +1,23 @@
+## [0.2.5-beta.4] - 2026-12-14
+
+### Fixed
+
+- Give every FCA login attempt its own CookieJar instead of sharing one module-level jar across concurrent login/recovery attempts.
+- Export `createCookieJar()` for integrations that need an isolated cookie store.
+- Keep transient sequence-bootstrap transport failures in the reconnect path rather than misclassifying them as Facebook authentication rejection.
+- Centralize definitive Facebook authentication-failure classification across MQTT, sequence bootstrap, and guarded HTTP handling.
+- Stop stale session snapshot/retry activity after a definitive authentication rejection.
+- Preserve safe MQTT force-cycle gating so periodic cycling does not tear down a listener before initial synchronization or while it is disconnected/reconnecting.
+
+### Validation
+
+- GitHub Actions run [49246020339](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/49246020339) passed on Node.js 20 and 22: dependency installation, build, full test suite (including login-session-isolation regression coverage), TypeScript check, lint, package dry-run, and `npm audit --audit-level=high`.
+- The audit gate reports no high/critical findings; 14 low/moderate findings remain (1 low, 13 moderate).
+- This beta is prepared for authorized Staging validation. Live Facebook login, sustained MQTT operation, and the 24-hour stability soak are not yet verified. Railway Staging remains on the previously deployed beta.3 until an operator publishes beta.4 and triggers the Staging deployment.
+- No npm publication, dist-tag change, Railway deployment, or GoatBot source change is included in this preparation.
+
+---
+
 ## [0.2.4] - 2026-11-29
 
 ### Stable release candidate

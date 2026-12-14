@@ -335,3 +335,13 @@ Changes on investigation/autoseen/logout:
 - The investigation branch now replaces that design with a fresh CookieJar per login attempt. This directly removes cross-login cookie sharing in the source path used by loginHelper. The deployed Railway service has not received this fix; no deployment was triggered.
 - Railway logs for the inspected 24-hour period show repeated Session Guard snapshot identity mismatch messages, but no matching login_blocked, account_inactive, not_logged_in, or explicit login-success/recovery messages in that same window. This supports the cookie-state mismatch diagnosis but does not prove that Facebook invalidated the session or that the shared jar alone caused the reported 5–10 minute logout.
 - The exact published npm tarball was not independently unpacked and byte-compared with the Git tag. The build log and matching Git tag provide strong version/source correspondence, but tarball-level identity remains unverified.
+
+
+## Beta.4 release preparation — 2026-12-14
+
+- Prepared package metadata for `0.2.5-beta.4` in both `package.json` and the lockfile root package entries.
+- Added the Beta.4 release notes to `CHANGELOG.md` and updated README version/status references.
+- The candidate includes the per-login CookieJar isolation fix, reconnect/auth classification safeguards, and regression coverage already validated by GitHub Actions run [49246020339](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/49246020339) on Node.js 20 and 22.
+- CI passed build, full tests, TypeScript, lint, package dry-run, and the high/critical audit gate. The audit still reports 14 lower-severity findings (1 low, 13 moderate).
+- **Publication remains an operator action.** No npm publish or dist-tag mutation was performed. After the user publishes `0.2.5-beta.4`, Staging must be redeployed with an explicit package version check, then authorized live login/MQTT acceptance and a 24-hour soak must be completed.
+- Current live acceptance is not claimed: Railway Staging still runs beta.3, and no new-code stability verification has yet occurred.
