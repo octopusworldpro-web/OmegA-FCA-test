@@ -345,3 +345,16 @@ Changes on investigation/autoseen/logout:
 - CI passed build, full tests, TypeScript, lint, package dry-run, and the high/critical audit gate. The audit still reports 14 lower-severity findings (1 low, 13 moderate).
 - **Publication remains an operator action.** No npm publish or dist-tag mutation was performed. After the user publishes `0.2.5-beta.4`, Staging must be redeployed with an explicit package version check, then authorized live login/MQTT acceptance and a 24-hour soak must be completed.
 - Current live acceptance is not claimed: Railway Staging still runs beta.3, and no new-code stability verification has yet occurred.
+
+
+## Dependency remediation compatibility blocker (2026-12-15)
+
+**Status:** Release-blocking; no beta publication or Railway deployment authorized.
+
+The latest inspected workflow run, `49057533016`, checked commit `97d2b921a199a8d223e3941ee8ac2294d25f1ec8`. Both Node.js 20 and 22 jobs passed build/full tests, TypeScript, lint, and package dry-run; both failed only at `npm audit --audit-level=high`. Its log reported 16 advisories (1 low, 13 moderate, 1 high, 1 critical), including vulnerable `cross-spawn` 7.0.0–7.1.0. This run predates the currently inspected package metadata and must not be presented as validation of the current branch tip.
+
+The current branch package metadata has version `0.2.5-beta.4` and overrides `cross-spawn` to `^7.1.1` and `tar` to `8.0.5`. The current lockfile resolves `cross-spawn@7.1.2`, but resolves `tar@8.0.5` under both `node-gyp` and `sqlite3`. Those tar entries declare Node.js `>=22`. The locked `node-gyp@12.4.0` still depends on the tar 7 API. Upstream node-gyp 13.2.0 upgraded to tar 8, but its supported runtime is Node.js 22.22.2+ / 24.15.0+ / 26+; the documented Node 20 support target therefore cannot be assumed compatible. In addition, tar 8 changes its extraction API and node-gyp requires a corresponding install-path change.
+
+**Required next action:** Do not merge/publish this dependency override as release-ready. Preserve the project's Node.js 20 / 22 compatibility requirement while evaluating a tested node-gyp/sqlite3 migration or a narrowly scoped upstream-compatible patch. Validate a clean-source native SQLite build (not only prebuilt-binary installation) on Node.js 20 and 22, then run the full audit and all CI checks on the current branch head. Do not suppress the high-severity audit gate or use `npm audit fix --force`.
+
+**Release status:** Beta.4 is not approved for publication; no npm publish, tag, GoatBot change, or Railway deployment was performed. Facebook live-login acceptance and the 24-hour staging soak remain outstanding.
