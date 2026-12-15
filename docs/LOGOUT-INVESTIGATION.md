@@ -372,3 +372,12 @@ The same run's audit gate passed because it is configured at high severity, but 
 **Required before calling dependency work complete:** choose and implement a supported dependency strategy that does not silently violate the Node 20 engine contract. Then verify both (a) Node 20 and 22 test/build runs and (b) a clean-source SQLite native compilation path on both runtimes, not just prebuilt-binary installation. If no compatible maintained node-gyp/sqlite3 path exists, evaluate replacing the native SQLite dependency as a separate compatibility project; do not silently drop Node 20 support or suppress the engine warning.
 
 **Current release boundary:** CI run #1663 is green at the configured threshold, but dependency remediation is not complete, 14 low/moderate audit findings remain, and the Node 20 tar engine warning is unresolved. Live Facebook login/MQTT acceptance and the 24-hour staging soak remain pending. No npm publish, tag, GoatBot change, or Railway deployment was performed.
+
+
+### Added native SQLite source-build verification — 2026-12-15
+
+The CI matrix now includes an explicit `npm_config_build_from_source=true npm rebuild sqlite3 --build-from-source` step immediately after dependency installation. This is intended to exercise the native compilation path rather than relying only on the prebuilt binary path. The change is limited to the investigation branch's CI workflow; it does not change package dependencies or production behavior.
+
+- Workflow change commit: `f19733a932e8744fdff48cfbee4a6972e21bdee4`.
+- Validation run: [49504360232](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/49504360232), run #1665.
+- At the time of this documentation update, the run was queued; source-build success/failure is not yet known. Do not treat the added step as passed until both Node.js matrix jobs finish and their logs are inspected.
