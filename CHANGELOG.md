@@ -8,13 +8,21 @@
 - Centralize definitive Facebook authentication-failure classification across MQTT, sequence bootstrap, and guarded HTTP handling.
 - Stop stale session snapshot/retry activity after a definitive authentication rejection.
 - Preserve safe MQTT force-cycle gating so periodic cycling does not tear down a listener before initial synchronization or while it is disconnected/reconnecting.
+- Add a guarded Node.js 20/22 CI compatibility backport for node-gyp 12 with tar 8.0.5, preserving the supported Node.js 20 baseline.
 
 ### Validation
 
-- GitHub Actions run [49246020339](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/49246020339) passed on Node.js 20 and 22: dependency installation, build, full test suite (including login-session-isolation regression coverage), TypeScript check, lint, package dry-run, and `npm audit --audit-level=high`.
-- The audit gate reports no high/critical findings; 14 low/moderate findings remain (1 low, 13 moderate).
-- This beta is prepared for authorized Staging validation. Live Facebook login, sustained MQTT operation, and the 24-hour stability soak are not yet verified. Railway Staging remains on the previously deployed beta.3 until an operator publishes beta.4 and triggers the Staging deployment.
-- No npm publication, dist-tag change, Railway deployment, or GoatBot source change is included in this preparation.
+- Latest branch-tip GitHub Actions run [49746107589](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/49746107589) passed on Node.js 20 and 22.
+- Both matrix jobs passed dependency installation, compatibility backport, build, full test suite, TypeScript, lint, npm package dry-run, `npm audit --audit-level=high`, and forced SQLite native source rebuild.
+- Security gate passed with no high/critical audit findings. The gate threshold does not imply that all low/moderate advisories are absent.
+- Package dry-run is validation only; it does not publish the package or create a downloadable release tarball.
+- Live Facebook login, sustained MQTT operation, and the 24-hour stability soak are not yet verified. These require authorized Staging deployment and runtime observation.
+
+### Release boundary
+
+- Package metadata is prepared as `0.2.5-beta.4`.
+- No npm publication, dist-tag change, GitHub release/tag creation, Railway deployment, or GoatBot source change is included in this preparation.
+- Publish only after operator review; treat live session stability as pending until Staging acceptance is completed.
 
 ---
 
