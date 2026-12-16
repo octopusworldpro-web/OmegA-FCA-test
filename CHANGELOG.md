@@ -1,3 +1,28 @@
+## [0.2.5] - 2026-12-16
+
+### Stable release candidate
+
+- Promote the beta.4 source candidate to stable package version `0.2.5`; this commit changes release metadata and documentation, not runtime source behavior.
+- Carry forward per-login CookieJar isolation and the exported `createCookieJar()` helper.
+- Carry forward reconnect-path handling for transient sequence-bootstrap transport failures and centralized definitive Facebook authentication-failure classification.
+- Carry forward stale session retry/snapshot suppression after definitive authentication rejection and safe MQTT force-cycle gating.
+- Retain the Node.js 20/22 compatibility backport for node-gyp 12 with tar 8.0.5.
+
+### Validation
+
+- Beta.4 source candidate passed Node.js 20 and 22 CI in [run 49746107589](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/49746107589), including build/full tests, TypeScript, lint, package dry-run, the configured high/critical audit gate, and forced SQLite native source rebuild.
+- A fresh branch-tip CI run is required for this stable-version metadata/documentation commit; do not treat the prior beta.4 run as validation of this commit.
+- The audit gate's high/critical threshold does not establish that low/moderate advisories are absent.
+- Live Facebook login, sustained MQTT operation, GoatBot runtime acceptance, and the 24-hour Staging soak remain unverified.
+
+### Release boundary
+
+- Stable version metadata is prepared as `0.2.5` on `investigation/autoseen/logout`.
+- No npm publication, npm dist-tag change, Git tag/GitHub release, Railway deployment, or GoatBot source change is included.
+- The matching version-tag push triggers the repository's npm publish workflow; create `v0.2.5` only after operator approval and completion of the release gates.
+
+---
+
 ## [0.2.5-beta.4] - 2026-12-14
 
 ### Fixed

@@ -1,6 +1,10 @@
 # OmegA-FCA documentation
 
-Current package observed in the E2EE Inbox test deployment: **0.2.4-beta.1** (Node.js 20).
+E2EE Inbox test deployment evidence may refer to an older package than the current release candidate. The current stable-release candidate is **0.2.5** on `investigation/autoseen/logout`; its branch-tip CI and live acceptance gates must pass before publication.
+
+## Release preparation
+
+- [Stable 0.2.5 release checklist](RELEASE-0.2.5.md) — version metadata, verified CI evidence, outstanding live acceptance gates, and publish boundary.
 
 ## Current operational documents
 
