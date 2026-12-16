@@ -396,3 +396,27 @@ The new explicit source-build CI check exposed a real incompatibility; it must n
 **Decision:** Keep the failing source-build check visible until there is a supported solution. Do not downgrade tar to 7.x: public advisory data shows the 7.5.24 line remains affected by multiple high-severity advisories fixed only in tar 8. Do not raise the package's minimum Node version, override the sqlite3 peer dependency to node-gyp 13, or suppress the failing check without explicit compatibility evidence and an approved product decision.
 
 **Release blocker remains:** A maintained SQLite/native-build dependency path that simultaneously preserves Node.js 20/22 and uses patched archive extraction must be selected and validated. The source-build failure is now reproduced on Node 22 and documented. No npm publish, tag, GoatBot change, or Railway deployment was performed. Facebook live login/MQTT acceptance and the 24-hour staging soak remain outstanding.
+
+
+## Latest CI result and validation visibility — 2026-12-16
+
+GitHub Actions run [49724960602](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/49724960602), run #1667, tested commit `73a6e2171fcd0252ed3b8c203d302b38ab6cbad0`.
+
+- Node.js 20: SQLite forced source rebuild passed; build/full tests, TypeScript, lint, package dry-run, and `npm audit --audit-level=high` all passed. The audit reports 14 findings (1 low, 13 moderate); no high/critical findings in this job.
+- Node.js 22: dependency installation passed, but the forced SQLite source rebuild failed before compilation. The exact failure is `TypeError: extract needs input or file` in `node-gyp@12.4.0` while it invokes the tar 7 stream API against the overridden `tar@8.0.5`. Because this step ran before the remaining checks, Node 22 build/tests/typecheck/lint/package/audit were skipped in this run.
+- This run therefore does not establish a green Node 20/22 matrix. It also does not establish that all 14 audit findings are present on Node 22; that audit did not execute in this run.
+
+### Upstream tar 8 compatibility research
+
+- Upstream node-gyp PR [#3396](https://github.com/nodejs/node-gyp/pull/3396) merged the tar 8 extraction API adaptation and an additional stream-completion/checksum safeguard.
+- The merged upstream commit inspected for that change identifies itself as node-gyp `13.1.0` and declares Node.js engines `^22.22.2 || ^24.15.0 || >=26.0.0`. It is therefore not a drop-in fix for this package's Node.js 20 support contract.
+- Do not simply override node-gyp to 13.x or treat the upstream fix as a Node 20-compatible solution. A reviewed, supported patch/fork or a different dependency strategy is still required before the forced source-build gate can pass on both runtimes.
+
+### CI validation ordering adjustment
+
+The SQLite source-build check has been moved after the regular build/tests, TypeScript, lint, package dry-run, and security audit steps. This does not suppress or weaken the source-build failure: it remains a required failing CI step, but its failure will no longer prevent the independent Node.js 22 validations from running.
+
+- CI ordering change commit: `COMMIT_PENDING`.
+- The next run must independently report all regular checks and the strict SQLite source-build result for both Node.js 20 and 22.
+- No npm publish, release tag, GoatBot change, or Railway deployment was performed.
+- Beta.4 remains not release-ready. Live Facebook login/MQTT acceptance and the 24-hour staging soak remain outstanding.
