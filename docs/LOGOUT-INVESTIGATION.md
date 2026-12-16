@@ -466,3 +466,8 @@ The first CI attempt exposed a dependency-layout difference: Node 20 did not pla
 ### Node 20 optional peer layout handling — 2026-12-16
 
 The next CI attempt confirmed that Node 20's npm install omits the project-local optional node-gyp 12.4.0 peer, whereas Node 22 installs it. The guarded script now treats the absence of a project-local node-gyp as a no-op on that matrix leg; the forced `npm rebuild sqlite3 --build-from-source` remains the actual Node 20 compatibility gate. Node 22 still must locate and patch the exact node-gyp 12.4.0 + tar 8.0.5 pair. Validation is pending the next full run.
+
+
+### CI validation finding — helper lint cleanup — 2026-12-16
+
+The latest matrix run confirmed the backport helper executes on both Node versions and the Node 22 build/full test and TypeScript checks passed. Lint then caught two empty catch blocks in the new helper; both now include explicit comments explaining the intentionally ignored unrelated package manifests. Node 20's build/test leg and the Node 22 source-build gate were still running when this entry was written. A fresh full matrix run is required after this lint-only correction.
