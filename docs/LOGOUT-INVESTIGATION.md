@@ -474,3 +474,26 @@ The latest matrix run confirmed the backport helper executes on both Node versio
 
 
 The helper's lint follow-up also normalized the nested catch-block indentation and its console newline escapes; no behavioral change was intended. The full matrix must be rerun against this exact head.
+
+
+## CI matrix green after node-gyp 12 / tar 8 backport — 2026-12-16
+
+**Verified run:** GitHub Actions run #1682, ID `49744093724`, commit `12da29462f1eaea3c8ba1364d79c09454c3830d4`. Overall conclusion: **success**.
+
+Both Node 20 and Node 22 jobs passed every configured step:
+- dependency installation;
+- guarded compatibility backport step;
+- build and full test suite;
+- TypeScript check;
+- lint;
+- npm package dry run;
+- `npm audit --audit-level=high`;
+- forced SQLite native source rebuild (`npm_config_build_from_source=true npm rebuild sqlite3 --build-from-source`).
+
+**Runtime detail:** Node 22 found and patched one project-local `node-gyp@12.4.0` instance paired with `tar@8.0.5`. Node 20 did not install a project-local node-gyp 12 peer, so the helper safely left npm's bundled node-gyp untouched; the actual forced SQLite source rebuild nevertheless completed successfully. Both jobs reported `rebuilt dependencies successfully`.
+
+**Audit qualification:** The configured high-severity gate passed, but npm reported **14 existing vulnerabilities (1 low, 13 moderate)**. This is not a zero-vulnerability audit and remains visible for dependency follow-up. No `npm audit fix --force` or breaking dependency downgrade was applied.
+
+**Package dry-run:** Both matrix legs successfully dry-ran `@nirzon-islam/omega-fca@0.2.5-beta.4`; 56 files, 625.0 kB packed / 2.8 MB unpacked. This is packaging validation only, not publication or downstream live acceptance.
+
+**Release boundary:** The Node 20/22 CI and SQLite native-source-build blocker are verified resolved on this branch. No npm publish, GitHub release, Railway deploy, or live Facebook login/MQTT acceptance was performed. The latter remains a post-deploy acceptance/soak task and cannot be claimed from CI.
