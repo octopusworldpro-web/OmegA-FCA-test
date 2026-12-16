@@ -416,7 +416,7 @@ GitHub Actions run [49724960602](https://github.com/octopusworldpro-web/OmegA-FC
 
 The SQLite source-build check has been moved after the regular build/tests, TypeScript, lint, package dry-run, and security audit steps. This does not suppress or weaken the source-build failure: it remains a required failing CI step, but its failure will no longer prevent the independent Node.js 22 validations from running.
 
-- CI ordering change commit: `COMMIT_PENDING`.
+- CI ordering change commit: `0c051ea796df45f719829be95c1f469eff5a418e`.
 - The next run must independently report all regular checks and the strict SQLite source-build result for both Node.js 20 and 22.
 - No npm publish, release tag, GoatBot change, or Railway deployment was performed.
 - Beta.4 remains not release-ready. Live Facebook login/MQTT acceptance and the 24-hour staging soak remain outstanding.
