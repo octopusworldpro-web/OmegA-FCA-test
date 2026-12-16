@@ -461,3 +461,8 @@ GitHub Actions run [49726876712](https://github.com/octopusworldpro-web/OmegA-FC
 ### Backport script layout correction — 2026-12-16
 
 The first CI attempt exposed a dependency-layout difference: Node 20 did not place the optional node-gyp package at the repository root, while the initial patch script assumed that exact path. Node 22 reached and passed the patch step. The script was corrected to discover nested node-gyp 12.4.0 instances, resolve each instance's actual tar dependency, patch only tar 8.0.5, and explicitly accept tar 7 as already compatible. Unknown versions or source layouts still fail closed. The next matrix run is required to verify this correction; no native source-build success is claimed yet.
+
+
+### Node 20 optional peer layout handling — 2026-12-16
+
+The next CI attempt confirmed that Node 20's npm install omits the project-local optional node-gyp 12.4.0 peer, whereas Node 22 installs it. The guarded script now treats the absence of a project-local node-gyp as a no-op on that matrix leg; the forced `npm rebuild sqlite3 --build-from-source` remains the actual Node 20 compatibility gate. Node 22 still must locate and patch the exact node-gyp 12.4.0 + tar 8.0.5 pair. Validation is pending the next full run.
