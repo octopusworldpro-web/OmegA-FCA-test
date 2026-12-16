@@ -438,3 +438,21 @@ GitHub Actions run [49726876712](https://github.com/octopusworldpro-web/OmegA-FC
 **Do not mark this fixed yet:** no backport to node-gyp 12 has been implemented or tested in this repository. The safe next engineering action is to maintain a narrowly scoped, reproducible patch/fork of node-gyp 12 carrying the reviewed upstream extraction change, then prove clean install + forced SQLite source rebuild on Node 20 and Node 22, and verify that the patch is present in the packed package's install path. Do not downgrade tar, raise the Node floor, or suppress this CI gate as a workaround.
 
 **Current pre-publish status:** regular checks pass on both matrix runtimes, but the required native source-build gate fails on Node 22; 14 low/moderate audit findings remain; the tar/node-gyp remediation is not complete. No npm publish, release tag, GoatBot change, or Railway deployment was performed. Live Facebook login/MQTT acceptance and the 24-hour staging soak remain post-publish/deploy validation items, not completed evidence.
+
+
+## Latest Node 20/22 native-build compatibility work — 2026-12-16
+
+**Status:** CI-only compatibility backport added; validation is pending the resulting GitHub Actions run. This is not yet a passing fix or a release approval.
+
+**Root cause addressed:** The repository's root npm override resolves `node-gyp@12.4.0` against `tar@8.0.5`. Node-gyp 12 uses the tar 7 stream-destination API, while tar 8 requires iterator input. Upgrading to node-gyp 13 is not acceptable because its engine range drops Node 20.
+
+**Implementation:**
+
+1. Added `scripts/patch-node-gyp-tar8.cjs`, a guarded backport of upstream node-gyp PR #3396's stream extraction change onto node-gyp 12.4.0.
+2. The script verifies the exact node-gyp/tar versions, requires the expected unmodified source context, refuses unknown layouts, applies the iterator-based extraction and drains the remaining response stream for checksum completion. It is idempotent and validates the resulting source.
+3. CI applies this patch after `npm ci` and before the build/test checks; the existing forced SQLite source rebuild remains in the Node 20/22 matrix.
+4. No package version, npm publication, Railway deployment, GoatBot source, or Facebook session data was changed.
+
+**Validation still required:** The new CI run must pass the complete Node 20 and Node 22 matrix, including the forced SQLite source rebuild, before this backport can be called verified. The patch is scoped to this repository's CI dependency tree; it does not claim to patch arbitrary downstream applications that independently impose the same node-gyp/tar override.
+
+**Upstream reference:** nodejs/node-gyp PR #3396, merged as `fe7b3382766946215fc2603fe5206496b85bb6df`.
