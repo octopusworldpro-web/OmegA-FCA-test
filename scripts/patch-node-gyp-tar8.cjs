@@ -13,7 +13,9 @@ function findPackageRoot (entry, expectedName) {
     if (fs.existsSync(manifest)) {
       try {
         if (JSON.parse(fs.readFileSync(manifest, 'utf8')).name === expectedName) return current
-      } catch {}
+      } catch {
+        // Ignore unrelated or malformed package manifests while walking dependencies.
+      }
     }
     const parent = path.dirname(current)
     if (parent === current) break
@@ -31,7 +33,9 @@ function findNodeGypPackages (directory, found = []) {
       try {
         const pkg = JSON.parse(fs.readFileSync(manifest, 'utf8'))
         if (pkg.name === 'node-gyp') found.push({ directory: fullPath, version: pkg.version })
-      } catch {}
+      } catch {
+      // Ignore unrelated or malformed package manifests while walking dependencies.
+    }
     }
     // Search nested dependency directories, but do not recurse into package source trees.
     const nested = path.join(fullPath, 'node_modules')
