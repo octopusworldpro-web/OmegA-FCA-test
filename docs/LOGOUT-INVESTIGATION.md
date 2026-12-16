@@ -516,3 +516,13 @@ Both Node 20 and Node 22 jobs passed every configured step:
 No dependency manifest or lockfile change was made from this audit triage because the remaining moderate paths require major dependency/API decisions and cannot be safely resolved by a blind lockfile rewrite. The known esbuild patch is actionable, but must be applied with a regenerated lockfile and then validated by both Node.js matrix jobs before it can be called fixed.
 
 The Node.js 20/22 CI matrix and forced SQLite source-build check remain green on run #1682. The configured high-severity audit gate passes, but the audit is not zero-findings. **Beta.4 is therefore not described as vulnerability-clean.** Keep the release boundary unchanged: no npm publish, GitHub release/tag, Railway deployment, or GoatBot modification. Live Facebook login/MQTT acceptance and the 24-hour Staging soak still require the separately authorized live environment.
+
+## Beta.4 release preparation — 2026-12-16
+
+- Confirmed package manifest version is `0.2.5-beta.4`; no version bump was made.
+- Updated the README version badge to match the package manifest.
+- Finalized the beta.4 changelog with the latest verified CI evidence and an explicit live-validation limitation.
+- Latest source-validation run before these documentation-only release-preparation edits: [49746107589](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/49746107589), green on Node.js 20 and 22, including build/full tests, typecheck, lint, package dry-run, high/critical audit gate, and forced SQLite native source build.
+- Documentation-only commits are being revalidated by CI; do not treat their validation as complete until the latest branch-tip run is green.
+- No npm publish, npm dist-tag change, Git tag/GitHub release, Railway deployment, or GoatBot change was performed.
+- Live Facebook login, sustained MQTT operation, and 24-hour soak remain post-deploy acceptance checks and are not claimed as complete.
