@@ -456,3 +456,8 @@ GitHub Actions run [49726876712](https://github.com/octopusworldpro-web/OmegA-FC
 **Validation still required:** The new CI run must pass the complete Node 20 and Node 22 matrix, including the forced SQLite source rebuild, before this backport can be called verified. The patch is scoped to this repository's CI dependency tree; it does not claim to patch arbitrary downstream applications that independently impose the same node-gyp/tar override.
 
 **Upstream reference:** nodejs/node-gyp PR #3396, merged as `fe7b3382766946215fc2603fe5206496b85bb6df`.
+
+
+### Backport script layout correction — 2026-12-16
+
+The first CI attempt exposed a dependency-layout difference: Node 20 did not place the optional node-gyp package at the repository root, while the initial patch script assumed that exact path. Node 22 reached and passed the patch step. The script was corrected to discover nested node-gyp 12.4.0 instances, resolve each instance's actual tar dependency, patch only tar 8.0.5, and explicitly accept tar 7 as already compatible. Unknown versions or source layouts still fail closed. The next matrix run is required to verify this correction; no native source-build success is claimed yet.
