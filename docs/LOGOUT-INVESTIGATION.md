@@ -420,3 +420,21 @@ The SQLite source-build check has been moved after the regular build/tests, Type
 - The next run must independently report all regular checks and the strict SQLite source-build result for both Node.js 20 and 22.
 - No npm publish, release tag, GoatBot change, or Railway deployment was performed.
 - Beta.4 remains not release-ready. Live Facebook login/MQTT acceptance and the 24-hour staging soak remain outstanding.
+
+
+## Latest source-build failure confirmation and patch assessment — 2026-12-16
+
+GitHub Actions run [49726876712](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/49726876712), run #1670, confirms the same dependency incompatibility on the current branch tip:
+
+- Node.js 20: all checks passed, including the forced SQLite native source rebuild.
+- Node.js 22: build/full tests, TypeScript, lint, package dry-run, and the high-severity npm audit gate all passed. The forced SQLite source rebuild failed at Node header extraction, before native compilation, with `TypeError: extract needs input or file` in `node-gyp@12.4.0`.
+- The audit step reports 14 findings (1 low, 13 moderate); the configured high-severity threshold passes. This is not a zero-vulnerability result.
+- The package dry-run identifies `@nirzon-islam/omega-fca@0.2.5-beta.4`, but dry-run success is not publication approval or live acceptance evidence.
+
+**Root cause is now narrowed to the node-gyp/tar API boundary, not SQLite C++ compilation:** the lockfile resolves `node-gyp@12.4.0` with `tar@8.0.5`. The failing node-gyp code calls the tar 7 stream interface, while tar 8 requires its `input` option/iterator interface. The error occurs while extracting downloaded Node headers.
+
+**Upstream patch review:** merged node-gyp PR [#3396](https://github.com/nodejs/node-gyp/pull/3396) changes `lib/install.js` to pass `source.iterator({ destroyOnReturn: false })` to `tar.extract({ input })`, then drains the remaining download so the checksum covers the full response. The upstream release containing this change is node-gyp 13.2.0, whose supported Node engine range excludes Node 20. This is therefore a useful implementation reference, not a drop-in version upgrade for this package's declared `node >=20` contract.
+
+**Do not mark this fixed yet:** no backport to node-gyp 12 has been implemented or tested in this repository. The safe next engineering action is to maintain a narrowly scoped, reproducible patch/fork of node-gyp 12 carrying the reviewed upstream extraction change, then prove clean install + forced SQLite source rebuild on Node 20 and Node 22, and verify that the patch is present in the packed package's install path. Do not downgrade tar, raise the Node floor, or suppress this CI gate as a workaround.
+
+**Current pre-publish status:** regular checks pass on both matrix runtimes, but the required native source-build gate fails on Node 22; 14 low/moderate audit findings remain; the tar/node-gyp remediation is not complete. No npm publish, release tag, GoatBot change, or Railway deployment was performed. Live Facebook login/MQTT acceptance and the 24-hour staging soak remain post-publish/deploy validation items, not completed evidence.
