@@ -42,7 +42,10 @@ function findNodeGypPackages (directory, found = []) {
 
 const candidates = findNodeGypPackages(modulesDir).filter(item => item.version === '12.4.0')
 if (candidates.length === 0) {
-  throw new Error('node-gyp 12.4.0 was not found in the installed dependency tree')
+  // On Node 20 npm may use its bundled node-gyp instead of sqlite3's optional peer.
+  // The subsequent forced source rebuild remains the authoritative compatibility check.
+  process.stdout.write('No project-local node-gyp 12.4.0 found; leaving npm-bundled node-gyp unchanged\\n')
+  process.exit(0)
 }
 
 let patched = 0
