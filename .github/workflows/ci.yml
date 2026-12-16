@@ -35,9 +35,6 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Verify SQLite native source build
-        run: npm_config_build_from_source=true npm rebuild sqlite3 --build-from-source
-
       - name: Build and test
         run: npm test
 
@@ -53,3 +50,8 @@ jobs:
       # Run the audit last so a known advisory does not hide build/test/typecheck results.
       - name: Security and dependency audit
         run: npm audit --audit-level=high
+
+      # Keep this strict native-build check last so a failure does not hide
+      # the independent build, test, type, lint, package, and audit results.
+      - name: Verify SQLite native source build
+        run: npm_config_build_from_source=true npm rebuild sqlite3 --build-from-source
