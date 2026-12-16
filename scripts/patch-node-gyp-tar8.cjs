@@ -34,8 +34,8 @@ function findNodeGypPackages (directory, found = []) {
         const pkg = JSON.parse(fs.readFileSync(manifest, 'utf8'))
         if (pkg.name === 'node-gyp') found.push({ directory: fullPath, version: pkg.version })
       } catch {
-      // Ignore unrelated or malformed package manifests while walking dependencies.
-    }
+        // Ignore unrelated or malformed package manifests while walking dependencies.
+      }
     }
     // Search nested dependency directories, but do not recurse into package source trees.
     const nested = path.join(fullPath, 'node_modules')
@@ -48,7 +48,7 @@ const candidates = findNodeGypPackages(modulesDir).filter(item => item.version =
 if (candidates.length === 0) {
   // On Node 20 npm may use its bundled node-gyp instead of sqlite3's optional peer.
   // The subsequent forced source rebuild remains the authoritative compatibility check.
-  process.stdout.write('No project-local node-gyp 12.4.0 found; leaving npm-bundled node-gyp unchanged\\n')
+  process.stdout.write('No project-local node-gyp 12.4.0 found; leaving npm-bundled node-gyp unchanged\n')
   process.exit(0)
 }
 
@@ -129,4 +129,4 @@ for (const candidate of candidates) {
 if (patched === 0 && alreadyCompatible === 0) {
   throw new Error('No node-gyp 12.4.0 instance was patched or verified compatible')
 }
-process.stdout.write(`node-gyp 12.4.0 compatibility verified: ${patched} tar 8 backport(s), ${alreadyCompatible} already-compatible instance(s)\\n`)
+process.stdout.write(`node-gyp 12.4.0 compatibility verified: ${patched} tar 8 backport(s), ${alreadyCompatible} already-compatible instance(s)\n`)
