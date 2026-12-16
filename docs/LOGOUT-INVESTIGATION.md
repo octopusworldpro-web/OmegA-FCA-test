@@ -381,3 +381,18 @@ The CI matrix now includes an explicit `npm_config_build_from_source=true npm re
 - Workflow change commit: `f19733a932e8744fdff48cfbee4a6972e21bdee4`.
 - Validation run: [49504360232](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/49504360232), run #1665.
 - At the time of this documentation update, the run was queued; source-build success/failure is not yet known. Do not treat the added step as passed until both Node.js matrix jobs finish and their logs are inspected.
+
+
+## Native SQLite source-build result and dependency decision — 2026-12-15
+
+The new explicit source-build CI check exposed a real incompatibility; it must not be hidden or treated as a green release check.
+
+- Workflow run [49504402910](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/49504402910), run #1666, tested commit `0dba21782a91e8c7ec32722ba92a05fef0676537`.
+- Node.js 20: forced `sqlite3` source rebuild succeeded; full tests, typecheck, lint, package dry-run, and high-severity audit gate also passed.
+- Node.js 22: forced source rebuild failed before compilation. The log identifies `node-gyp@12.4.0` calling the removed tar 7 stream API while the override resolves `tar@8.0.5`; exact exception: `TypeError: extract needs input or file` from `node_modules/node-gyp/lib/install.js`. Remaining validation steps were skipped.
+
+**Upstream compatibility evidence:** node-gyp PR [#3396](https://github.com/nodejs/node-gyp/pull/3396) merged the tar 8 API adaptation, and node-gyp 13.2.0 includes it. However, node-gyp 13's supported runtime range is `^22.22.2 || ^24.15.0 || >=26.0.0`; it does not preserve this package's Node.js 20 support. The sqlite3 6.0.1 package declares an optional peer dependency on node-gyp 12.x. Simply forcing node-gyp 13.2.0 is therefore not a verified, compatible fix for this dependency graph. References: [node-gyp PR #3396](https://github.com/nodejs/node-gyp/pull/3396), [node-gyp release notes](https://github.com/nodejs/node-gyp/blob/main/CHANGELOG.md), [sqlite3 package metadata](https://www.npmjs.com/package/sqlite3).
+
+**Decision:** Keep the failing source-build check visible until there is a supported solution. Do not downgrade tar to 7.x: public advisory data shows the 7.5.24 line remains affected by multiple high-severity advisories fixed only in tar 8. Do not raise the package's minimum Node version, override the sqlite3 peer dependency to node-gyp 13, or suppress the failing check without explicit compatibility evidence and an approved product decision.
+
+**Release blocker remains:** A maintained SQLite/native-build dependency path that simultaneously preserves Node.js 20/22 and uses patched archive extraction must be selected and validated. The source-build failure is now reproduced on Node 22 and documented. No npm publish, tag, GoatBot change, or Railway deployment was performed. Facebook live login/MQTT acceptance and the 24-hour staging soak remain outstanding.
