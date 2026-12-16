@@ -497,3 +497,22 @@ Both Node 20 and Node 22 jobs passed every configured step:
 **Package dry-run:** Both matrix legs successfully dry-ran `@nirzon-islam/omega-fca@0.2.5-beta.4`; 56 files, 625.0 kB packed / 2.8 MB unpacked. This is packaging validation only, not publication or downstream live acceptance.
 
 **Release boundary:** The Node 20/22 CI and SQLite native-source-build blocker are verified resolved on this branch. No npm publish, GitHub release, Railway deploy, or live Facebook login/MQTT acceptance was performed. The latter remains a post-deploy acceptance/soak task and cannot be claimed from CI.
+
+
+## Dependency audit triage — 2026-12-16
+
+**Evidence:** GitHub Actions run [49744093724](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/49744093724), Node.js 20 and 22 job logs. Both audit steps completed with exit code 0 at the configured `--audit-level=high` threshold. npm still reports 14 findings (1 low, 13 moderate); the audit is not clean.
+
+### Findings and safe-remediation decision
+
+- **esbuild (low):** the lockfile's `0.27.7` is affected by GHSA-g7r4-m6w7-qqqr; upstream marks `0.28.1` as patched. This is a development/build dependency. The lockfile has not yet been regenerated to the patched version, so this finding remains open.
+- **css-what / css-select / cheerio (moderate):** npm's suggested automatic fix downgrades Cheerio to `0.22.0`, a breaking change. Do not apply that fix blindly; evaluate a supported Cheerio/select dependency upgrade and test all parsing call sites.
+- **glob via help-me / mqtt and eslint's file-entry-cache chain (moderate):** npm's suggested forced fix upgrades MQTT to `5.18.0`, a major transport-library change. Do not apply without an MQTT 4-to-5 compatibility migration and regression coverage. The listener/reconnect behavior is especially sensitive to this change.
+- **uuid via Sequelize (moderate):** npm's suggested forced fix downgrades Sequelize to `3.30.0`, a major and incompatible downgrade from the project's Sequelize 6 line. Do not apply. Evaluate a compatible Sequelize 6 dependency update/override only after validating the UUID API used by Sequelize.
+- **Remaining low/moderate count:** the audit output reports 14 affected package instances, not 14 independent direct dependencies. A blanket `npm audit fix --force` would introduce the above breaking changes and is explicitly rejected.
+
+### Decision / remaining work
+
+No dependency manifest or lockfile change was made from this audit triage because the remaining moderate paths require major dependency/API decisions and cannot be safely resolved by a blind lockfile rewrite. The known esbuild patch is actionable, but must be applied with a regenerated lockfile and then validated by both Node.js matrix jobs before it can be called fixed.
+
+The Node.js 20/22 CI matrix and forced SQLite source-build check remain green on run #1682. The configured high-severity audit gate passes, but the audit is not zero-findings. **Beta.4 is therefore not described as vulnerability-clean.** Keep the release boundary unchanged: no npm publish, GitHub release/tag, Railway deployment, or GoatBot modification. Live Facebook login/MQTT acceptance and the 24-hour Staging soak still require the separately authorized live environment.
