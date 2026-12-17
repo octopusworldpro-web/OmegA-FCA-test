@@ -7,10 +7,10 @@
 </p>
 
 <p>
-  <img src="https://img.shields.io/badge/VERSION-0.2.5-2563EB?style=for-the-badge&logo=semver&logoColor=white" alt="Version 0.2.5" />
+  <img src="https://img.shields.io/badge/VERSION-0.2.6--beta.1-2563EB?style=for-the-badge&logo=semver&logoColor=white" alt="Version 0.2.6-beta.1" />
   <img src="https://img.shields.io/badge/NODE.JS-20%2B-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js 20+" />
   <img src="https://img.shields.io/badge/LICENSE-AGPL--3.0--or--later-EA580C?style=for-the-badge" alt="AGPL-3.0-or-later" />
-  <img src="https://img.shields.io/badge/STATUS-Stable%20Release-2563EB?style=for-the-badge&logo=githubactions&logoColor=white" alt="Beta candidate" />
+  <img src="https://img.shields.io/badge/STATUS-Beta%20Candidate-7C3AED?style=for-the-badge&logo=githubactions&logoColor=white" alt="Beta candidate" />
 </p>
 
 <p>
@@ -57,7 +57,7 @@
 | | Details |
 |:--|:--|
 | **Package** | `@nirzon-islam/omega-fca` |
-| **Release candidate** | `0.2.5` (stable-release preparation; not yet accepted for live production use) |
+| **Release candidate** | `0.2.6-beta.1` (beta candidate; live E2EE device registration remains unverified) |
 | **Runtime** | Node.js 20+ |
 | **License** | AGPL-3.0-or-later |
 | **Target bot** | the integrating bot |
@@ -263,7 +263,7 @@ The test suite contains synthetic checks and an optional live-login test that is
 
 </div>
 
-**OmegA-FCA 0.2.5 stable-release preparation.** Package and lockfile versions are synchronized to `0.2.5` on the `investigation/autoseen/logout` branch. The beta.4 source candidate passed the Node.js 20/22 CI matrix in [run 49746107589](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/49746107589), including build/full tests, TypeScript, lint, package dry-run, the configured high/critical audit gate, and SQLite native source rebuild. The stable-version metadata and documentation changes require their own fresh branch-tip CI run. Live Facebook login, sustained MQTT operation, the 24-hour stability soak, and integrating-bot runtime acceptance remain unverified; automated tests do not establish those live conditions. This is release preparation only: no tag, npm publication, or deployment is performed by this commit.
+**OmegA-FCA 0.2.6-beta.1 candidate preparation.** Package and lockfile versions are synchronized to `0.2.6-beta.1` on `investigation/autoseen/logout`. This candidate includes sanitized diagnostics for Messenger E2EE device-registration HTTP failures and regression coverage for sensitive-data redaction. A fresh Node.js 20/22 CI run and package dry-run are required on this exact candidate commit. Facebook HTTP 404 root cause, live E2EE device registration, live login, sustained MQTT operation, and integrating-bot runtime acceptance remain unverified. This is preparation only: no tag, npm publication, or deployment is performed.
 
 ## <img src="https://img.shields.io/badge/10-SOURCE%20%26%20CREDITS-7B2FF7?style=flat-square" /> Source & attribution
 
@@ -284,11 +284,11 @@ See [LICENSE](LICENSE) and [NOTICE](NOTICE).
 </div>
 
 
-## Stable 0.2.5 release preparation
+## 0.2.6-beta.1 candidate preparation
 
-- Stable package metadata is staged at `0.2.5`; this branch update does not publish the package.
-- Beta.4 source validation passed on Node.js 20 and 22. The stable metadata/documentation commit must pass a fresh CI run before it is considered release-ready.
+- Beta package metadata is staged at `0.2.6-beta.1`; this branch update does not publish the package.
+- The exact beta.1 candidate must pass fresh Node.js 20/22 CI, including tests, typecheck, lint, audit gate, and package dry-run.
 - The configured security gate checks high/critical findings only; it does not certify that the dependency tree has zero advisories.
 - Live Facebook login, sustained MQTT operation, integrating-bot acceptance, and the 24-hour Staging soak remain outstanding release gates.
-- Do not create the `v0.2.5` tag until operator approval: the repository publish workflow is configured to publish on matching version-tag pushes.
+- Do not create the `v0.2.6-beta.1` tag without explicit operator approval: matching version-tag pushes can trigger package publication.
 - No npm publish, dist-tag change, Git tag/GitHub release, Railway deployment, or GoatBot source change is included here.
