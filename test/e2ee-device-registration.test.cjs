@@ -86,12 +86,12 @@ const fca = require("../dist/index.js");
     }),
     (error) => {
       assert.match(error.message, /HTTP 414/);
-      assert.ok(/bodyBytes=\d+/.test(error.message));
+      assert.ok(/responseBodyBytes=\d+/.test(error.message));
       assert.ok(error.message.includes("location=https://www.facebook.com/login"));
       assert.ok(error.message.includes("responseCode=190"));
       assert.ok(error.message.includes("responseKeys=access_token,error_code,error_description"));
       assert.ok(error.message.includes("contentType=application/json"));
-      assert.doesNotMatch(error.message, /must-not-leak|private=|token=|access_token/);
+      assert.doesNotMatch(error.message, /must-not-leak|private=|token=|access_token=[^,;)]*/);
       return true;
     }
   );
