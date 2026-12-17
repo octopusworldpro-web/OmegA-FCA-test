@@ -112,9 +112,27 @@ async function postForm<T>(
     const responseURL = safeURL(response.url || `https://reg-e2ee.facebook.com/v2/${endpoint}`);
     const locationHeader = typeof response.headers?.get === "function" ? response.headers.get("location") : null;
     const location = locationHeader ? `; location=${safeURL(locationHeader, responseURL)}` : "";
-    // Never include query strings, CAT, cookies, response bodies, or form values in diagnostics.
+    const contentType = response.headers?.get?.("content-type") || "unknown";
+    let responseBytes = 0;
+    let responseKeys = "unavailable";
+    let responseCode = "unavailable";
+    // Read only for diagnostics. Never log or expose raw response text, CAT, cookies, or tokens.
+    if (typeof response.text === "function") {
+      const responseText = await response.text().catch(() => "");
+      responseBytes = Buffer.byteLength(responseText);
+      try {
+        const parsed = JSON.parse(responseText) as Record<string, unknown>;
+        responseKeys = Object.keys(parsed).sort().join(",") || "none";
+        const numericCode = [parsed.error_code, parsed.errorCode, parsed.code, parsed.error_subcode]
+          .find((value) => typeof value === "number" && Number.isFinite(value));
+        if (typeof numericCode === "number") responseCode = String(numericCode);
+      } catch {
+        responseKeys = "non-json";
+      }
+    }
+    // Only metadata is included; response values and secrets are deliberately excluded.
     throw new Error(
-      `Facebook E2EE ${endpoint} failed: HTTP ${response.status} (url=${responseURL}; redirected=${response.redirected === true}; bodyBytes=${Buffer.byteLength(requestBody)}; fields=${Array.from(form.keys()).join(",")}${location})`
+      `Facebook E2EE ${endpoint} failed: HTTP ${response.status} (url=${responseURL}; redirected=${response.redirected === true}; requestBodyBytes=${Buffer.byteLength(requestBody)}; responseBodyBytes=${responseBytes}; contentType=${contentType}; responseKeys=${responseKeys}; responseCode=${responseCode}; fields=${Array.from(form.keys()).join(",")}${location})`
     );
   }
   return await response.json() as T;
