@@ -62,7 +62,7 @@ const fca = require("../dist/index.js");
   assert.equal(calls.filter((call) => call.url).length, 1);
   await assert.rejects(
     fca.registerFacebookE2EEDevice({ ...options, force: true, fetch: async () => ({ ok: true, json: async () => ({ status: 403 }) }) }),
-    /invalid ICDC device registration/
+    /rejected E2EE device registration/
   );
   await assert.rejects(
     fca.registerFacebookE2EEDevice({
