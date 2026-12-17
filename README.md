@@ -7,7 +7,7 @@
 </p>
 
 <p>
-  <img src="https://img.shields.io/badge/VERSION-0.2.6--beta.1-2563EB?style=for-the-badge&logo=semver&logoColor=white" alt="Version 0.2.6-beta.1" />
+  <img src="https://img.shields.io/badge/VERSION-0.2.6--beta.1-2563EB?style=for-the-badge&logo=semver&logoColor=white" alt="Version 0.2.6-beta.2" />
   <img src="https://img.shields.io/badge/NODE.JS-20%2B-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js 20+" />
   <img src="https://img.shields.io/badge/LICENSE-AGPL--3.0--or--later-EA580C?style=for-the-badge" alt="AGPL-3.0-or-later" />
   <img src="https://img.shields.io/badge/STATUS-Beta%20Candidate-7C3AED?style=for-the-badge&logo=githubactions&logoColor=white" alt="Beta candidate" />
@@ -57,7 +57,7 @@
 | | Details |
 |:--|:--|
 | **Package** | `@nirzon-islam/omega-fca` |
-| **Release candidate** | `0.2.6-beta.1` (beta candidate; live E2EE device registration remains unverified) |
+| **Release candidate** | `0.2.6-beta.2` (beta candidate; live E2EE device registration remains unverified) |
 | **Runtime** | Node.js 20+ |
 | **License** | AGPL-3.0-or-later |
 | **Target bot** | the integrating bot |
@@ -263,7 +263,7 @@ The test suite contains synthetic checks and an optional live-login test that is
 
 </div>
 
-**OmegA-FCA 0.2.6-beta.1 candidate preparation.** Package and lockfile versions are synchronized to `0.2.6-beta.1` on `investigation/autoseen/logout`. This candidate includes sanitized diagnostics for Messenger E2EE device-registration HTTP failures and regression coverage for sensitive-data redaction. A fresh Node.js 20/22 CI run and package dry-run are required on this exact candidate commit. Facebook HTTP 404 root cause, live E2EE device registration, live login, sustained MQTT operation, and integrating-bot runtime acceptance remain unverified. This is preparation only: no tag, npm publication, or deployment is performed.
+**OmegA-FCA 0.2.6-beta.2 candidate preparation.** Package and lockfile versions are synchronized to `0.2.6-beta.2` on `investigation/autoseen/logout`. This candidate carries the sanitized Messenger E2EE device-registration diagnostics and includes the beta.1 test-assertion correction. A fresh Node.js 20/22 CI run and package dry-run are required on this exact beta.2 candidate commit. Facebook HTTP 404 root cause, live E2EE device registration, live login, sustained MQTT operation, and integrating-bot runtime acceptance remain unverified. This is preparation only: no tag, npm publication, or deployment is performed.
 
 ## <img src="https://img.shields.io/badge/10-SOURCE%20%26%20CREDITS-7B2FF7?style=flat-square" /> Source & attribution
 
@@ -284,11 +284,11 @@ See [LICENSE](LICENSE) and [NOTICE](NOTICE).
 </div>
 
 
-## 0.2.6-beta.1 candidate preparation
+## 0.2.6-beta.2 candidate preparation
 
-- Beta package metadata is staged at `0.2.6-beta.1`; this branch update does not publish the package.
+- Beta package metadata is staged at `0.2.6-beta.2`; this branch update does not publish the package.
 - The exact beta.1 candidate must pass fresh Node.js 20/22 CI, including tests, typecheck, lint, audit gate, and package dry-run.
 - The configured security gate checks high/critical findings only; it does not certify that the dependency tree has zero advisories.
 - Live Facebook login, sustained MQTT operation, integrating-bot acceptance, and the 24-hour Staging soak remain outstanding release gates.
-- Do not create the `v0.2.6-beta.1` tag without explicit operator approval: matching version-tag pushes can trigger package publication.
+- Do not create the `v0.2.6-beta.2` tag without explicit operator approval: matching beta.2 version-tag pushes can trigger package publication.
 - No npm publish, dist-tag change, Git tag/GitHub release, Railway deployment, or GoatBot source change is included here.
