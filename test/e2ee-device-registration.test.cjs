@@ -72,14 +72,26 @@ const fca = require("../dist/index.js");
         status: 414,
         url: "https://reg-e2ee.facebook.com/v2/fb_icdc_fetch?private=must-not-leak",
         redirected: true,
-        headers: { get: (name) => name.toLowerCase() === "location" ? "https://www.facebook.com/login/?token=must-not-leak" : null }
+        headers: { get: (name) => {
+          if (name.toLowerCase() === "location") return "https://www.facebook.com/login/?token=must-not-leak";
+          if (name.toLowerCase() === "content-type") return "application/json";
+          return null;
+        } },
+        text: async () => JSON.stringify({
+          error_code: 190,
+          error_description: "private CAT must-not-leak and cookie must-not-leak",
+          access_token: "must-not-leak"
+        })
       })
     }),
     (error) => {
       assert.match(error.message, /HTTP 414/);
       assert.ok(/bodyBytes=\d+/.test(error.message));
       assert.ok(error.message.includes("location=https://www.facebook.com/login"));
-      assert.doesNotMatch(error.message, /must-not-leak|private=|token=/);
+      assert.ok(error.message.includes("responseCode=190"));
+      assert.ok(error.message.includes("responseKeys=access_token,error_code,error_description"));
+      assert.ok(error.message.includes("contentType=application/json"));
+      assert.doesNotMatch(error.message, /must-not-leak|private=|token=|access_token/);
       return true;
     }
   );
