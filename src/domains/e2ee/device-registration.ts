@@ -151,7 +151,7 @@ export async function registerFacebookE2EEDevice(
   const identityPublic = rawPublicKey(Buffer.from(identity.publicKey, "base64"));
   const signedPublic = rawPublicKey(Buffer.from(availableSigned.publicKey, "base64"));
   // CAT is an opaque base64 token. Keep the exact same canonical base64
-  // representation for both ICDC endpoints; decoding it as UTF-8 corrupts
+  // representation for the Messenger registration endpoint; decoding it as UTF-8 corrupts
   // arbitrary token bytes and can inflate the form body with replacement chars.
   const normalizedCATBase64 = catBytes.toString("base64");
   const timestamp = Math.floor((options.now ? options.now() : Date.now()) / 1000);
@@ -189,7 +189,7 @@ export async function registerFacebookE2EEDevice(
     deviceId,
     waDeviceId: result.waDeviceId,
     registeredAt: timestamp,
-    icdcSequence: sequence
+    icdcSequence: result.icdcSequence
   });
   return result;
 }
