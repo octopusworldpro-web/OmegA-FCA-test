@@ -1,3 +1,19 @@
+## [0.2.6-beta.2] - 2026-12-17
+
+### Changed
+
+- Carry forward the beta.1 candidate's sanitized Messenger E2EE device-registration HTTP failure diagnostics and sensitive-value redaction.
+- Fix the E2EE device-registration regression test assertions to match the sanitized `responseBodyBytes` diagnostic field while continuing to reject leaked secret values.
+- Synchronize package and lockfile metadata for the beta.2 candidate.
+
+### Validation and release boundary
+
+- The beta.1 CI failure caused by outdated test expectations is addressed; a fresh Node.js 20/22 CI run and package dry-run must pass on this exact beta.2 commit.
+- Facebook's HTTP 404 root cause and live E2EE device registration remain unresolved/unverified.
+- Not published to npm, not tagged, and not deployed.
+
+---
+
 ## [0.2.6-beta.1] - 2026-12-17
 
 ### Changed
