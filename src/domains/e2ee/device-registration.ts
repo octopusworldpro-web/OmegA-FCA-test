@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import type { SignalKeyStore } from "./signal-key-store";
 
 type Dynamic = any;
@@ -29,40 +29,6 @@ export interface FacebookE2EERegistrationResult {
   registrationId: number;
   signedPreKeyId: number;
   icdcSequence: number;
-}
-
-function varint(value: number | bigint): Buffer {
-  let n = BigInt(value);
-  if (n < 0n) throw new RangeError("protobuf varint cannot be negative");
-  const out: number[] = [];
-  while (n > 0x7fn) {
-    out.push(Number((n & 0x7fn) | 0x80n));
-    n >>= 7n;
-  }
-  out.push(Number(n));
-  return Buffer.from(out);
-}
-
-function fieldVarint(field: number, value: number | bigint): Buffer {
-  return Buffer.concat([varint(BigInt(field * 8)), varint(value)]);
-}
-
-function fieldBytes(field: number, value: Uint8Array): Buffer {
-  const bytes = Buffer.from(value);
-  return Buffer.concat([varint(BigInt(field * 8 + 2)), varint(bytes.length), bytes]);
-}
-
-function encodeIdentityList(seq: number, timestamp: number, identities: Buffer[], signingIndex: number): Buffer {
-  return Buffer.concat([
-    fieldVarint(1, seq),
-    fieldVarint(2, timestamp),
-    ...identities.map((identity) => fieldBytes(3, identity)),
-    fieldVarint(4, signingIndex)
-  ]);
-}
-
-function encodeSignedIdentityList(details: Buffer, signature: Buffer): Buffer {
-  return Buffer.concat([fieldBytes(1, details), fieldBytes(2, signature)]);
 }
 
 function rawPublicKey(serialized: Uint8Array): Buffer {
@@ -139,7 +105,7 @@ async function postForm<T>(
 }
 
 /**
- * Registers a libsignal identity as a Messenger E2EE device using Facebook ICDC.
+ * Registers a libsignal identity as a Messenger E2EE device directly.
  * The caller must persist deviceId alongside this account's SignalKeyStore and reuse it.
  */
 export async function registerFacebookE2EEDevice(
@@ -188,54 +154,7 @@ export async function registerFacebookE2EEDevice(
   // representation for both ICDC endpoints; decoding it as UTF-8 corrupts
   // arbitrary token bytes and can inflate the form body with replacement chars.
   const normalizedCATBase64 = catBytes.toString("base64");
-  const fetchForm = new URLSearchParams({
-    fbid, device_id: deviceId, app_id: appId, fb_cat: normalizedCATBase64
-  });
-  const fetched = await postForm<{
-    device_identities?: string[];
-    icdc_seq?: number;
-    status?: number;
-  }>(fetcher, "fb_icdc_fetch", fetchForm, options);
-
-  if (fetched.status !== 200 || !Array.isArray(fetched.device_identities) ||
-      !Number.isSafeInteger(fetched.icdc_seq) || Number(fetched.icdc_seq) < 0) {
-    throw new Error("Facebook returned an invalid ICDC device list");
-  }
-
-  const identities: Buffer[] = fetched.device_identities.map((value) => {
-    if (typeof value !== "string" || !/^[A-Za-z0-9+/_-]+={0,2}$/.test(value)) {
-      throw new Error("Facebook returned a malformed ICDC identity");
-    }
-    // Facebook may serialize the 32-byte ICDC identity as padded base64 or
-    // unpadded base64url. Normalize only the alphabet/padding; never accept
-    // malformed or non-32-byte public keys.
-    const normalized = value.replace(/-/g, "+").replace(/_/g, "/").replace(/=+$/, "");
-    const decoded = Buffer.from(normalized, "base64");
-    if (decoded.length !== 32 || decoded.toString("base64").replace(/=+$/, "") !== normalized) {
-      throw new Error("Facebook returned an invalid ICDC identity key");
-    }
-    return decoded;
-  });
-  let signingIndex = identities.findIndex((value) => value.equals(identityPublic));
-  let sequence = Number(fetched.icdc_seq);
-  if (signingIndex < 0) {
-    signingIndex = identities.length;
-    identities.push(identityPublic);
-    sequence += 1;
-  }
-
   const timestamp = Math.floor((options.now ? options.now() : Date.now()) / 1000);
-  const details = encodeIdentityList(sequence, timestamp, identities, signingIndex);
-  const privateKey = options.signal.PrivateKey.deserialize(Buffer.from(identity.privateKey, "base64"));
-  // Buffer.alloc creates an owned ArrayBuffer; narrow the Node Buffer generic for libsignal's signing API.
-  const signingInput = Buffer.alloc(details.length) as Buffer<ArrayBuffer>;
-  details.copy(signingInput);
-  const signature = Buffer.from(privateKey.sign(signingInput));
-  const signedList = encodeSignedIdentityList(details, signature);
-  const identityHash = createHash("sha256")
-    .update(Buffer.concat([...identities].sort(Buffer.compare)))
-    .digest().subarray(0, 10);
-
   const regId = Buffer.alloc(4);
   regId.writeUInt32BE(registrationId);
   const signedId = Buffer.alloc(4);
@@ -250,11 +169,7 @@ export async function registerFacebookE2EEDevice(
     e_ident: identityPublic.toString("base64"),
     e_skey_id: signedId.subarray(1).toString("base64"),
     e_skey_val: signedPublic.toString("base64"),
-    e_skey_sig: Buffer.from(availableSigned.signature, "base64").toString("base64"),
-    icdc_list: signedList.toString("base64"),
-    icdc_ts: String(timestamp),
-    icdc_seq: String(sequence),
-    ihash: identityHash.toString("base64")
+    e_skey_sig: Buffer.from(availableSigned.signature, "base64").toString("base64")
   });
   const registered = await postForm<{ status?: number; wa_device_id?: number }>(
     fetcher, "fb_register_v2", form, options
@@ -268,7 +183,7 @@ export async function registerFacebookE2EEDevice(
     waDeviceId: Number(registered.wa_device_id),
     registrationId,
     signedPreKeyId: availableSigned.keyId,
-    icdcSequence: sequence
+    icdcSequence: existingDevice?.icdcSequence ?? 0
   };
   await options.store.setDeviceRecord({
     deviceId,
