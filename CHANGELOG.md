@@ -1,3 +1,19 @@
+## [0.2.6-beta.1] - 2026-12-17
+
+### Changed
+
+- Prepare the next beta candidate from the current `investigation/autoseen/logout` branch.
+- Include sanitized Messenger E2EE device-registration HTTP failure diagnostics, exposing response metadata and safe JSON error identifiers without logging CATs, cookies, tokens, or raw response bodies.
+- Add regression coverage for diagnostic extraction and sensitive-value redaction.
+
+### Validation and release boundary
+
+- This is release metadata preparation; the full Node.js 20/22 CI matrix and package dry-run must pass on this exact candidate commit before it is considered validated.
+- Facebook's HTTP 404 root cause and live E2EE device registration remain unresolved/unverified; the diagnostics are intended to capture safe server-side evidence.
+- Not published to npm, not tagged, and not deployed.
+
+---
+
 ## [0.2.5] - 2026-12-16
 
 ### Stable release candidate
