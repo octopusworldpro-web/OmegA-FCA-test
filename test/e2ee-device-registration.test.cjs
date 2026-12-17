@@ -36,23 +36,25 @@ const fca = require("../dist/index.js");
     now: () => 1700000000000,
     fetch: async (url, init) => {
       calls.push({ url, body: init.body });
-      if (url.endsWith("fb_icdc_fetch")) {
-        return { ok: true, json: async () => ({ status: 200, device_identities: [Buffer.alloc(32, 9).toString("base64url")], icdc_seq: 7 }) };
-      }
+      assert.ok(url.endsWith("fb_register_v2"), "registration must skip fb_register_v2");
       return { ok: true, json: async () => ({ status: 200, wa_device_id: 42 }) };
     }
   };
   const result = await fca.registerFacebookE2EEDevice(options);
   assert.equal(result.waDeviceId, 42);
-  assert.equal(result.icdcSequence, 8);
+  assert.equal(result.icdcSequence, 0);
   assert.equal(result.deviceId, options.deviceId);
-  assert.equal(calls.filter((call) => call.url).length, 2);
+  assert.equal(calls.filter((call) => call.url).length, 1);
   assert.equal(calls.find((call) => call.persisted)?.persisted.waDeviceId, 42);
-  assert.match(calls[0].url, /fb_icdc_fetch$/);
-  assert.match(calls[1].url, /fb_register_v2$/);
-  assert.match(calls[1].body, /e_ident=/);
+  assert.match(calls[0].url, /fb_register_v2$/);
+  const registrationForm = new URLSearchParams(calls[0].body);
+  assert.ok(registrationForm.has("e_ident"));
+  assert.ok(!registrationForm.has("icdc_list"));
+  assert.ok(!registrationForm.has("icdc_ts"));
+  assert.ok(!registrationForm.has("icdc_seq"));
+  assert.ok(!registrationForm.has("ihash"));
   assert.equal(new URLSearchParams(calls[0].body).get("fb_cat"), Buffer.from([0xff, 0xfe, 0xfd]).toString("base64"));
-  assert.equal(new URLSearchParams(calls[1].body).get("fb_cat"), Buffer.from([0xff, 0xfe, 0xfd]).toString("base64"));
+  assert.equal(new URLSearchParams(calls[0].body).get("fb_cat"), Buffer.from([0xff, 0xfe, 0xfd]).toString("base64"));
   const repeat = await fca.registerFacebookE2EEDevice({
     ...options,
     fetch: async () => { throw new Error("registered device must not register again"); }
@@ -61,7 +63,7 @@ const fca = require("../dist/index.js");
   assert.equal(calls.filter((call) => call.url).length, 2);
   await assert.rejects(
     fca.registerFacebookE2EEDevice({ ...options, force: true, fetch: async () => ({ ok: true, json: async () => ({ status: 403 }) }) }),
-    /invalid ICDC device list/
+    /invalid ICDC device registration/
   );
   await assert.rejects(
     fca.registerFacebookE2EEDevice({
