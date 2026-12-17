@@ -36,7 +36,7 @@ const fca = require("../dist/index.js");
     now: () => 1700000000000,
     fetch: async (url, init) => {
       calls.push({ url, body: init.body });
-      assert.ok(url.endsWith("fb_register_v2"), "registration must skip fb_register_v2");
+      assert.ok(url.endsWith("fb_register_v2"), "registration must use only the direct fb_register_v2 endpoint");
       return { ok: true, json: async () => ({ status: 200, wa_device_id: 42 }) };
     }
   };
@@ -54,13 +54,12 @@ const fca = require("../dist/index.js");
   assert.ok(!registrationForm.has("icdc_seq"));
   assert.ok(!registrationForm.has("ihash"));
   assert.equal(new URLSearchParams(calls[0].body).get("fb_cat"), Buffer.from([0xff, 0xfe, 0xfd]).toString("base64"));
-  assert.equal(new URLSearchParams(calls[0].body).get("fb_cat"), Buffer.from([0xff, 0xfe, 0xfd]).toString("base64"));
   const repeat = await fca.registerFacebookE2EEDevice({
     ...options,
     fetch: async () => { throw new Error("registered device must not register again"); }
   });
   assert.deepEqual(repeat, result);
-  assert.equal(calls.filter((call) => call.url).length, 2);
+  assert.equal(calls.filter((call) => call.url).length, 1);
   await assert.rejects(
     fca.registerFacebookE2EEDevice({ ...options, force: true, fetch: async () => ({ ok: true, json: async () => ({ status: 403 }) }) }),
     /invalid ICDC device registration/
@@ -72,7 +71,7 @@ const fca = require("../dist/index.js");
       fetch: async () => ({
         ok: false,
         status: 414,
-        url: "https://reg-e2ee.facebook.com/v2/fb_icdc_fetch?private=must-not-leak",
+        url: "https://reg-e2ee.facebook.com/v2/fb_register_v2?private=must-not-leak",
         redirected: true,
         headers: { get: (name) => {
           if (name.toLowerCase() === "location") return "https://www.facebook.com/login/?token=must-not-leak";
