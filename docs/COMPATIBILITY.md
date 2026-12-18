@@ -159,3 +159,14 @@ The user reports messages are received but conversations do not become Seen. Roo
 **Regression coverage added:** tests now exercise the real capability resolver for Page HTTP selection, MQTT fallback, and the no-listener error. Test-only commit: `4f0199dbedacd2b034576fc32fd7d76bbbfa034b`.
 
 **Next:** inspect the exact CI result for this new test, then finish any remaining source-level validation. Live test remains deferred until all CI and code work is complete. GoatBot remains unchanged.
+
+
+### Serial fix report — E2EE direct-text startup readiness
+
+**Source finding:** `sendDirectText()` waited for Noise reconnection but did not await the service's constructor-started `ready` promise. The other outgoing E2EE paths already await `ready` before their send work. A direct text request could therefore begin peer/device discovery while startup was still sending initial presence/session frames and restoring pending messages.
+
+**Change:** `sendDirectText()` now awaits `this.ready` before the existing connection guard. The existing connection/reconnect behavior and message format are unchanged.
+
+**Regression test:** added a delayed-startup socket fixture. It holds the startup presence frame, calls `sendDirectText()` immediately, asserts peer/device discovery has not started, then releases startup and verifies the send proceeds.
+
+**Evidence boundary:** this proves the startup-ordering contract in the mocked service. It does not prove Messenger accepted an outgoing E2EE message or establish that this was the live account's only failure cause. No live test, deployment, or release is claimed.
