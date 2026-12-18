@@ -592,6 +592,7 @@ export class MessengerE2EEService extends EventEmitter {
     metadata: { fileName?: string; contentType?: string; width?: number; height?: number; seconds?: number; caption?: string; ptt?: boolean } = {}
   ): Promise<{ messageId: string; timestampMs: number; directPath: string; fileEncSHA256: string }> {
     await this.ready;
+    await this.waitForConnection();
     if (!/^\d+$/.test(peerId)) throw new TypeError("Messenger peer ID must be numeric");
     const kind = inferMessengerMediaType(metadata);
     const encrypted = encryptMessengerMedia(media, kind);
@@ -642,6 +643,7 @@ export class MessengerE2EEService extends EventEmitter {
     metadata: { fileName?: string; contentType?: string; width?: number; height?: number; seconds?: number; caption?: string; ptt?: boolean } = {}
   ): Promise<{ messageId: string; timestampMs: number; directPath: string; fileEncSHA256: string }> {
     await this.ready;
+    await this.waitForConnection();
     if (!groupJid.endsWith("@g.us")) throw new TypeError("A Messenger group JID ending in @g.us is required");
     const groupKeys = this.getGroupKeys();
     await this.refreshTrackedGroupMemberships();
@@ -753,6 +755,8 @@ export class MessengerE2EEService extends EventEmitter {
   }
 
   async sendGroupText(groupJid: string, text: string): Promise<string> {
+    await this.ready;
+    await this.waitForConnection();
     if (!groupJid.endsWith("@g.us")) throw new TypeError("A Messenger group JID ending in @g.us is required");
     if (typeof text !== "string" || !text.length) throw new TypeError("E2EE text must be non-empty");
     const groupKeys = this.getGroupKeys();
