@@ -109,3 +109,14 @@ The user reports messages are received but conversations do not become Seen. Roo
 **Validation status:** source and test changes are committed; CI/test results are pending verification. No deployment, release, or live-account acceptance is claimed.
 
 **Next serial step:** verify the live MQTT state and broker/server response for a normal non-E2EE message, then investigate event thread IDs and any Messenger-level acknowledgement if Seen still does not change. Keep the bot unchanged.
+
+
+### Serial fix report — step 1a: CI callback assertion correction
+
+**CI evidence:** GitHub Actions run `50278476943` for commit `58acf03cc8f3edb515ec8a20b58763ca2652a678` ran the build successfully on Node 20 and Node 22, then failed in `test/auto-receipts.test.cjs:145`. The connected MQTT publish callback uses Node-style success semantics: `callback(null)` is normalized by `ensureNodeCallback` and invoked as `cb()`, so the callback's error argument is `undefined`, not `null`. The command's Promise still correctly resolves to `null`.
+
+**Change:** corrected only the connected-path callback assertion to expect `undefined`. The Promise result assertion remains `null`; production source and GoatBot files are unchanged.
+
+**Commit:** `6f50cc6a3a22959f9bcea3669d0c47d72069a0c7`.
+
+**Validation:** the prior CI failure is explained by a test expectation mismatch. The corrected commit's CI has not yet been verified; do not claim the workflow passes until its run is checked.
