@@ -120,3 +120,18 @@ The user reports messages are received but conversations do not become Seen. Roo
 **Commit:** `6f50cc6a3a22959f9bcea3669d0c47d72069a0c7`.
 
 **Validation:** the prior CI failure is explained by a test expectation mismatch. The corrected commit's CI has not yet been verified; do not claim the workflow passes until its run is checked.
+
+### Serial fix report — step 1b: parser-level direct/group AutoSeen regression coverage
+
+**Scope:** FCA tests and compatibility documentation only. No GoatBot files or behavior changed.
+
+- Added regression cases that feed raw `NewMessage` MQTT delta payloads through the exported real `createParseDelta` parser.
+- Covers direct-message `threadKey.otherUserFbId` and group-message `threadKey.threadFbId`, including the `id:` prefix normalization.
+- Verifies both the emitted event's `threadID` and the exact `markAsRead(threadID, true)` call made by automatic receipt dispatch.
+- This closes the prior test gap where receipt dispatch was tested only with synthetic, already-normalized events.
+
+**Commit:** `b90cdaabd7c501cd9f81c0e94bd1364fe34af199`.
+
+**Validation:** CI for this parser-level regression is pending; do not claim the test or full workflow passes until the run is inspected. Static source mapping is consistent with the tested direct/group paths, but this alone does not prove Messenger accepted a read receipt or identify a live-account failure cause.
+
+**Live test:** intentionally deferred until all source investigation, fixes, regression coverage, documentation, and CI checks are complete, as requested.
