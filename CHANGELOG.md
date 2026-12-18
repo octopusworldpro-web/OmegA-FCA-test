@@ -1,3 +1,20 @@
+## [0.2.6-beta.4] - 2026-12-18
+
+### Fixed
+
+- Add reconnect-aware waiting before sending E2EE direct text so a send does not immediately race a recovering Messenger Noise WebSocket.
+- Preserve compatibility with legacy/injected socket adapters that do not expose the optional connection-state method.
+- Update the reconnect regression test to await the service connection contract instead of relying on a fixed delay.
+
+### Validation and release boundary
+
+- The reconnect/send behavior has regression coverage in the repository test suite.
+- The latest branch-tip CI result must be checked for the exact commit before this candidate is described as CI-validated.
+- Incoming E2EE decrypt was observed in earlier authorized runtime logs; outgoing encrypted send acceptance after reconnect still requires fresh live acknowledgement evidence.
+- This changelog entry does not claim npm publication, tagging, GitHub release creation or Railway deployment.
+
+---
+
 ## [0.2.6-beta.2] - 2026-12-17
 
 ### Changed
