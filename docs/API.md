@@ -1,49 +1,63 @@
 # API and compatibility
 
 **Package:** `@nirzon-islam/omega-fca`  
-**Version:** `0.2.3-beta.3`  
+**Branch snapshot:** `0.2.6-beta.4`  
 **Runtime:** Node.js >= 20
 
 ## Package entry points
 
-The package metadata declares:
+The current `package.json` declares:
 
 - CommonJS: `dist/cjs.cjs`
 - ESM: `dist/index.mjs`
 - Type declarations: `dist/index.d.ts`
 
-The root `index.ts` is the source entry point. The declaration file and runtime exports should be checked together when changing public APIs.
+The build is generated from `src/index.ts`. Keep runtime exports, package export maps and TypeScript declarations synchronized.
 
-## Broadcast API\n\n`api.sendBroadcast(message, threadIDs, options)` sends to unique thread IDs using the existing `sendMessage` method. It returns `{ sent, failed, total }`; `options.delay` defaults to 2000 ms, `options.parallel` defaults to 1 (maximum 20), and `options.onEach(error, info, threadID)` is called once per target. A failed target is recorded and does not stop the remaining sends. The namespaced equivalent is `client.messages.sendBroadcast(...)`.\n\n## Main API areas in source
+## Public API areas
 
-- Login and session validation
-- FCA-style callback compatibility and Promise helpers
-- Account operations
-- Message send/edit/delete/unsend, reactions, typing and receipt operations
-- Thread/group operations and queries
-- User queries
-- MQTT listener, middleware, reconnect policy and outgoing-action limiter
-- MessengerBot and namespaced client wrappers
+The implementation is organized around:
 
-The existence of an implementation or exported method does not guarantee that Facebook's private endpoint currently accepts it.
+- Login helpers, session normalization and validation.
+- Classic FCA callback-compatible methods and Promise login.
+- Account, user, thread, group and message operations.
+- MQTT listener lifecycle, middleware, reconnect handling and receipts.
+- Humanizer middleware and outgoing-action scheduling.
+- Optional E2EE bootstrap, Signal runtime and Messenger transport services.
+- Namespaced client and higher-level bot-facing wrappers.
 
-## Compatibility rules
+For an exact method signature, inspect the current exported implementation and `index.d.ts`; this guide intentionally avoids inventing a complete method list.
 
-- Preserve callback signatures where the legacy FCA surface requires them.
-- Keep Promise helpers additive; do not silently change callback behavior.
-- Keep public TypeScript declarations aligned with runtime exports.
-- Treat errors from checkpoint/session guards as explicit stop conditions; do not retry them as ordinary transient network errors.
-- Keep transport behavior and bot-specific command policy outside the generic FCA API unless the public API explicitly documents the option.
+## Compatibility contract
+
+- Preserve legacy callback signatures and callback argument order.
+- Add Promise helpers without silently changing callback behavior.
+- Keep CommonJS and ESM entry points callable as declared in `package.json`.
+- Keep `index.d.ts` aligned with runtime exports.
+- Do not turn optional E2EE initialization failures into ordinary FCA login failures.
+- Do not silently send an E2EE message as plaintext after an encrypted transport failure.
+- Treat checkpoint/authentication rejection as a stop condition, not as a transient retry.
+- Keep bot-specific command policy outside the generic FCA layer unless it is explicitly part of the public API.
+
+The package's source and tests define the supported contract. Private Facebook endpoints can change independently; source-level support is not a promise of live endpoint acceptance.
+
+## E2EE boundary
+
+E2EE is optional. Its local Signal engine, Messenger Noise connection, device directory, encrypted messaging and Inbox bridge have separate responsibilities. A successful FCA login does not by itself prove that Messenger E2EE is connected. Likewise, an E2EE connection event does not prove outgoing message acceptance.
+
+Incoming decrypt and outgoing send must be validated independently. Record the exact commit, runtime log evidence and test result when reporting either as working.
 
 ## Validation
 
-Use the root package scripts:
+Run the scripts defined in `package.json`:
 
 ```bash
+npm ci
 npm test
 npm run lint
 npm run typecheck
 npm run build
+npm pack --dry-run
 ```
 
-These checks validate the local codebase only. They do not replace authorized live integration tests.
+Inspect CI for the exact commit and both configured Node.js versions. A successful local or CI run does not replace authorized live integration testing.
