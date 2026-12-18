@@ -4,6 +4,7 @@ const fca = require("../dist/index.js");
 
 class FakeSocket {
   constructor() { this.frames = []; this.nodes = new Set(); this.closes = new Set(); this.closed = false; }
+  isConnected() { return !this.closed; }
   async sendFrame(frame) { if (this.closed) throw new Error("closed"); this.frames.push(Buffer.from(frame)); }
   async sendIQ(_frame, id) { return { tag: "iq", attrs: { id, type: "result" } }; }
   onNode(fn) { this.nodes.add(fn); return () => this.nodes.delete(fn); }
