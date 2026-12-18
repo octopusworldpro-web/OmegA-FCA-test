@@ -104,7 +104,7 @@ async function main() {
   await listenerApi.stopListeningAsync();
 
   // Exercise raw direct/group MQTT deltas through the real parser and formatter.
-  const { default: createParseDelta } = require("../dist/index.js");
+  const { createParseDelta } = require("../dist/index.js");
   const parseDelta = createParseDelta({ parseAndCheckLogin: () => (value) => value });
   for (const sample of [
     { label: "direct", threadKey: { otherUserFbId: "id:direct-user-17" }, expected: "direct-user-17" },
