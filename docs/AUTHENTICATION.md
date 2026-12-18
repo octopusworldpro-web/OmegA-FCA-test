@@ -2,29 +2,43 @@
 
 ## Supported session input
 
-The public README and login parser describe session-based authentication using:
+The public login surface supports session-based authentication using:
 
-- `appState`: cookie-object array.
-- `Cookie`: cookie header string, cookie array, or supported key/value object.
+- `appState`: an array of cookie objects.
+- `Cookie`: a cookie header string, cookie array or supported key/value object.
 
-The parser and validation logic live in `src/utils/loginParser/`, `src/core/auth.ts`, and `src/core/session-validation.ts`. Consult those files for exact accepted shapes and validation errors before changing behavior.
+The parser and validation logic live in `src/utils/loginParser/`, `src/core/auth.ts` and `src/core/session-validation.ts`. Check those implementations and tests for exact accepted shapes before changing the contract.
 
 ## Login sequence
 
-The login helper validates and normalizes the supplied session, obtains the required account/session context, creates the API facade, attaches legacy FCA methods, and prepares realtime listener compatibility. Login success means the initial authenticated setup completed; it does not guarantee that MQTT will remain connected or that every private API operation will succeed.
+The login helper validates and normalizes the supplied session, obtains the account/session context, creates the API facade, attaches legacy FCA methods and prepares realtime listener compatibility.
+
+Login success means the initial authenticated setup completed. It does not guarantee that MQTT will remain connected or that every private Facebook operation will succeed.
 
 ## Session safety
 
-- Do not print, commit, or include AppState/cookie values in logs, issues, fixtures, or documentation.
-- Keep account sessions isolated; do not reuse one account's Signal/session storage for another account.
-- Treat Facebook checkpoint/challenge responses as a hard pause. The realtime listener wraps outgoing requests and pauses actions after a detected checkpoint.
-- Do not bypass Facebook challenges or retry credentials indefinitely.
-- Use session files with restrictive filesystem permissions and keep secrets out of source control.
+- Never print, commit or document AppState/cookie values.
+- Keep account sessions isolated.
+- Treat Facebook checkpoint/challenge responses as a hard pause; do not bypass them.
+- Do not retry credentials indefinitely after definitive authentication rejection.
+- Keep session files outside source control and use restrictive filesystem permissions.
+- Do not log passwords, 2FA seeds, API keys or secret environment values.
 
-## Session guard
+## Session guard and recovery
 
-The package contains session-guard support in `src/core/session-guard.ts`. The exact behavior and options must be taken from that implementation and its tests; do not assume a guard guarantees session renewal or prevents logout.
+The package contains session-guard support in `src/core/session-guard.ts`. Read the implementation and tests for exact options and behavior. Do not describe it as a guaranteed session-renewal mechanism.
+
+Distinguish these conditions:
+
+- **Transient transport failure:** network or service unavailability; reconnect may be appropriate.
+- **Checkpoint/challenge:** account-owner action is required; pause outgoing actions.
+- **Definitive authentication rejection:** stop retrying the rejected session and require an authorized recovery path.
+- **Session snapshot mismatch:** investigate account identity and persistence state; do not assume the session is valid.
+
+## Optional E2EE
+
+E2EE initialization happens separately from ordinary FCA authentication. A missing Signal dependency, invalid E2EE metadata or Messenger transport failure must not silently invalidate a successful normal FCA login. Keep E2EE state isolated per account and never reuse another account's Signal store.
 
 ## Credential login
 
-This branch's documented quick-start is session-based. Do not assume email/password plus 2FA login parity with another FCA package. Any future credential flow must be independently reviewed for credential handling, destination allowlisting, consent, and tests before it is documented or enabled.
+Do not assume email/password and 2FA login parity with another package. Document or enable any credential flow only after independently reviewing the current implementation, remote destinations, consent, secret handling and tests.
