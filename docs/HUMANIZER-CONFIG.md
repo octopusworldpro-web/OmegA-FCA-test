@@ -1,20 +1,29 @@
 # Humanizer timing configuration
 
-OmegA-FCA does not impose a separate fixed reply delay when a caller supplies humanizer options. GoatBot reads `config.json` → `humanizer` and maps:
+Humanizer is middleware. It is not automatically enabled merely because OmegA-FCA is installed. The caller must enable it and provide the relevant command-detection and timing options.
 
-- `humanizer.delayMs` → FCA `reactDelayMs`
-- `humanizer.cooldownMs` → FCA `cooldownMs`
+## Timing options
 
-The two settings have separate responsibilities:
+The bot integration maps its configuration to FCA options as follows:
 
-- **delayMs** controls the configured reaction delay before command middleware continues.
-- **cooldownMs** enforces the minimum spacing between accepted command events on the same thread. The effective wait is the greater of the configured reaction delay and the remaining cooldown.
+- `humanizer.delayMs` → `reactDelayMs`
+- `humanizer.cooldownMs` → `cooldownMs`
 
-For example, `delayMs: 1200` and `cooldownMs: 0` produce an approximately 1.2-second reaction wait. With `delayMs: 1200` and `cooldownMs: 5000`, the cooldown can extend the wait to 5 seconds when the previous command was recent.
+These options have different responsibilities:
 
-FCA defaults (3,000 ms reaction delay and 5,500 ms cooldown) are fallbacks only when the caller omits those options; they do not override values passed by GoatBot. Calling `setOptions` again replaces the supplied timing values at runtime.
+- **delayMs / reactDelayMs** controls the configured reaction delay before command middleware continues.
+- **cooldownMs** enforces minimum spacing between accepted command events on the same thread.
 
-Regression coverage: `test/humanizer.test.cjs` checks that both settings independently affect timing and that updated options replace previous values.
+The effective wait is governed by the configured delay and any remaining per-thread cooldown. For example, a 1,200 ms delay with a 5,000 ms cooldown can wait up to the remaining cooldown when the previous command was recent.
 
+## Defaults and updates
 
-The timing regression also waits for the middleware queue's asynchronous scheduling turn before asserting the first command's release, avoiding a synchronous-test assumption.
+The documented FCA fallback defaults are 3,000 ms for reaction delay and 5,500 ms for cooldown when the caller omits those options. Explicit caller values take precedence. Calling the Humanizer option setter again replaces the supplied runtime timing values.
+
+Always confirm defaults against the current Humanizer implementation before changing them.
+
+## Regression coverage
+
+The relevant regression suite is `test/humanizer.test.cjs`. Run it through `npm test` after changing Humanizer behavior. The test suite should verify both independent timing controls and runtime option replacement.
+
+Humanizer timing is not a guarantee of delivery timing: event-loop load, queue scheduling and transport availability can affect when a message is actually sent.
