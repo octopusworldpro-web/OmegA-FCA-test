@@ -61,3 +61,39 @@ The current branch does attach `api.markAsRead` to the legacy public API. Its me
 - Non-page session: MQTT publish to `/mark_thread` with `{ threadID, mark: "read", state: true }`.
 
 The MQTT path requires a listening MQTT client. The publish helper waits for the MQTT publish callback, but that alone is not proof that Messenger visibly accepted the read receipt. The page path checks a returned `error`; the MQTT path currently has no separate Messenger-level read acknowledgement in this command. These are source observations, not a confirmed root cause. Confirm the selected transport, actual thread ID, publish/HTTP result and live seen state before changing behavior.
+
+
+## AutoSeen compatibility — confirmed GoatBot reference
+
+**Reference source:** `nirzon-islam/OmegA-Goatbot`, branch `fca/e2ee-inbox-fix`, file `scripts/cmds/autoseen.js` (blob SHA `060b95bdd67aba012dadaea281be5e9d41581960`). The bot must remain unchanged; implement compatibility in FCA only.
+
+### Existing bot contract (preserve as-is)
+
+- `onChat` receives `event` and `api`; it skips missing events, `event.isE2EE`, typing (`type === "typ"`) and presence events.
+- It requires `event.threadID` and `api.markAsRead`.
+- It checks the persisted AutoSeen toggle before enqueueing; duplicate thread IDs are suppressed with a Set.
+- A single queue worker processes threads sequentially with randomized delays (1.5–4 seconds per item and 0.8–2 seconds between queued items).
+- It re-checks the ON/OFF toggle after the delay, then calls and awaits `api.markAsRead(threadID)`; failures are caught and logged. Turning AutoSeen off therefore prevents queued items from being marked read.
+- Do not move this queue, delay, toggle, or E2EE-skip policy into FCA. Do not modify the bot.
+
+### FCA source facts
+
+- Public API exposes `markAsRead` through the messages domain; its first argument is passed through as `threadID` and the command applies the outgoing-action limiter.
+- `mark-read.ts` resolves Page sessions to Mercury HTTP and non-Page sessions to MQTT.
+- Page HTTP posts `ids[threadID]`, `shouldSendReadReceipt: true`, and related fields to `/ajax/mercury/change_read_status.php`.
+- MQTT publishes `{ threadID, mark: "read", state: true }` to `/mark_thread` and resolves on the MQTT publish callback. That callback confirms local publish completion, not that Messenger visibly accepted the read receipt.
+- Transport selection currently prefers Page HTTP whenever a Page ID exists; otherwise it requires an initialized MQTT client.
+
+### Unresolved behavior and serial investigation
+
+The user reports messages are received but conversations do not become Seen. Root cause is not yet confirmed. Investigate and fix in FCA only, in this order:
+
+1. Verify actual incoming event `threadID` values against the exact IDs passed by unchanged GoatBot AutoSeen, for direct and group conversations.
+2. Verify the active session type and selected transport (Page HTTP versus MQTT) for the affected account.
+3. Verify MQTT connection readiness and publish result, or inspect Mercury HTTP response and login/error handling.
+4. Add focused tests for correct threadID forwarding, transport selection, callback/Promise semantics and failure propagation.
+5. Validate the read receipt with an authorized live account; local mocks and MQTT publish callbacks are not proof of visible Seen state.
+
+**E2EE distinction:** GoatBot explicitly skips `event.isE2EE` events. The AutoSeen issue must first be tested with ordinary non-E2EE message events. Do not treat the E2EE skip as an FCA regression or change bot behavior. E2EE AutoSeen would require a separate explicit product decision.
+
+**Status:** documentation/investigation only. No AutoSeen FCA fix or live Seen acceptance is claimed. No bot files are to be changed.
