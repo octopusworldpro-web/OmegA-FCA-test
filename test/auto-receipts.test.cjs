@@ -2,6 +2,7 @@
 
 const assert = require("node:assert/strict");
 const { dispatchAutomaticReceipts, createRealtimeListener, createMarkReadCommand } = require("../dist/index.js");
+const { resolveMarkAsReadTransport } = require("../dist/session/capability-resolver.js");
 const { EventEmitter } = require("node:events");
 
 async function flush() {
@@ -138,6 +139,17 @@ async function main() {
     assert.equal(parsedEvents[0].threadID, sample.expected, sample.label + " parser threadID");
     assert.deepEqual(parsedReceiptCalls, [[sample.expected, true]], sample.label + " AutoSeen must use parsed threadID");
   }
+
+  // Verify the real session capability resolver selects the expected read transport.
+  assert.equal(resolveMarkAsReadTransport({
+    globalOptions: { pageID: "page-123" }, options: {}, mqttClient: { publish() {} }
+  }), "page-http");
+  assert.equal(resolveMarkAsReadTransport({
+    globalOptions: {}, options: {}, mqttClient: { publish() {} }
+  }), "mqtt");
+  assert.throws(() => resolveMarkAsReadTransport({
+    globalOptions: {}, options: {}, mqttClient: null
+  }), /start listening/);
 
   // markAsRead must not silently queue a read receipt on a known-offline MQTT client.
   let offlinePublishCalled = false;
