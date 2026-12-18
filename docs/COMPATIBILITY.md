@@ -50,9 +50,6 @@ Before tagging or publishing, verify the exact branch and commit, package and lo
 4. Add focused regression tests for direct and group thread IDs, callback/Promise behavior, and transport/API failures.
 5. Validate with an authorized live account that the read receipt is accepted and the conversation visibly becomes seen. A resolved local Promise or mocked request alone is not live acceptance.
 
-**Reference limitation:** the AutoSeen source was located in `nirzon-islam/OmegA-Goatbot` at commit `8c29850d9328a1fe89e4c4154eed4085078bfc43`. The specifically requested `fca-migration-cleanup` branch was not found in that repository during this check, so its full implementation has not yet been compared. Do not infer missing FCA behavior or make a code change until that branch and the current `markAsRead` implementation are verified.
-
-
 ### Current source trace (investigation only)
 
 The current branch does attach `api.markAsRead` to the legacy public API. Its message-domain wrapper passes the first argument through as `threadID` and applies the outgoing-action limiter. The command then selects one of two transports:
@@ -96,4 +93,18 @@ The user reports messages are received but conversations do not become Seen. Roo
 
 **E2EE distinction:** GoatBot explicitly skips `event.isE2EE` events. The AutoSeen issue must first be tested with ordinary non-E2EE message events. Do not treat the E2EE skip as an FCA regression or change bot behavior. E2EE AutoSeen would require a separate explicit product decision.
 
-**Status:** documentation/investigation only. No AutoSeen FCA fix or live Seen acceptance is claimed. No bot files are to be changed.
+### Serial fix report — step 1: MQTT offline guard
+
+**Scope:** FCA only. The GoatBot repository and its AutoSeen implementation remain untouched.
+
+- `publishRealtimeMessage` now accepts an opt-in `requireConnected` flag. When enabled, a client whose explicit `connected` state is `false` is rejected before calling MQTT `publish`.
+- The MQTT transport used by `markAsRead` enables this guard. This prevents a read receipt from being silently queued against a known-offline MQTT client during a disconnect/reconnect window.
+- Existing generic MQTT publishing behavior is unchanged because the new flag defaults to `false`.
+- MQTT publish callback errors continue to propagate through the `markAsRead` Promise result and legacy callback.
+- Focused regression coverage was added to `test/auto-receipts.test.cjs` for an offline client (no publish call), a connected client (exact `threadID` and payload), and a publish callback error.
+
+**Evidence boundary:** this guard only detects an explicit `connected === false` state. It does not prove Messenger accepted the read receipt; a successful MQTT publish callback is still only local publish completion. Live Seen acceptance remains unverified.
+
+**Validation status:** source and test changes are committed; CI/test results are pending verification. No deployment, release, or live-account acceptance is claimed.
+
+**Next serial step:** verify the live MQTT state and broker/server response for a normal non-E2EE message, then investigate event thread IDs and any Messenger-level acknowledgement if Seen still does not change. Keep the bot unchanged.
