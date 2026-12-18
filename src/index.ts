@@ -46,6 +46,7 @@ export { default as createParseDelta } from "./domains/realtime/parse-delta";
 export { attachE2EEInboxBridge, normalizeMessengerE2EEInboxMessage, type MessengerE2EEInboxMessage } from "./domains/realtime/e2ee-inbox-bridge";
 export { createE2EESendMessageRouter, type E2EESendMessagePayload, type E2EESendMessageRouterOptions } from "./domains/e2ee/send-routing";
 export { createSendTypingIndicatorCommand, type SendTypingIndicatorCommandDeps } from "./domains/messages/commands/send-typing-indicator";
+export { createMarkReadCommand, type MarkReadCommandDeps } from "./domains/messages/commands/mark-read";
 export { createRealtimeMiddlewareSystem, type RealtimeMiddlewareSystem } from "./domains/realtime/middleware";
 export { createHumanizerController, type HumanizerController, type HumanizerOptions } from "./domains/realtime/humanizer";
 
