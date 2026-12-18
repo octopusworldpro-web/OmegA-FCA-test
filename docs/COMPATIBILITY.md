@@ -135,3 +135,14 @@ The user reports messages are received but conversations do not become Seen. Roo
 **Validation:** CI for this parser-level regression is pending; do not claim the test or full workflow passes until the run is inspected. Static source mapping is consistent with the tested direct/group paths, but this alone does not prove Messenger accepted a read receipt or identify a live-account failure cause.
 
 **Live test:** intentionally deferred until all source investigation, fixes, regression coverage, documentation, and CI checks are complete, as requested.
+
+
+### Serial fix report — step 1c: parser test export correction
+
+**CI evidence:** GitHub Actions run `50282300909` (Node 20 and Node 22) built successfully, then both jobs failed at `test/auto-receipts.test.cjs:123` with `TypeError: parseDelta is not a function`. The package entry point exposes the parser as the named `createParseDelta` export; the test incorrectly attempted to read it from the CommonJS `default` property.
+
+**Change:** changed only the regression test import to destructure the named `createParseDelta` export. No FCA runtime behavior or GoatBot files were changed.
+
+**Commit:** `fccf764a6197142458aa12d1924b29e864f7092f`.
+
+**Validation:** corrected test commit CI is pending inspection. Do not claim parser coverage or the workflow passes until the exact run is green.
