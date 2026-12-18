@@ -142,7 +142,7 @@ async function main() {
     connectedCallbackError = error;
   });
   assert.equal(connectedResult, null);
-  assert.equal(connectedCallbackError, null);
+  assert.equal(connectedCallbackError, undefined);
   assert.deepEqual(published, [{
     topic: "/mark_thread",
     payload: { threadID: "group-thread-42", mark: "read", state: true },
