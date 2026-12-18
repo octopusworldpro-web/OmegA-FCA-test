@@ -63,6 +63,19 @@ const runtime = {
   assert.equal(second.frames.some((frame) => frame.equals(payload)), true, "same encrypted stanza is replayed after reconnect");
   second.emit({ tag: "ack", attrs: { id: "retry-fixture" } });
   await pending;
+
+  // Every outgoing E2EE path must pass through the authenticated Noise connection guard.
+  const originalWaitForConnection = service.waitForConnection.bind(service);
+  let guardedSendCount = 0;
+  service.waitForConnection = async () => {
+    guardedSendCount++;
+    throw new Error("fixture connection guard");
+  };
+  await assert.rejects(service.sendDirectMedia("987654321", Buffer.from("media")), /fixture connection guard/);
+  await assert.rejects(service.sendGroupMedia("123-456@g.us", Buffer.from("media")), /fixture connection guard/);
+  await assert.rejects(service.sendGroupText("123-456@g.us", "group text"), /fixture connection guard/);
+  assert.equal(guardedSendCount, 3, "direct media, group media, and group text all wait for Noise recovery");
+  service.waitForConnection = originalWaitForConnection;
   service.close();
 
   // A new process/service instance must replay the exact encrypted stanza from durable storage.
