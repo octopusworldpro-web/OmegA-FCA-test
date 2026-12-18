@@ -57,7 +57,8 @@ export function createMarkReadCommand(deps: MarkReadCommandDeps) {
           threadID,
           mark: "read",
           state: shouldRead
-        }
+        },
+        requireConnected: true
       });
 
       cb();
