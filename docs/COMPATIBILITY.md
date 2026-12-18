@@ -51,3 +51,13 @@ Before tagging or publishing, verify the exact branch and commit, package and lo
 5. Validate with an authorized live account that the read receipt is accepted and the conversation visibly becomes seen. A resolved local Promise or mocked request alone is not live acceptance.
 
 **Reference limitation:** the AutoSeen source was located in `nirzon-islam/OmegA-Goatbot` at commit `8c29850d9328a1fe89e4c4154eed4085078bfc43`. The specifically requested `fca-migration-cleanup` branch was not found in that repository during this check, so its full implementation has not yet been compared. Do not infer missing FCA behavior or make a code change until that branch and the current `markAsRead` implementation are verified.
+
+
+### Current source trace (investigation only)
+
+The current branch does attach `api.markAsRead` to the legacy public API. Its message-domain wrapper passes the first argument through as `threadID` and applies the outgoing-action limiter. The command then selects one of two transports:
+
+- Page session: Mercury `change_read_status.php` with the thread ID in `ids[threadID]`.
+- Non-page session: MQTT publish to `/mark_thread` with `{ threadID, mark: "read", state: true }`.
+
+The MQTT path requires a listening MQTT client. The publish helper waits for the MQTT publish callback, but that alone is not proof that Messenger visibly accepted the read receipt. The page path checks a returned `error`; the MQTT path currently has no separate Messenger-level read acknowledgement in this command. These are source observations, not a confirmed root cause. Confirm the selected transport, actual thread ID, publish/HTTP result and live seen state before changing behavior.
