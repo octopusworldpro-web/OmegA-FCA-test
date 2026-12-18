@@ -57,8 +57,8 @@ const runtime = {
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(first.frames.some((frame) => frame.equals(payload)), true);
   first.close();
-  await new Promise((resolve) => setTimeout(resolve, 1300));
-  assert.equal(reconnectCalls, 1);
+  await service.waitForConnection(5000);
+  assert.equal(reconnectCalls, 1, "a send waiting during a closed Noise socket resumes after reconnect");
   assert.equal(second.frames.some((frame) => frame.equals(payload)), true, "same encrypted stanza is replayed after reconnect");
   second.emit({ tag: "ack", attrs: { id: "retry-fixture" } });
   await pending;
