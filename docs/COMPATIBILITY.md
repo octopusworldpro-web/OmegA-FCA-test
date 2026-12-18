@@ -102,6 +102,7 @@ The user reports messages are received but conversations do not become Seen. Roo
 - Existing generic MQTT publishing behavior is unchanged because the new flag defaults to `false`.
 - MQTT publish callback errors continue to propagate through the `markAsRead` Promise result and legacy callback.
 - Focused regression coverage was added to `test/auto-receipts.test.cjs` for an offline client (no publish call), a connected client (exact `threadID` and payload), and a publish callback error.
+- The `createMarkReadCommand` factory is exported from the package entry point so the regression test exercises the real command implementation rather than a copied test stub.
 
 **Evidence boundary:** this guard only detects an explicit `connected === false` state. It does not prove Messenger accepted the read receipt; a successful MQTT publish callback is still only local publish completion. Live Seen acceptance remains unverified.
 
