@@ -350,7 +350,7 @@ export class MessengerE2EEService extends EventEmitter {
   /** Wait for the authenticated Noise transport to recover before starting a send. */
   private waitForConnection(timeoutMs = 60000): Promise<void> {
     if (this.closed) return Promise.reject(new Error("Messenger E2EE service is closed"));
-    if (typeof this.options.socket.isConnected === "function" && this.options.socket.isConnected()) return Promise.resolve();
+    if (typeof this.options.socket.isConnected !== "function" || this.options.socket.isConnected()) return Promise.resolve();
     if (!this.options.reconnect) return Promise.reject(new Error("Messenger Noise WebSocket is disconnected and reconnect is unavailable"));
     this.scheduleReconnect();
     return new Promise<void>((resolve, reject) => {
