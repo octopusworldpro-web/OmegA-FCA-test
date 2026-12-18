@@ -1,27 +1,32 @@
 # OmegA-FCA documentation
 
-E2EE Inbox test deployment evidence may refer to an older package than the current release candidate. The current stable-release candidate is **0.2.5** on `investigation/autoseen/logout`; its branch-tip CI and live acceptance gates must pass before publication.
+This directory documents the current source in `octopusworldpro-web/OmegA-FCA-test`, working branch `investigation/autoseen/logout`. The package metadata on this branch is `0.2.6-beta.4`.
 
-## Release preparation
+## Current documentation
 
-- [Stable 0.2.5 release checklist](RELEASE-0.2.5.md) — version metadata, verified CI evidence, outstanding live acceptance gates, and publish boundary.
+- [API and compatibility](API.md) — public entry points, API areas, compatibility and validation rules.
+- [Architecture](ARCHITECTURE.md) — source ownership, runtime flow, E2EE components and integration boundaries.
+- [Authentication](AUTHENTICATION.md) — accepted session input, login behavior and secret-handling rules.
+- [Humanizer configuration](HUMANIZER-CONFIG.md) — delay, cooldown and runtime option behavior.
+- [Compatibility contract](COMPATIBILITY.md) — project-owned guarantees and verification requirements.
+- [0.2.6-beta.4 release gates](RELEASE-0.2.6-beta.4.md) — candidate metadata, evidence requirements and publish boundary.
 
-## Current operational documents
+## Historical record
 
-- [E2EE DM Inbox — current investigation](E2EE-DM-INBOX-CURRENT-STATUS.md) — latest Railway evidence, CAT blocker, next verification sequence, and security actions.
-- [E2EE current status](E2EE-STATUS.md) — concise current runtime disposition and acceptance boundary.
-- [E2EE implementation roadmap](E2EE-ROADMAP.md) — historical implementation scope, source evidence, and offline validation record.
+- [Logout investigation](LOGOUT-INVESTIGATION.md) — dated investigation notes. Treat its findings as historical evidence, not as the current runtime status unless re-verified against current source and logs.
 
-## General guides
+## Source of truth
 
-- [Architecture](ARCHITECTURE.md) — startup path and source ownership.
-- [API and compatibility](API.md) — supported entry points and FCA-style surface.
-- [Authentication and sessions](AUTHENTICATION.md) — accepted session inputs and safety behavior.
-- [Reference comparison](REFERENCE-COMPATIBILITY.md) — comparison against the EryXen FCA reference and bot integration.
-- [Humanizer configuration](HUMANIZER-CONFIG.md) — delay/cooldown configuration.
+When documentation conflicts, use this order:
 
-## Important
+1. Current implementation on the working branch.
+2. Tests that exercise that implementation.
+3. CI results for the exact commit under review.
+4. Authorized live runtime evidence for Facebook/Messenger behavior.
+5. Documentation and historical investigation notes.
 
-This repository is an unofficial client for private Facebook interfaces. Passing local tests does not prove that Facebook accepts a login, MQTT session, message action, or E2EE operation. Never use credentials or sessions that you do not own or are not authorized to operate.
+A test, mock, build, type check or package dry-run proves only the behavior it actually exercises. It does not prove live Facebook acceptance.
 
-The current DM Inbox report is the source of truth for the live CAT failure. The roadmap is historical implementation evidence and must not override newer runtime findings. See [CHANGELOG](../CHANGELOG.md) for release history and [SECURITY](../SECURITY.md) for reporting issues.
+## Safety
+
+Never include session cookies, AppState, passwords, 2FA seeds, API keys, private keys or populated runtime configuration in documentation. Do not bypass account challenges. Keep normal FCA login independent from optional E2EE initialization failures.
