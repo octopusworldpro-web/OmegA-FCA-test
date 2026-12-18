@@ -347,6 +347,37 @@ export class MessengerE2EEService extends EventEmitter {
     this.unsubscribeClose = socket.onClose((error) => this.handleDisconnect(error));
   }
 
+  /** Wait for the authenticated Noise transport to recover before starting a send. */
+  private waitForConnection(timeoutMs = 60000): Promise<void> {
+    if (this.closed) return Promise.reject(new Error("Messenger E2EE service is closed"));
+    if (typeof this.options.socket.isConnected === "function" && this.options.socket.isConnected()) return Promise.resolve();
+    if (!this.options.reconnect) return Promise.reject(new Error("Messenger Noise WebSocket is disconnected and reconnect is unavailable"));
+    this.scheduleReconnect();
+    return new Promise<void>((resolve, reject) => {
+      let settled = false;
+      const cleanup = () => {
+        clearTimeout(timer);
+        this.off("reconnected", onReconnected);
+        this.off("reconnect_failed", onReconnectFailed);
+      };
+      const finish = (error?: Error) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        if (error) reject(error);
+        else resolve();
+      };
+      const onReconnected = () => {
+        if (typeof this.options.socket.isConnected === "function" && this.options.socket.isConnected()) finish();
+      };
+      const onReconnectFailed = (error: Error) => finish(error);
+      const timer = setTimeout(() => finish(new Error("Timed out waiting for Messenger Noise WebSocket reconnection")), timeoutMs);
+      this.on("reconnected", onReconnected);
+      this.on("reconnect_failed", onReconnectFailed);
+      onReconnected();
+    });
+  }
+
   private handleDisconnect(error: Error): void {
     for (const [id, pending] of this.pendingMessageAcks) {
       clearTimeout(pending.timer);
@@ -682,6 +713,7 @@ export class MessengerE2EEService extends EventEmitter {
   }
 
   async sendDirectText(peerId: string, text: string): Promise<string> {
+    await this.waitForConnection();
     if (typeof text !== "string" || !text.length) throw new TypeError("E2EE text must be non-empty");
     if (!/^\d+$/.test(peerId)) throw new TypeError("Messenger peer ID must be numeric");
     const peerDevices = await this.peers.preparePeer(peerId);
