@@ -146,3 +146,16 @@ The user reports messages are received but conversations do not become Seen. Roo
 **Commit:** `fccf764a6197142458aa12d1924b29e864f7092f`.
 
 **Validation:** corrected test commit CI is pending inspection. Do not claim parser coverage or the workflow passes until the exact run is green.
+
+
+### Serial investigation — step 2: session transport selection
+
+**CI validation for prior parser correction:** workflow run `50282682332` for commit `48fafbe7212832c718be4836d331f802bf7096d9` completed successfully. Both Node 20 and Node 22 jobs passed.
+
+**Source findings:** `resolveMarkAsReadTransport` selects Page HTTP whenever `pageID` is present in global or local options; otherwise it selects MQTT when a client with a publish method exists, and throws if neither capability is available. The selected Page HTTP request includes `ids[threadID]` and `shouldSendReadReceipt: true`. The MQTT request publishes `{ threadID, mark: "read", state: true }` to `/mark_thread`. The legacy API attaches this command to `api.markAsRead`, and the message-domain limiter returns/awaits the wrapped Promise.
+
+**Important boundary:** source inspection does not reveal a confirmed wrong transport or thread-ID conversion. The MQTT publish callback is only local MQTT publish completion; the current command has no Messenger-level acknowledgement proving visible Seen state. No runtime root cause is claimed.
+
+**Regression coverage added:** tests now exercise the real capability resolver for Page HTTP selection, MQTT fallback, and the no-listener error. Test-only commit: `4f0199dbedacd2b034576fc32fd7d76bbbfa034b`.
+
+**Next:** inspect the exact CI result for this new test, then finish any remaining source-level validation. Live test remains deferred until all CI and code work is complete. GoatBot remains unchanged.
