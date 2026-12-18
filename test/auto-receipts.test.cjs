@@ -103,6 +103,42 @@ async function main() {
   assert.deepEqual(listenerCalls, []);
   await listenerApi.stopListeningAsync();
 
+  // Exercise raw direct/group MQTT deltas through the real parser and formatter.
+  const { default: createParseDelta } = require("../dist/index.js");
+  const parseDelta = createParseDelta({ parseAndCheckLogin: () => (value) => value });
+  for (const sample of [
+    { label: "direct", threadKey: { otherUserFbId: "id:direct-user-17" }, expected: "direct-user-17" },
+    { label: "group", threadKey: { threadFbId: "id:group-thread-42" }, expected: "group-thread-42" }
+  ]) {
+    const parsedEvents = [];
+    const parsedReceiptCalls = [];
+    const parsedApi = {
+      markAsRead: (...args) => { parsedReceiptCalls.push(args); }
+    };
+    const parsedCtx = {
+      userID: "self-user",
+      globalOptions: { selfListen: true, autoMarkRead: true },
+      _updateThreadFromMessage: () => undefined
+    };
+    parseDelta({}, parsedApi, parsedCtx, (_error, event) => parsedEvents.push(event), {
+      delta: {
+        class: "NewMessage",
+        body: "parser receipt regression",
+        attachments: [],
+        messageMetadata: {
+          actorFbId: "sender-user",
+          messageId: "message-parser-1",
+          timestamp: "1700000000000",
+          threadKey: sample.threadKey
+        }
+      }
+    });
+    await flush();
+    assert.equal(parsedEvents.length, 1, sample.label + " delta should emit one parsed message");
+    assert.equal(parsedEvents[0].threadID, sample.expected, sample.label + " parser threadID");
+    assert.deepEqual(parsedReceiptCalls, [[sample.expected, true]], sample.label + " AutoSeen must use parsed threadID");
+  }
+
   // markAsRead must not silently queue a read receipt on a known-offline MQTT client.
   let offlinePublishCalled = false;
   const offlineMarkRead = createMarkReadCommand({
