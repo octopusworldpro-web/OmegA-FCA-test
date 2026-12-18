@@ -715,6 +715,7 @@ export class MessengerE2EEService extends EventEmitter {
   }
 
   async sendDirectText(peerId: string, text: string): Promise<string> {
+    await this.ready;
     await this.waitForConnection();
     if (typeof text !== "string" || !text.length) throw new TypeError("E2EE text must be non-empty");
     if (!/^\d+$/.test(peerId)) throw new TypeError("Messenger peer ID must be numeric");
