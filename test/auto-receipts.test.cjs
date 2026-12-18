@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { dispatchAutomaticReceipts, createRealtimeListener } = require("../dist/index.js");
+const { dispatchAutomaticReceipts, createRealtimeListener, createMarkReadCommand } = require("../dist/index.js");
 const { EventEmitter } = require("node:events");
 
 async function flush() {
@@ -102,6 +102,70 @@ async function main() {
   await flush();
   assert.deepEqual(listenerCalls, []);
   await listenerApi.stopListeningAsync();
+
+  // markAsRead must not silently queue a read receipt on a known-offline MQTT client.
+  let offlinePublishCalled = false;
+  const offlineMarkRead = createMarkReadCommand({
+    defaultFuncs: {},
+    ctx: {
+      mqttClient: {
+        connected: false,
+        publish: () => { offlinePublishCalled = true; }
+      }
+    }
+  });
+  let offlineCallbackError;
+  const offlineResult = await offlineMarkRead("thread-offline", (error) => {
+    offlineCallbackError = error;
+  });
+  assert.ok(offlineResult instanceof Error);
+  assert.match(offlineResult.message, /MQTT client is not connected/);
+  assert.equal(offlineCallbackError, offlineResult);
+  assert.equal(offlinePublishCalled, false);
+
+  // Connected MQTT publishes preserve the GoatBot threadID and read payload.
+  const published = [];
+  const connectedMarkRead = createMarkReadCommand({
+    defaultFuncs: {},
+    ctx: {
+      mqttClient: {
+        connected: true,
+        publish: (topic, payload, options, callback) => {
+          published.push({ topic, payload: JSON.parse(payload), options });
+          callback(null);
+        }
+      }
+    }
+  });
+  let connectedCallbackError = "not-called";
+  const connectedResult = await connectedMarkRead("group-thread-42", (error) => {
+    connectedCallbackError = error;
+  });
+  assert.equal(connectedResult, null);
+  assert.equal(connectedCallbackError, null);
+  assert.deepEqual(published, [{
+    topic: "/mark_thread",
+    payload: { threadID: "group-thread-42", mark: "read", state: true },
+    options: { qos: 1, retain: false }
+  }]);
+
+  // MQTT publish errors reach both the Promise result and legacy callback.
+  const publishFailure = new Error("MQTT publish failed");
+  const failingMarkRead = createMarkReadCommand({
+    defaultFuncs: {},
+    ctx: {
+      mqttClient: {
+        connected: true,
+        publish: (_topic, _payload, _options, callback) => callback(publishFailure)
+      }
+    }
+  });
+  let publishCallbackError;
+  const publishFailureResult = await failingMarkRead("thread-failure", (error) => {
+    publishCallbackError = error;
+  });
+  assert.equal(publishFailureResult, publishFailure);
+  assert.equal(publishCallbackError, publishFailure);
 
   console.log("Automatic Messenger receipt tests passed.");
 }
