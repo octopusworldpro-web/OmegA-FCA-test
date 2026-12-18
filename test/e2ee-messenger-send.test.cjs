@@ -122,6 +122,34 @@ const runtime = {
   }
 };
 (async () => {
+  // Direct text sends must wait until constructor-triggered startup has completed.
+  let releaseStartup;
+  const startupGate = new Promise((resolve) => { releaseStartup = resolve; });
+  class DelayedStartupSocket extends FakeSocket {
+    constructor() { super(); this.iqCalls = 0; }
+    async sendFrame(frame) {
+      const node = fca.decodeMessengerNode(Buffer.from(frame));
+      if (node.tag === "presence") await startupGate;
+      return super.sendFrame(frame);
+    }
+    async sendIQ(...args) {
+      this.iqCalls++;
+      return super.sendIQ(...args);
+    }
+  }
+  const delayedSocket = new DelayedStartupSocket();
+  const delayedService = new fca.MessengerE2EEService({
+    accountId: "123456789", localDeviceId: 42, runtime, socket: delayedSocket,
+    signal: { CiphertextMessageType: { PreKey: 3, Whisper: 2 } }
+  });
+  const startupRacedSend = delayedService.sendDirectText("987654321", "wait for startup");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(delayedSocket.iqCalls, 0, "direct text send waits before peer/device discovery");
+  releaseStartup();
+  await startupRacedSend;
+  assert.ok(delayedSocket.iqCalls > 0, "peer/device discovery starts after startup resolves");
+  delayedService.close();
+
   const service = new fca.MessengerE2EEService({
     accountId: "123456789", localDeviceId: 42, runtime, socket,
     signal: { CiphertextMessageType: { PreKey: 3, Whisper: 2 } }
