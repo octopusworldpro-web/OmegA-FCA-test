@@ -626,3 +626,16 @@ No GoatBot file, deployment, npm release, or live account test was performed as 
 - Automatic E2EE read receipts use that original JID. The shared `markAsRead` normalizer strips `@msgr` only and no longer strips group `@g.us`, matching the AL-FCA transport contract without changing ordinary numeric group IDs or direct E2EE normalization.
 - Regression tests assert that E2EE group AutoSeen dispatches `markAsRead("9876543210@g.us", true)` and that MQTT publishes the unchanged group JID. Existing direct E2EE receipts continue to use the numeric ID.
 - Validation boundary: source parity and regression tests are not proof of Messenger-visible Seen. A fresh CI run and live group Seen acceptance are required. No release or deployment is included.
+
+
+## Authoritative correction — E2EE group Seen receipt transport — 2026-12-19
+
+This section supersedes the earlier E2EE group thread-ID normalization description above.
+
+- The legacy FCA callback continues to receive the numeric group `threadID` for compatibility.
+- The native E2EE bridge separately retains the original group JID (for example, `9876543210@g.us`) as `e2eeThreadID`.
+- The E2EE automatic read-receipt dispatcher uses that original JID when calling `api.markAsRead`. The shared read command now strips `@msgr` for direct JIDs but preserves `@g.us` group JIDs in the `/mark_thread` payload, matching the reviewed AL-FCA `markAsRead` behavior.
+- Regression tests verify the original group JID is passed to the receipt API and preserved in the MQTT payload. Direct E2EE normalization and numeric legacy callback IDs remain unchanged.
+- Exact source commit `cf87f731af2a958ff3cb12909f3f0b28fde4d184` passed GitHub Actions run #1816 (`50509033576`) on Node.js 20 and 22, including build/tests, TypeScript, lint, package dry-run, security/dependency audit, and SQLite native source build.
+- **Evidence boundary:** this is source and CI validation only. Messenger-visible Seen still requires authorized live acceptance; a successful local MQTT publish is not proof of server-side read state.
+- No GoatBot source, command, queue, or delay was changed. No release or deployment is performed by this report.

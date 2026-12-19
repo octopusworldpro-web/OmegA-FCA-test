@@ -2,7 +2,7 @@
 
 An unofficial Node.js Facebook Messenger client with an FCA-style compatibility API, designed for the OmegA Bot ecosystem.
 
-> **Current source snapshot:** `@nirzon-islam/omega-fca@0.2.6-beta.7`  
+> **Current source snapshot:** `@nirzon-islam/omega-fca@0.2.6-beta.8`  
 > **Working branch:** `investigation/autoseen/logout`  
 > **Runtime:** Node.js 20 or newer  
 > **License:** AGPL-3.0-or-later
@@ -120,7 +120,7 @@ CI validates the exact commit on its configured Node.js matrix. Always inspect t
 - [Authentication and sessions](docs/AUTHENTICATION.md)
 - [Humanizer configuration](docs/HUMANIZER-CONFIG.md)
 - [Project-owned compatibility contract](docs/COMPATIBILITY.md)
-- [0.2.6-beta.7 validation and release gates](docs/RELEASE-0.2.6-beta.7.md)
+- [0.2.6-beta.8 validation and release gates](docs/RELEASE-0.2.6-beta.8.md)
 - [Historical logout investigation](docs/LOGOUT-INVESTIGATION.md)
 - [Changelog](CHANGELOG.md)
 - [Security policy](SECURITY.md)

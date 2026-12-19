@@ -1,3 +1,20 @@
+## [0.2.6-beta.8] - 2026-12-19
+
+### Fixed and changed
+
+- Preserve the original native E2EE group `@g.us` thread JID separately from the numeric legacy callback thread ID.
+- Dispatch E2EE group AutoSeen through `api.markAsRead(originalGroupJID, true)`, preserving the identifier expected by the AL-FCA-compatible `/mark_thread` transport.
+- Keep direct E2EE `@msgr` normalization and ordinary numeric callback thread IDs unchanged.
+- Add regression coverage for the original group JID reaching the read-receipt API and remaining intact in the MQTT `/mark_thread` payload.
+
+### Validation and release boundary
+
+- Exact source commit `cf87f731af2a958ff3cb12909f3f0b28fde4d184` passed GitHub Actions run [50509033576](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/50509033576) on Node.js 20 and 22. Both jobs passed build/tests, TypeScript, lint, package dry-run, security/dependency audit, and SQLite native source build.
+- CI validates source-level behavior and regression tests; it does not prove Messenger visibly accepted the read receipt. Authorized live group Seen acceptance remains pending.
+- No npm publication, dist-tag change, Git tag/GitHub release, Railway deployment, or GoatBot source change is included in this candidate preparation.
+
+---
+
 ## [0.2.6-beta.7] - 2026-12-19
 
 ### Fixed and changed
