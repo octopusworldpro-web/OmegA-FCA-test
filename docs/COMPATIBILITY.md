@@ -734,3 +734,14 @@ This section supersedes the earlier E2EE group thread-ID normalization descripti
 - The connection GUID mismatch is a concrete source difference from the reviewed AL-FCA implementation and a plausible cause of the previously observed MQTT broker refusals, not a confirmed live root cause.
 - Live MQTT stability and Messenger-visible Seen acceptance remain pending after deployment. A local publish promise resolving is not proof of server-side read state.
 - No npm publication, Git tag/GitHub release, Railway deployment, or GoatBot source change is included.
+
+
+## Serial investigation — AutoSeen path diagnostics across DM, group and E2EE — 2026-12-20
+
+- GoatBot source remains unchanged. The existing connector behavior is preserved: ordinary DM/group AutoSeen remains owned by the GoatBot command queue; native E2EE events are skipped by that command and use the FCA E2EE inbox bridge, which reads the existing persisted AutoSeen toggle.
+- Added `E2EE_INBOX_BRIDGE_ATTACH`, `E2EE_INBOX_BRIDGE_ATTACHED`, and `E2EE_INBOX_BRIDGE_UNAVAILABLE` markers so runtime logs distinguish an attached native inbox listener from a missing Messenger event API.
+- Added safe E2EE event-stage markers for invalid payloads, callback self-listen skips, callback dispatch, and the existing decrypted inbox receive stage. No message body, message text, message ID, credentials, or encryption material is logged.
+- Expanded `AUTOSEEN_DECISION` to report all incoming message paths (ordinary MQTT and native E2EE), including source toggle, enabled state, transport class, and direct/group classification. Existing dispatch/result markers continue to report the read API invocation and resolution/rejection.
+- Added a regression assertion that ordinary MQTT group messages use the same AutoSeen receipt path as ordinary direct messages. Existing E2EE direct and group cases remain covered; the E2EE group test asserts exactly one read receipt and preserves the original `@g.us` JID.
+- Validation boundary: these are diagnostic and source-level regression changes. They do not change GoatBot's queue/delay behavior or the `/mark_thread` payload. A resolved local publish remains insufficient proof of Messenger-visible Seen; a fresh inbound test on the deployed build is still required to correlate bridge attachment, inbox event, AutoSeen decision, dispatch, transport result, and the Messenger UI.
+- No GoatBot source/lockfile edits, npm publication, Git tag/release, or Railway deployment are included.
