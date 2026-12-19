@@ -349,3 +349,37 @@ The user reports messages are received but conversations do not become Seen. Roo
 - This is a **candidate-preparation commit only**. It is not a published npm release, GitHub release, deployment or live acceptance.
 - Outstanding acceptance blockers remain: AutoSeen has no authorized Messenger-visible Seen confirmation; the reported MQTT `/t_ms` timeout and GraphQL missing-`message_thread` event lack raw server response evidence; the reaction missing-parameter report lacks the exact caller arguments. The reported `userInfo is not iterable` stack belongs to the bot-side `database/controller/threadsData.js` path and is outside this FCA repository.
 - The versioned candidate must pass a fresh full CI run after these metadata changes. Do not publish or claim the unresolved runtime behaviors fixed based on this candidate preparation.
+
+## Railway staging follow-up — E2EE send, Seen and thread lookup
+
+**Scope of this report:** read-only correlation of the latest Railway staging logs with the current FCA source on `investigation/autoseen/logout`. Railway is running the GoatBot staging service with FCA installed as an npm dependency. The bot repository is not the FCA source repository; no GoatBot files are to be changed.
+
+### Runtime symptoms to close
+
+1. **Encrypted reply send rejected:** Railway reports `This E2EE reply contains unsupported media or metadata; plaintext fallback is disabled`.
+2. **Incoming E2EE message not marked Seen:** Railway confirms E2EE decrypt succeeds, but the user reports the conversation does not become Seen.
+3. **Thread lookup fails:** Railway reports `No message_thread in GraphQL response`.
+4. **Receive path is alive:** Railway logs include MQTT `/t_ms` receive activity and `E2EE_DECRYPT_SUCCEEDED`; these are receive/decrypt evidence only, not proof of reply send or Seen acceptance.
+
+### Confirmed source causes / boundaries
+
+- `src/domains/e2ee/send-routing.ts` accepts a string or object with a string `body`, but rejects any non-empty `attachment`, `sticker`, `emoji`, `location`, `forwardAttachmentIds` or `mentions` field with the exact Railway error. The router currently has a text-only E2EE transport. It must not silently send an E2EE thread's content through plaintext MQTT. The fix must preserve encryption and either correctly normalize supported text-only metadata or return a precise unsupported-feature error for genuinely unsupported media.
+- `src/domains/e2ee/messenger-e2ee-service.ts` sends an outgoing direct text stanza and awaits its stanza ACK. Incoming stanza processing emits the decrypted message to the E2EE inbox bridge and sends a delivery `ack`; the inspected path does not itself mark the conversation as read.
+- `src/domains/realtime/listener.ts` explicitly excludes every event with `isE2EE` from `dispatchAutomaticReceipts`. The E2EE bridge emits `isE2EE: true`, so these messages bypass FCA's configured automatic read-receipt dispatcher. This is a confirmed FCA-side exclusion in addition to the unchanged GoatBot AutoSeen handler's E2EE skip policy. A fix must not falsely label delivery ACK as read/Seen. The FCA read path must use the existing `markAsRead(threadID, true)` contract only when the relevant AutoSeen/autoMarkRead setting authorizes it, and must be verified against the actual Messenger response/visible state.
+- `src/domains/threads/queries/get-thread-info.ts` throws the reported error when a batch entry has no `data.message_thread`. The batch formatter logs and skips that entry. The exact failed GraphQL response body was not present in the Railway log evidence reviewed, so the upstream cause (GraphQL error, server response shape, or batch-index/sentinel mismatch) remains unresolved. Do not synthesize a thread object or silently treat an error response as a valid empty thread.
+
+### Fix and verification checklist
+
+- [ ] Trace the exact live `sendMessage` input object from the legacy API wrapper to `createE2EESendMessageRouter`; add regression tests for ordinary text, harmless text metadata, unsupported media, callback and Promise behavior. Keep plaintext fallback disabled.
+- [ ] Route authorized E2EE incoming direct-message events through FCA's existing automatic read-receipt dispatch when `autoMarkRead` is enabled, without blocking inbox delivery or changing GoatBot source. Confirm this does not send receipts when the option is disabled. Preserve the distinction between delivery ACK and read receipt.
+- [ ] Verify whether the bot's existing AutoSeen command intentionally skips `isE2EE` events; do not alter the bot. If FCA autoMarkRead is not enabled in the deployed configuration, document the configuration dependency rather than claiming the bot's AutoSeen command covers E2EE.
+- [ ] Add focused tests proving E2EE direct-message read receipt dispatch forwards the exact normalized thread ID and invokes `api.markAsRead(threadID, true)` only when enabled. Test direct-message only; current bridge intentionally rejects group payloads.
+- [ ] Capture and safely log the GraphQL batch response structure (redacting cookies, tokens and message content); test actual response shapes and batch sentinel handling. Fix only a demonstrated parser/index issue. Preserve the explicit error path for GraphQL failures and missing thread data.
+- [ ] Run focused tests, full `npm test`, typecheck, lint, package dry-run and Node 20/22 CI on the final commit.
+- [ ] After source and CI are complete, inspect the exact npm package version installed in Railway, publish the approved beta, deploy, then perform authorized live send and Messenger-visible Seen acceptance tests.
+
+### Evidence status
+
+- **Confirmed:** E2EE decrypt success; outgoing E2EE router's metadata rejection condition; listener's explicit E2EE automatic-receipt exclusion; GraphQL missing-field guard.
+- **Not yet confirmed:** exact runtime send input fields that trigger the rejection; whether the deployed `autoMarkRead` option is enabled; whether Messenger accepts the outgoing read receipt; raw GraphQL batch response and whether its parser index is wrong; exact FCA npm version installed in Railway.
+- **Not claimed:** any fix, CI pass on the current head, npm publication, deployment, or live acceptance. This section records the work to complete, not completed fixes.
