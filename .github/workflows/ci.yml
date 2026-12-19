@@ -3,9 +3,9 @@ name: OmegA-FCA CI
 on:
   workflow_dispatch: {}
   push:
-    branches: [main, 'feature/**', 'investigation/**', 'fix/**']
+    branches: [main, messenger, 'feature/**', 'investigation/**', 'fix/**']
   pull_request:
-    branches: [main, 'feature/**']
+    branches: [main, messenger, 'feature/**']
 
 permissions:
   contents: read
