@@ -104,3 +104,25 @@ No feature in this document is considered implemented merely because it is liste
 - Existing FCA CI workflow updated to include branch `messenger` for regression checks.
 - First Android workflow run was queued at the time of the latest check; APK build success and artifact availability are not yet verified.
 - No Facebook login, on-device FCA runtime bridge, live MQTT, chat history, send/receive, attachments, or device acceptance test is implemented yet.
+
+## Repository and CI audit — 2026-12-19
+
+- The FCA package metadata declares Node.js `>=20.0.0` and includes native-sensitive dependencies `@signalapp/libsignal-client` and `sqlite3`, as well as MQTT and HTTP transport packages. The public FCA entry point exports login, session validation, MQTT/realtime, message, thread, attachment, and E2EE APIs. These exports establish source-level capabilities, not Android runtime compatibility.
+- The Android app currently contains only a native Kotlin presentation shell. The search control is non-interactive, and the displayed conversations/stories are hard-coded UI placeholders. No account data is loaded and no messages are sent or received.
+- Android CI run #2 failed in `android-actions/setup-android@v3`: its setup attempted `sdkmanager tools`, and the runner reported `Warning: Failed to find package 'tools'`. Gradle and APK compilation were skipped; no artifact was produced.
+- Commit `21d95cb4fa82407ec0db9db59510df8947c953d5` removes that obsolete setup action and configures the runner's preinstalled Android SDK command-line tools directly. Android CI run #3 was queued after this fix; its result must be checked before declaring the workflow repaired.
+- The FCA CI run associated with the previous UI commit was cancelled before its build jobs started. No regression-test result was obtained from that run.
+- The on-device runtime remains a blocking architecture task: Node.js >=20, `sqlite3`, and Signal native bindings must each be proven to work on supported Android ABIs and packaged in the APK. Do not collect login credentials or advertise live messaging until this bridge and its security boundary are implemented and tested.
+
+## Verified implementation state
+
+| Area | State | Evidence |
+|---|---|---|
+| Android project scaffold | Present | `android/app/build.gradle.kts`, `AndroidManifest.xml` |
+| Messenger-inspired chat home | Presentation only | `MainActivity.kt`; hard-coded placeholders |
+| FCA API source | Present in repository | `src/index.ts` exports auth, MQTT, messages, threads, attachments and E2EE APIs |
+| On-device Node.js >=20 runtime | Blocked / not implemented | No runtime or bridge under `android/` |
+| Android-native SQLite and Signal integration | Unverified / not implemented | No Android ABI integration or device test evidence |
+| Facebook login and secure session store | Not implemented | No login UI or encrypted session integration |
+| Live chat, receipts, attachments, groups, notifications | Not implemented in Android app | No app-to-FCA adapter or end-to-end tests |
+| Debug APK | Not yet verified | Previous run failed before Gradle; run #3 pending at audit time |
