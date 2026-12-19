@@ -102,7 +102,7 @@ No feature in this document is considered implemented merely because it is liste
 - User confirmed the target architecture: FCA/runtime and app functionality must be embedded in the APK; no external Railway service should be required.
 - GitHub Actions workflow `.github/workflows/android-apk.yml` added to build a debug APK and upload it as a 14-day artifact.
 - Existing FCA CI workflow updated to include branch `messenger` for regression checks.
-- First Android workflow run was queued at the time of the latest check; APK build success and artifact availability are not yet verified.
+- Android CI run #3 succeeded and uploaded `omega-messenger-debug-apk`; debug APK build is verified by GitHub Actions. Device installation and live account acceptance remain untested.
 - No Facebook login, on-device FCA runtime bridge, live MQTT, chat history, send/receive, attachments, or device acceptance test is implemented yet.
 
 ## Repository and CI audit — 2026-12-19
