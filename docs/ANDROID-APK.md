@@ -49,7 +49,7 @@ The Android app must be independently installable as an APK. A GoatBot runtime i
 5. **Realtime layer** — connection lifecycle, event dispatch, retry/backoff, and session recovery.
 6. **Test layer** — unit, integration, and device-level tests.
 
-Initial scaffold decision: native Kotlin Android app, Gradle Kotlin DSL, application ID `com.omega.messenger`, min SDK 26, compile/target SDK 35, and JDK 17. Product direction confirmed: the app must be self-contained on the device, with no required Railway/remote bot service. The existing FCA package is Node.js and cannot be imported directly into the Android JVM. An on-device Node.js runtime compatible with the package's Node.js >=20 requirement, plus Android-compatible native dependencies (including SQLite and Signal), must be built and validated. Do not substitute the older Node.js mobile runtime without proving compatibility. The app must not collect credentials until that integration exists.
+Architecture remains a native Kotlin Android app with Gradle Kotlin DSL, application ID `com.omega.messenger`, min SDK 26, compile/target SDK 35, and JDK 17. The app is intended to be self-contained on the device, with no required Railway/remote bot service. FCA is bundled as JavaScript and hosted by an embedded Node.js 24 runtime through JNI; the current runtime candidate is a third-party pre-release and has not passed the Android emulator smoke yet. The app only exposes the login form after the local FCA bridge reports ready. SQLite uses an Android-only `node:sqlite` adapter with Node 22 Sequelize integration tests passing; Android runtime validation remains pending. Signal E2EE is still blocked.
 
 ## Security and platform constraints
 
@@ -97,13 +97,12 @@ No feature in this document is considered implemented merely because it is liste
 
 - Branch `messenger` was recreated from `investigation/autoseen/logout`.
 - This document defines the Android APK project scope.
-- Native Android scaffold created under `android/` (Kotlin, Gradle Kotlin DSL).
-- Initial Messenger-inspired chat home UI added (header, search presentation, story row, conversation placeholders and bottom navigation). These are presentation placeholders only; they are not connected to Facebook or live chat data.
+- Native Android app code now includes login, encrypted session storage, conversation list, conversation view, message send, attachment picker, event polling, and notification handling. These paths are implementation work and are not yet verified against a real Facebook account.
 - User confirmed the target architecture: FCA/runtime and app functionality must be embedded in the APK; no external Railway service should be required.
 - GitHub Actions workflow `.github/workflows/android-apk.yml` added to build a debug APK and upload it as a 14-day artifact.
 - Existing FCA CI workflow updated to include branch `messenger` for regression checks.
 - Android CI run #3 succeeded and uploaded `omega-messenger-debug-apk`; debug APK build is verified by GitHub Actions. Device installation and live account acceptance remain untested.
-- Embedded Node.js 24 JNI runtime bootstrap and emulator smoke are now present as an integration spike; the candidate runtime is a third-party pre-release and CI verification is pending. Facebook login, production FCA adapter, encrypted session store, live MQTT, chat history, send/receive, attachments, and real-device acceptance are not implemented yet.
+- Embedded Node.js 24 JNI runtime, bundled FCA module, app-private Unix-domain-socket RPC, and Android Keystore AES-GCM session vault are implemented in source. The emulator smoke is still pending. Login, live MQTT, chat history, send/receive, attachment upload, and notifications have code paths but no real-account/device acceptance evidence yet.
 
 ## Repository and CI audit — 2026-12-19
 
@@ -117,11 +116,18 @@ No feature in this document is considered implemented merely because it is liste
 ## Embedded runtime integration spike — 2026-12-20
 
 - Added a JNI bridge that starts Node on a dedicated background thread; it does not run Node on the Android UI thread.
-- Added a Node bootstrap health server bound to loopback and a private status file. It reports runtime versions and built-in SQLite availability without exposing account credentials or cookies.
+- Added a Node bootstrap RPC server bound to an app-private Unix-domain socket (filesystem namespace, mode `0600`) and a private status file. It reports runtime versions and built-in SQLite availability without exposing account credentials or cookies.
 - Android CI now downloads the full Node.js 24.22.1-0 mobile archive, verifies its SHA-256, packages `arm64-v8a` and `x86_64` libraries, builds with NDK 27.3, and attempts an API 35 emulator boot smoke.
 - This mobile runtime is a third-party pre-release candidate. It is not accepted as a production dependency until provenance/security review and device validation.
-- SQLite/Sequelize compatibility, Signal E2EE integration, FCA-to-Kotlin bridge, login, realtime messaging, media, notifications, and release signing remain incomplete.
+- SQLite/Sequelize now has an Android-only `node:sqlite` adapter; focused driver and Sequelize model/transaction tests passed in Node 22 CI. Android Node 24 database validation is pending. Signal E2EE integration remains blocked. FCA-to-Kotlin RPC, login, realtime messaging, media, and notifications have source implementations but still need emulator and real-account acceptance. Release signing is not configured.
 - Detailed compatibility findings and the exact smoke contract: [ANDROID-RUNTIME-COMPATIBILITY.md](ANDROID-RUNTIME-COMPATIBILITY.md).
+
+## Latest Android CI correction — 2026-12-20
+
+- FCA bundle generation now passes in Android CI after excluding unused optional Sequelize dialect drivers from the esbuild bundle.
+- The first native compile failed because Node 24 headers use C++20 concepts while the JNI bridge was compiled as C++17. The CMake target and Gradle compiler flags are now set to C++20.
+- New Android CI run after the C++20 fix: https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/50529297851 (pending at the time of this update).
+- Previous runtime-spike run failed before APK packaging; no APK from that failed run is accepted.
 
 ## Verified implementation state
 
@@ -131,7 +137,7 @@ No feature in this document is considered implemented merely because it is liste
 | Messenger-inspired chat home | Presentation only | `MainActivity.kt`; hard-coded placeholders |
 | FCA API source | Present in repository | `src/index.ts` exports auth, MQTT, messages, threads, attachments and E2EE APIs |
 | On-device Node.js >=20 runtime | In progress; CI pending | Node 24.22.1-0 candidate, JNI bridge and emulator smoke workflow; `docs/ANDROID-RUNTIME-COMPATIBILITY.md` |
-| Android SQLite / Sequelize and Signal integration | Blocked / not implemented | `node:sqlite` does not directly replace Sequelize's `sqlite3` driver; Signal Node addon has no published Android binary. See runtime compatibility audit. |
-| Facebook login and secure session store | Not implemented | No login UI or encrypted session integration |
-| Live chat, receipts, attachments, groups, notifications | Not implemented in Android app | No app-to-FCA adapter or end-to-end tests |
+| Android SQLite / Sequelize adapter | Implemented; Android validation pending | Android-only `node:sqlite` driver adapter; Node 22 Sequelize model and transaction smoke passes in FCA CI. |\n| Signal E2EE integration | Blocked | FCA Node package uses `@signalapp/libsignal-client`; no published Android Node addon binary. Requires a separately tested Android Signal bridge. |
+| Facebook login and secure session store | Code present; acceptance pending | Login screen and Android Keystore AES-GCM `SessionVault`; no real-account acceptance yet. |
+| FCA local bridge and basic messaging | Code present; acceptance pending | `main.js`, `FcaBridgeClient.kt`, `MainActivity.kt`; no real-account acceptance yet. |\n| Attachments and notifications | Partial; acceptance pending | Single attachment send path and notification code; background service, receive/download, and device tests remain. |
 | Debug APK | CI build verified | Android CI run #3 succeeded; APK SHA-256 `c009a0f86e40e397ac2e24599d5a06815ae0b5290e81f70d06eb9d7c0d384cdc` |
