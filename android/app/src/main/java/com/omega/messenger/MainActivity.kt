@@ -530,7 +530,6 @@ class MainActivity : Activity() {
             pendingAttachment = data?.data
             if (pendingAttachment != null) {
                 toast("Attachment selected. Press send to upload it.")
-                sendCurrentMessage()
             }
         }
     }
