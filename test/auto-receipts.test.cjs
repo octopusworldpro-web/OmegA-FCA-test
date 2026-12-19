@@ -241,6 +241,33 @@ async function main() {
   assert.equal(publishFailureResult, publishFailure);
   assert.equal(publishCallbackError, publishFailure);
 
+  // Reference FCA compatibility: accept Messenger E2EE JIDs as read-thread IDs.
+  const jidPublished = [];
+  const jidMarkRead = createMarkReadCommand({
+    defaultFuncs: {},
+    ctx: {
+      mqttClient: {
+        connected: true,
+        publish: (topic, payload, options, callback) => {
+          jidPublished.push({ topic, payload: JSON.parse(payload), options });
+          callback(null);
+        }
+      }
+    }
+  });
+  assert.equal(await jidMarkRead("123456789.0@msgr"), null);
+  assert.deepEqual(jidPublished[0].payload, {
+    threadID: "123456789", mark: "read", state: true
+  });
+  assert.equal(await jidMarkRead("987654321@g.us"), null);
+  assert.deepEqual(jidPublished[1].payload, {
+    threadID: "987654321", mark: "read", state: true
+  });
+  assert.equal(await jidMarkRead("123456789:69@msgr"), null);
+  assert.deepEqual(jidPublished[2].payload, {
+    threadID: "123456789", mark: "read", state: true
+  });
+
   console.log("Automatic Messenger receipt tests passed.");
 }
 
