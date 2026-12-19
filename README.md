@@ -2,7 +2,7 @@
 
 An unofficial Node.js Facebook Messenger client with an FCA-style compatibility API, designed for the OmegA Bot ecosystem.
 
-> **Current source snapshot:** `@nirzon-islam/omega-fca@0.2.6-beta.4`  
+> **Current source snapshot:** `@nirzon-islam/omega-fca@0.2.6-beta.6`  
 > **Working branch:** `investigation/autoseen/logout`  
 > **Runtime:** Node.js 20 or newer  
 > **License:** AGPL-3.0-or-later
@@ -120,11 +120,11 @@ CI validates the exact commit on its configured Node.js matrix. Always inspect t
 - [Authentication and sessions](docs/AUTHENTICATION.md)
 - [Humanizer configuration](docs/HUMANIZER-CONFIG.md)
 - [Project-owned compatibility contract](docs/COMPATIBILITY.md)
-- [0.2.6-beta.4 validation and release gates](docs/RELEASE-0.2.6-beta.4.md)
+- [0.2.6-beta.6 validation and release gates](docs/RELEASE-0.2.6-beta.6.md)
 - [Historical logout investigation](docs/LOGOUT-INVESTIGATION.md)
 - [Changelog](CHANGELOG.md)
 - [Security policy](SECURITY.md)
 
 ## Project status
 
-The current package metadata is beta.4. Publication, GitHub release creation, npm dist-tag changes, and Railway deployment are separate operations and must not be inferred from a documentation update or a successful CI run. Check the exact repository branch, commit, workflow, registry state and deployment before reporting any of those actions complete.
+The current package metadata is beta.6. Publication, GitHub release creation, npm dist-tag changes, and Railway deployment are separate operations and must not be inferred from a documentation update or a successful CI run. Check the exact repository branch, commit, workflow, registry state and deployment before reporting any of those actions complete.
