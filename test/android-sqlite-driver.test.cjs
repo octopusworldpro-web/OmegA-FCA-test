@@ -74,7 +74,37 @@ function close(db) {
   assert.equal((await all(db, "SELECT id FROM messages")).length, 1);
 
   await close(db);
-  console.log("Android node:sqlite Sequelize-driver compatibility smoke passed.");
+
+  const { Sequelize, DataTypes } = require("sequelize");
+  const sequelize = new Sequelize({
+    dialect: "sqlite",
+    storage: ":memory:",
+    dialectModule: sqlite,
+    logging: false,
+    pool: { max: 1, min: 0 }
+  });
+  try {
+    const Message = sequelize.define("Message", {
+      body: { type: DataTypes.STRING, allowNull: false }
+    }, { timestamps: false });
+    await sequelize.sync();
+    await Message.create({ body: "sequelize adapter works" });
+    assert.equal(await Message.count(), 1);
+    const saved = await Message.findOne({ where: { body: "sequelize adapter works" } });
+    assert.equal(saved.get("body"), "sequelize adapter works");
+    await assert.rejects(
+      sequelize.transaction(async (transaction) => {
+        await Message.create({ body: "transaction rollback" }, { transaction });
+        throw new Error("force rollback");
+      }),
+      /force rollback/
+    );
+    assert.equal(await Message.count(), 1);
+  } finally {
+    await sequelize.close();
+  }
+
+  console.log("Android node:sqlite Sequelize-driver and ORM integration smoke passed.");
 })().catch((error) => {
   console.error(error);
   process.exitCode = 1;
