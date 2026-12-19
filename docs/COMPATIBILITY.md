@@ -199,3 +199,26 @@ The user reports messages are received but conversations do not become Seen. Roo
 **Review outcome:** no additional production or test change is justified for a Messenger-level acknowledgement yet. The inspected listener handles incoming `/t_ms` deltas and generic `/ls_resp` task responses, but the current source does not show a documented `/mark_thread` acknowledgement shape or correlation identifier. A test that fabricates such a response would encode an unsupported protocol assumption and could create false confidence.
 
 **Next evidence needed:** an authorized live trace or reliable protocol fixture showing the actual server response (if any) associated with `/mark_thread`, correlated to the request. Until then, keep the current tests, do not claim visible Seen acceptance, and do not add speculative ACK handling. Live validation remains deferred.
+
+
+
+## Serial completion plan — full source audit before beta
+
+**User direction:** finish the remaining FCA source work first; only after source fixes, regression coverage, documentation and CI are complete should a beta package be prepared and live acceptance testing begin. No beta release or live test is authorized as the next step.
+
+**Working scope:** repository `octopusworldpro-web/OmegA-FCA-test`, branch `investigation/autoseen/logout`. Keep all work in this FCA repository. Do not modify GoatBot or switch repositories/branches.
+
+**Audit order:**
+
+1. Reconcile every previously reported error against the current branch's source, tests, commit history and CI evidence. Treat unverified chat-reported error strings as investigation leads, not confirmed defects.
+2. For each confirmed item, record the exact symptom, source path, reproducible condition, current status and evidence. Separate fixed, CI-validated, unresolved and unverified items.
+3. Investigate confirmed defects serially; before each production-code change, report the exact file/scope and obtain approval. Preserve existing public API and runtime behavior outside the approved fix.
+4. Add focused regression coverage for each approved fix and run the relevant tests.
+5. Update this document after each serial task with the change, commit, tests and exact evidence boundary.
+6. Run the complete test suite and verify CI on the final source commit, including Node 20 and Node 22.
+7. Only after all source work and CI are complete, perform package/lockfile/version/release validation and prepare a beta.
+8. Perform authorized live acceptance tests after the beta is prepared. Do not treat local tests, a successful publish callback, or incoming-message success as proof of end-to-end acceptance.
+
+**Initial audit status:** started. The candidate messages previously mentioned in chat (including `userInfo is not iterable`, reaction parameter errors, GraphQL `message_thread` response errors, database group-write errors, AppState key/config warnings, MQTT reconnect warnings and Noise WebSocket closure) have not yet been individually re-established against this branch in this audit. They must not be marked open or fixed until source/log/test evidence is found. AutoSeen remains unresolved under the investigation report above.
+
+**Release gate:** no beta publication, deployment, or live acceptance test until the audit/fixes, documentation and required CI are complete.
