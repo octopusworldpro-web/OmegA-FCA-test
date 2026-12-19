@@ -100,20 +100,20 @@ async function handle(method, payload) {
         context.userID || context.fbid || ''
       );
       const cookie = String(
-        (typeof api.getCookies === 'function' ? api.getCookies() : '') ||
-        context.cookieString || ''
+        context.cookieString ||
+        (typeof api.getCookies === 'function' ? api.getCookies() : '') || ''
       );
       if (!userId) throw new Error('Facebook login returned no verified account ID');
       if (!cookie) throw new Error('Facebook login succeeded but no reusable session cookie was returned');
 
+      events.length = 0;
+      eventSequence = 0;
       activeContext = context;
       try {
         mqttListener = listenMqtt(context, (event) => enqueueEvent(event));
       } catch (error) {
         enqueueEvent({ type: 'error', message: 'Realtime listener could not start: ' + safeError(error) });
       }
-      events.length = 0;
-      eventSequence = 0;
       return { userId, cookie };
     }
 
