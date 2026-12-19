@@ -16,6 +16,17 @@ export interface GetThreadInfoQueryDeps {
   logError?: (scope: string, error: Loose) => void;
 }
 
+export function extractGraphqlBatchEntries(response: unknown): Array<{ key: string; value: Loose }> {
+  if (!Array.isArray(response)) return [];
+  const entries: Array<{ key: string; value: Loose }> = [];
+  for (const item of response) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const key = Object.keys(item).find((candidate) => /^o\\d+$/.test(candidate));
+    if (!key) continue;
+    entries.push({ key, value: (item as Record<string, Loose>)[key] });
+  }
+  return entries;
+}
 function formatEventReminders(reminder: Loose): Record<string, Loose> {
   return {
     reminderID: reminder.id,
@@ -212,12 +223,10 @@ export function createGetThreadInfoQuery(deps: GetThreadInfoQueryDeps) {
     }
 
     const result: Record<string, ThreadInfo> = {};
-    const entries = Array.isArray(resData) ? (resData as Loose[]) : [];
+    const entries = extractGraphqlBatchEntries(resData);
 
-    for (let index = entries.length - 2; index >= 0; index -= 1) {
-      const item = entries[index] || {};
-      const key = Object.keys(item)[0];
-      const responseData = item[key];
+    for (const entry of entries) {
+      const responseData = entry.value;
 
       try {
         const info = formatThreadGraphQLResponse(responseData?.data as Loose);
@@ -225,7 +234,12 @@ export function createGetThreadInfoQuery(deps: GetThreadInfoQueryDeps) {
           result[info.threadID] = info;
         }
       } catch (error: Loose) {
-        logError?.("getThreadInfoGraphQL", error?.message || String(error));
+        const responseKeys = responseData && typeof responseData === "object"
+          ? Object.keys(responseData).join(",") : typeof responseData;
+        const dataKeys = responseData?.data && typeof responseData.data === "object"
+          ? Object.keys(responseData.data).join(",") : typeof responseData?.data;
+        const detail = error?.message || String(error);
+        logError?.("getThreadInfoGraphQL", `${entry.key}: ${detail}; responseKeys=[${responseKeys}]; dataKeys=[${dataKeys}]`);
       }
     }
 
