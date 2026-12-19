@@ -604,3 +604,16 @@ No GoatBot file, deployment, npm release, or live account test was performed as 
 
 **Validation boundary:** source and tests are committed. CI for this exact head and live Messenger-visible group Seen acceptance remain pending. A completed `markAsRead` transport call is not proof that Messenger visibly updated the group Seen state. No GoatBot source change, npm publish, deployment, or live account test was performed.
 
+
+
+## Beta.7 candidate report — 2026-12-19
+
+- Package candidate: `0.2.6-beta.7`; working branch: `investigation/autoseen/logout`.
+- Beta.7 carries the E2EE group inbox bridge fix: supported group events now reach the FCA callback path with normalized thread ID and group identity; the existing direct-message path is retained.
+- The FCA listener applies the GoatBot persisted AutoSeen ON/OFF state to E2EE group events. Explicit OFF and malformed/invalid toggle states do not dispatch a read receipt. The GoatBot command, source and delayed queue were not changed; native E2EE events do not reuse the bot's delayed queue.
+- Regression coverage: `test/e2ee-inbox-bridge.test.cjs` checks group normalization and callback delivery; `test/auto-receipts.test.cjs` checks the real listener's normalized group read-receipt dispatch.
+- Exact source/test head `1c1ff17ea5d6ea9fed689add6a31964315b01559` passed GitHub Actions run #1806 (`50506190095`) on Node.js 20 and 22. Both jobs passed build/tests, TypeScript, lint, package dry-run, security/dependency audit and SQLite native source build.
+- The beta.7 version/lockfile/documentation metadata commit must receive a fresh CI run before publication. CI success does not prove Messenger-visible group Seen acceptance; that remains a live acceptance test.
+- Carry-forward E2EE outgoing media limits remain: original bytes are required; pre-uploaded plaintext attachment IDs cannot be re-encrypted; incoming encrypted media callback conversion is not integrated; reply-to-media, sticker IDs, forwarding, mentions and emoji/location metadata remain unsupported by this send route and fail explicitly without plaintext fallback.
+- Live outgoing-media acknowledgement, visible group Seen state and full GoatBot acceptance remain unverified.
+- No npm publication, dist-tag change, Git tag/GitHub release, Railway deployment or GoatBot source change is included in beta.7 preparation.

@@ -1,3 +1,25 @@
+## [0.2.6-beta.7] - 2026-12-19
+
+### Fixed and changed
+
+- Extend the native E2EE inbox bridge to dispatch supported group messages into the legacy FCA callback path while retaining direct-message behavior.
+- Normalize Messenger group/direct thread identifiers before callback and read-receipt dispatch; preserve the group flag and optional sender identity.
+- Apply the existing GoatBot persisted AutoSeen ON/OFF state to native E2EE group events through the FCA-side listener. Invalid or malformed toggle state fails closed; the GoatBot command, source and delayed queue remain unchanged.
+- Add regression coverage for group bridge normalization/callback delivery and the actual group AutoSeen read-receipt dispatch.
+- Carry forward E2EE outgoing media routing, stream-chunk normalization, explicit unsupported-payload errors, and no-plaintext-fallback behavior from beta.6.
+
+### Validation and release boundary
+
+- Source/test head `1c1ff17ea5d6ea9fed689add6a31964315b01559` passed GitHub Actions run [50506190095](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/50506190095) on Node.js 20 and 22, including build/tests, TypeScript, lint, package dry-run, security/dependency audit, and SQLite native source build.
+- The beta.7 version/lockfile/documentation metadata commit requires its own exact-commit CI run before release.
+- CI does not prove Messenger visibly marks a group Seen. Authorized live group Seen acceptance remains pending.
+- The GoatBot delayed AutoSeen queue is not reused for native E2EE events. No GoatBot source was changed.
+- Incoming encrypted media conversion into the legacy callback attachment shape remains incomplete. Outgoing encrypted media requires original bytes; pre-uploaded plaintext attachment IDs cannot be re-encrypted. Reply-to-media, sticker IDs, forwarding, mentions, and emoji/location metadata remain unsupported by this send route and fail explicitly; no plaintext fallback is used.
+- Live outgoing-media acknowledgement and full GoatBot acceptance remain unverified.
+- This candidate preparation does not publish to npm, change dist-tags, create a Git tag/GitHub release, or deploy to Railway. The operator may publish/deploy only after exact-commit CI and release review.
+
+---
+
 ## [0.2.6-beta.6] - 2026-12-19
 
 ### Fixed and changed

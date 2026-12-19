@@ -1,6 +1,6 @@
 # OmegA-FCA documentation
 
-This directory documents the current source in `octopusworldpro-web/OmegA-FCA-test`, working branch `investigation/autoseen/logout`. The package metadata on this branch is `0.2.6-beta.6`.
+This directory documents the current source in `octopusworldpro-web/OmegA-FCA-test`, working branch `investigation/autoseen/logout`. The package metadata on this branch is `0.2.6-beta.7`.
 
 ## Current documentation
 
@@ -9,7 +9,7 @@ This directory documents the current source in `octopusworldpro-web/OmegA-FCA-te
 - [Authentication](AUTHENTICATION.md) — accepted session input, login behavior and secret-handling rules.
 - [Humanizer configuration](HUMANIZER-CONFIG.md) — delay, cooldown and runtime option behavior.
 - [Compatibility contract](COMPATIBILITY.md) — project-owned guarantees and verification requirements.
-- [0.2.6-beta.6 release gates](RELEASE-0.2.6-beta.6.md) — candidate metadata, evidence requirements and publish boundary.
+- [0.2.6-beta.7 release gates](RELEASE-0.2.6-beta.7.md) — candidate metadata, evidence requirements and publish boundary.
 
 ## Historical record
 
