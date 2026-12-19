@@ -339,3 +339,13 @@ The user reports messages are received but conversations do not become Seen. Roo
 
 **Validation:** source/test/documentation commits are present on investigation/autoseen/logout. Full test suite and CI validation are pending; do not treat this fix as CI-validated or live-accepted until those checks complete.
 
+
+
+### Beta 0.2.6-beta.5 candidate preparation
+
+- Candidate version selected: `0.2.6-beta.5`; package metadata and npm lockfile root package version are aligned.
+- Baseline commit before candidate metadata update: `b15b822cd812a37d80c37ba18141a72281597f30`.
+- Baseline CI run `50474030852` completed successfully on Node.js 20 and 22. Both jobs passed build/tests, TypeScript, lint, package dry-run, high-severity audit and SQLite native source-build verification.
+- This is a **candidate-preparation commit only**. It is not a published npm release, GitHub release, deployment or live acceptance.
+- Outstanding acceptance blockers remain: AutoSeen has no authorized Messenger-visible Seen confirmation; the reported MQTT `/t_ms` timeout and GraphQL missing-`message_thread` event lack raw server response evidence; the reaction missing-parameter report lacks the exact caller arguments. The reported `userInfo is not iterable` stack belongs to the bot-side `database/controller/threadsData.js` path and is outside this FCA repository.
+- The versioned candidate must pass a fresh full CI run after these metadata changes. Do not publish or claim the unresolved runtime behaviors fixed based on this candidate preparation.
