@@ -487,3 +487,32 @@ Workflow: https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/504
 **Integration blocker:** GoatBot's AutoSeen toggle is a separate bot-side setting and the inspected GoatBot AutoSeen handler skips `event.isE2EE`. The FCA package cannot observe that toggle's current enabled/disabled state from its existing login options. Enabling FCA `autoMarkRead` unconditionally would mark E2EE messages read even when the user's bot AutoSeen toggle is off, changing expected user behavior. Do not do that. No GoatBot file was changed.
 
 **Conclusion:** the FCA-side E2EE read-receipt dispatch is implemented and locally/CI tested when explicitly enabled. It is not yet wired to the bot's AutoSeen toggle. Preserving the bot unchanged means the toggle synchronization remains blocked unless an existing supported FCA option/configuration is supplied by the bot or an authorized interface is established. Messenger-visible Seen acceptance is still unverified.
+
+
+## Authoritative status correction — 2026-12-19
+
+This section supersedes older statements above that describe the current read-receipt regression test or full CI as pending.
+
+### Latest verified CI
+
+- Commit: `320009f7f3675e869657c9f4e992ca158e183561`.
+- GitHub Actions run #1781: `50486497006`, completed successfully.
+- Node.js 20 and Node.js 22 jobs both passed every configured step: dependency install, compatibility backport, `npm test`, TypeScript check, lint, package dry run, high-severity dependency audit, and SQLite native source build.
+- This verifies the source and tests at the above commit. Workflow: https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/50486497006
+
+### Current read-receipt / AutoSeen status
+
+- **Implemented and CI validated:** Page HTTP/MQTT read transport selection, thread-ID forwarding, direct/group ordinary MQTT parser coverage, known-offline MQTT guard, publish failure propagation, E2EE direct-message bridge read dispatch when FCA `autoMarkRead` is enabled, and numeric Messenger JID normalization.
+- **Not live accepted:** no authorized test has yet demonstrated that Messenger visibly changes the conversation to Seen. MQTT publish completion is not server-side read-state confirmation.
+- **Known integration blocker:** GoatBot's AutoSeen handler skips `event.isE2EE`; its persisted ON/OFF state is not exposed to FCA by the existing API contract. FCA's `autoMarkRead` is a login option defaulting to false. Turning it on unconditionally would violate the bot's OFF setting. The bot remains untouched by project instruction.
+- **Consequence:** FCA's E2EE receipt dispatch can be enabled explicitly by an FCA consumer, but it is not synchronized with the unchanged GoatBot AutoSeen toggle. This cannot honestly be marked fully integrated without an existing supported bot-to-FCA configuration path or an approved GoatBot integration change.
+- **Scope boundary:** the inspected branch has not been proven to complete every item in the 29-step project roadmap. Do not label the whole FCA project complete based solely on this read-receipt CI run.
+
+### Remaining acceptance gates
+
+1. Obtain a supported AutoSeen toggle-to-FCA option path while preserving OFF semantics and the no-GoatBot-change constraint; otherwise record this as an external integration blocker.
+2. Run authorized live non-E2EE and E2EE Seen acceptance and verify the visible Messenger state.
+3. Reconcile other historical runtime leads (MQTT `/t_ms` timeout, GraphQL `message_thread` response, reaction missing-parameter error) against fresh logs before claiming them fixed or reproducible.
+4. Complete the remaining roadmap audits/tests and package/release checks before Beta preparation.
+
+No GoatBot file, deployment, npm release, or live account test was performed as part of this documentation update.
