@@ -1,3 +1,22 @@
+## [0.2.6-beta.6] - 2026-12-19
+
+### Fixed and changed
+
+- Route legacy FCA direct E2EE attachment sends through the existing Messenger media encryption/upload service; support Buffer, Uint8Array, Buffer JSON and readable-stream payloads, preserve filename/MIME/dimensions/duration/voice metadata, and send multiple attachments sequentially.
+- Normalize supported stream chunks (Buffer, string, Uint8Array and ArrayBuffer) before media upload; reject unsupported chunk types explicitly.
+- Add regression coverage for legacy text-path preservation, E2EE media routing, captions, multiple attachments, callback behavior, and no plaintext fallback.
+- Carry forward the FCA-side AutoSeen/read-receipt bridge and its regression coverage; live visible Seen acceptance remains unverified.
+
+### Validation and release boundary
+
+- Previous source candidate commit `2b56550bdd86b004873d5c6508a33666941a7fac` passed the full configured Node.js 20 and 22 workflow, including build/tests, TypeScript, lint, package dry-run, high-severity dependency audit, and SQLite native source build (run `50491391399`).
+- This beta.6 metadata/documentation commit requires its own fresh CI run; do not treat the previous run as validation of this exact commit.
+- Incoming encrypted media attachment conversion into the legacy callback attachment shape remains incomplete. Pre-uploaded plaintext attachment IDs cannot be re-encrypted; the E2EE route requires original bytes. Reply-to-media, sticker IDs, forwarding, mentions and emoji/location metadata remain unsupported by this route and fail explicitly rather than silently dropping metadata or falling back to plaintext.
+- Live Messenger outgoing media acknowledgement, visible AutoSeen acceptance, and full GoatBot acceptance remain unverified.
+- No npm publication, dist-tag change, Git tag/GitHub release, or Railway deployment is included in this candidate preparation.
+
+---
+
 ## [0.2.6-beta.4] - 2026-12-18
 
 ### Fixed
