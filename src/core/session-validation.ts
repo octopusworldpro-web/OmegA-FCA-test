@@ -58,6 +58,15 @@ export function assertSessionIdentity(expectedUserId: string | null, authenticat
   }
 }
 
+/** Refuse credential re-login when a caller supplied an existing Facebook session. */
+export function assertCredentialFallbackAllowed(hadSuppliedSession: boolean): void {
+  if (hadSuppliedSession) {
+    throw new Error(
+      "Supplied AppState/Cookie did not establish a valid Facebook session; credential re-login was skipped to protect the existing Facebook session."
+    );
+  }
+}
+
 /** Return true only for a positive numeric Facebook account UID. */
 export function isValidSessionUserId(value: unknown): boolean {
   const userId = String(value ?? "").trim();
