@@ -4,7 +4,7 @@
  * Handles ping/pong, liveness timeout, and clean shutdown.
  */
 import Duplexify from "duplexify";
-import { PassThrough, Writable } from "stream";
+import { PassThrough, Transform, Writable } from "stream";
 
 interface DuplexStream extends NodeJS.ReadWriteStream {
   setWritable: (stream: NodeJS.WritableStream) => void;
@@ -43,6 +43,78 @@ interface NodeSocketLike {
 interface ProxyWritable extends Writable {
   setTarget: (socket: NodeSocketLike | null) => void;
   hardEnd: () => void;
+}
+
+
+/**
+ * Facebook Messenger may set reserved low-nibble bits on MQTT ACK packets
+ * (for example PUBACK 0x4F). mqtt-packet rejects those non-standard flags.
+ *
+ * Parse complete MQTT frames across arbitrary WebSocket chunk boundaries and
+ * clear flags only for packet types whose MQTT fixed-header flags must be zero.
+ * Incomplete frames are buffered intact; malformed Remaining Length is rejected.
+ */
+function createMqttPatchStream(): Transform {
+  let pending = Buffer.alloc(0);
+  const zeroFlagPacketTypes = new Set([2, 4, 9, 11, 13]);
+
+  return new Transform({
+    transform(chunk: Buffer, _encoding, callback) {
+      const input = pending.length > 0
+        ? Buffer.concat([pending, Buffer.from(chunk)])
+        : Buffer.from(chunk);
+      pending = Buffer.alloc(0);
+
+      let offset = 0;
+      while (offset < input.length) {
+        const frameStart = offset;
+        if (input.length - frameStart < 2) break;
+
+        const firstByte = input[frameStart];
+        const packetType = (firstByte >> 4) & 0x0f;
+        let cursor = frameStart + 1;
+        let remainingLength = 0;
+        let multiplier = 1;
+        let lengthComplete = false;
+
+        for (let byteIndex = 0; byteIndex < 4; byteIndex += 1) {
+          if (cursor >= input.length) break;
+          const digit = input[cursor++];
+          remainingLength += (digit & 0x7f) * multiplier;
+          if ((digit & 0x80) === 0) {
+            lengthComplete = true;
+            break;
+          }
+          multiplier *= 128;
+        }
+
+        if (!lengthComplete) {
+          if (cursor - (frameStart + 1) >= 4) {
+            callback(new Error("Malformed MQTT Remaining Length field"));
+            return;
+          }
+          break;
+        }
+
+        const frameLength = cursor - frameStart + remainingLength;
+        if (input.length - frameStart < frameLength) break;
+
+        if (zeroFlagPacketTypes.has(packetType) && (firstByte & 0x0f) !== 0) {
+          input[frameStart] = firstByte & 0xf0;
+        }
+        offset = frameStart + frameLength;
+      }
+
+      if (offset > 0) this.push(input.subarray(0, offset));
+      if (offset < input.length) pending = Buffer.from(input.subarray(offset));
+      callback();
+    },
+    flush(callback) {
+      if (pending.length > 0) callback(null, pending);
+      else callback();
+      pending = Buffer.alloc(0);
+    }
+  });
 }
 
 const PING_INTERVAL_MS = 30000;
@@ -114,6 +186,9 @@ function buildStream(
   proxy: ProxyWritable
 ): DuplexStream {
   const readable = new PassThrough();
+  const mqttPacketPatcher = createMqttPatchStream();
+  mqttPacketPatcher.on("data", (chunk: Buffer) => readable.write(chunk));
+  mqttPacketPatcher.on("end", () => readable.end());
   const stream = new DuplexifyCtor(undefined, undefined, {
     end: false,
     autoDestroy: true,
@@ -184,7 +259,7 @@ function buildStream(
         "data" in (data as Record<string, Loose>)
         ? (data as Record<string, Loose>).data
         : data;
-    readable.write(toBuffer(payload));
+    mqttPacketPatcher.write(toBuffer(payload));
   };
 
   const onPong = () => {
@@ -241,7 +316,7 @@ function buildStream(
       socket = null;
     }
 
-    readable.end();
+    mqttPacketPatcher.end();
   };
 
   const onError = (error: Loose) => {
@@ -298,6 +373,7 @@ function buildStream(
 
 export = {
   buildProxy,
-  buildStream
+  buildStream,
+  createMqttPatchStream
 };
 
