@@ -126,8 +126,8 @@ No feature in this document is considered implemented merely because it is liste
 
 - FCA bundle generation now passes in Android CI after excluding unused optional Sequelize dialect drivers from the esbuild bundle.
 - The first native compile failed because Node 24 headers use C++20 concepts while the JNI bridge was compiled as C++17. The CMake target and Gradle compiler flags are now set to C++20.
-- New Android CI run after the C++20 fix: https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/50529297851 (pending at the time of this update).
-- Previous runtime-spike run failed before APK packaging; no APK from that failed run is accepted.
+- Current Android CI run #50529602678: FCA bundle build, runtime archive checksum verification, and debug APK compilation have passed; API 35 emulator boot/runtime smoke is still running. https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/50529602678
+- The earlier C++17 failure was fixed by compiling the JNI bridge with C++20. No APK is accepted as runtime-verified until the emulator smoke completes.
 
 ## Verified implementation state
 
