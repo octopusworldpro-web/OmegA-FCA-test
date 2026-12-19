@@ -36,9 +36,13 @@ object NodeRuntime {
         }
 
         val script = File(runtimeDir, "main.js")
+        val fcaBundle = File(runtimeDir, "omega-fca.cjs")
         try {
             appContext.assets.open("node/main.js").use { input ->
                 script.outputStream().use { output -> input.copyTo(output) }
+            }
+            appContext.assets.open("node/omega-fca.cjs").use { input ->
+                fcaBundle.outputStream().use { output -> input.copyTo(output) }
             }
         } catch (error: Exception) {
             publish("Runtime bootstrap asset missing: ${error.javaClass.simpleName}", onStatus)
@@ -75,8 +79,10 @@ object NodeRuntime {
                         val version = json.optString("node", "unknown")
                         val mobile = json.optString("mobile", "unknown")
                         val sqlite = json.optBoolean("sqlite", false)
-                        val port = json.optInt("port", -1)
-                        val value = "Embedded Node.js $version (mobile $mobile) • SQLite: ${if (sqlite) "available" else "unavailable"} • bridge port: $port"
+                        val socketPath = json.optString("socketPath", "")
+                        if (socketPath.isBlank()) throw IllegalStateException("FCA local socket path missing")
+                        FcaBridgeClient.setSocketPath(socketPath)
+                        val value = "Embedded Node.js $version (mobile $mobile) • SQLite: ${if (sqlite) "available" else "unavailable"} • FCA bridge ready"
                         Log.i(TAG, "OMEGA_NODE_RUNTIME_READY $value")
                         publish(value, onStatus)
                         return
