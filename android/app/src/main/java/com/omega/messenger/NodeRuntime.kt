@@ -45,6 +45,12 @@ object NodeRuntime {
             return
         }
 
+        val statusFile = File(runtimeDir, "runtime-status.json")
+        if (statusFile.exists() && !statusFile.delete()) {
+            publish("Previous runtime status could not be cleared", onStatus)
+            return
+        }
+
         publish("Starting embedded Node.js 24 runtime…", onStatus)
         Thread({
             try {
@@ -60,7 +66,6 @@ object NodeRuntime {
             start()
         }
 
-        val statusFile = File(runtimeDir, "runtime-status.json")
         val deadline = System.currentTimeMillis() + 20_000
         fun poll() {
             if (statusFile.isFile) {
