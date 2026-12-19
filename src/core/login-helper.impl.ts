@@ -20,7 +20,7 @@ import { attachThreadUpdater, createApiFacade, createFcaState } from "./state";
 import { DataTypes } from "sequelize";
 import { decryptSessionBackup, encryptSessionBackup } from "../session/backup-crypto";
 import { createSessionGuard } from "./session-guard";
-import { extractExpectedSessionUserId, assertSessionIdentity, isValidSessionUserId } from "./session-validation";
+import { extractExpectedSessionUserId, assertSessionIdentity, assertCredentialFallbackAllowed, isValidSessionUserId } from "./session-validation";
 import { initializeE2EEForLogin } from "../domains/e2ee/login-integration";
 
 function errMsg(e: unknown): string {
@@ -371,6 +371,11 @@ async function tryAutoLoginIfNeeded(
   // Do not restore the most recent database session when the account UID is unknown.
   // A global "latest backup" can belong to a different account and silently switch identity.
   // Recovery requires an explicitly identified account/session.
+  // Never replace a caller-supplied browser session with a new credential login.
+  // A failed AppState/Cookie must be reported to the caller instead of silently
+  // authenticating again through the external login API.
+  assertCredentialFallbackAllowed(hadAppStateInput);
+
   // Check if auto-login is enabled (support both true and "true")
   if (config.autoLogin === false || String(config.autoLogin) === "false") {
     throw new Error("AppState expired — Auto-login is disabled");
@@ -896,7 +901,7 @@ function loginHelper(
             if (!isValidUID(info.USER_ID)) {
               logger("Facebook response shows invalid USER_ID (0 or empty), session is dead!", "warn");
               // Force trigger auto-login
-              const retried = await tryAutoLoginIfNeeded(html, cookies, globalOptions, ctx, !!(appState || Cookie));
+              const retried = await tryAutoLoginIfNeeded(html, cookies, globalOptions, ctx, jar, !!(appState || Cookie));
               html = retried.html;
               cookies = retried.cookies;
               userID = retried.userID;
@@ -910,7 +915,10 @@ function loginHelper(
           }
         } catch (userDataErr) {
           // If error is from our validation, rethrow it
-          if (userDataErr instanceof Error && userDataErr.message.includes("Auto-login failed")) {
+          if (userDataErr instanceof Error && (
+            userDataErr.message.includes("Auto-login failed") ||
+            userDataErr.message.includes("credential re-login was skipped")
+          )) {
             throw userDataErr;
           }
           // Otherwise ignore parsing errors
