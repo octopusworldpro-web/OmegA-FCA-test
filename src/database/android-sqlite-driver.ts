@@ -32,7 +32,7 @@ export function createAndroidSqliteDriver(): Record<string, any> {
   class AndroidDatabase extends EventEmitter {
     readonly filename: string;
     uuid?: string;
-    private readonly database: any;
+    private readonly database!: any;
 
     constructor(filename: string, mode = OPEN_READWRITE | OPEN_CREATE, callback?: Callback) {
       super();
@@ -45,12 +45,16 @@ export function createAndroidSqliteDriver(): Record<string, any> {
         });
       } catch (error) {
         if (callback) {
-          process.nextTick(() => callback(error instanceof Error ? error : new Error(String(error))));
+          const done = callback;
+          process.nextTick(() => done(error instanceof Error ? error : new Error(String(error))));
           return;
         }
         throw error;
       }
-      if (callback) process.nextTick(() => callback(null));
+      if (callback) {
+        const done = callback;
+        process.nextTick(() => done(null));
+      }
     }
 
     run(sql: string, parameters?: unknown, callback?: Callback): this {
@@ -132,13 +136,14 @@ export function createAndroidSqliteDriver(): Record<string, any> {
     }
   }
 
-  const driver = {
+  const driver: Record<string, any> = {};
+  Object.assign(driver, {
     Database: AndroidDatabase,
     OPEN_READONLY,
     OPEN_READWRITE,
     OPEN_CREATE,
     OPEN_FULLMUTEX,
-    verbose() { return driver; }
-  };
+    verbose: () => driver
+  });
   return driver;
 }
