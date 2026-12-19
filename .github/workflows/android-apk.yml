@@ -53,10 +53,10 @@ jobs:
         run: |
           set -euo pipefail
           VERSION="24.22.1-0"
-          ARCHIVE="$RUNNER_TEMP/nodejs-mobile-android-lite-$VERSION.zip"
-          URL="https://github.com/fogtape/nodejs-mobile/releases/download/v$VERSION/nodejs-mobile-android-lite-$VERSION.zip"
+          ARCHIVE="$RUNNER_TEMP/nodejs-mobile-android-$VERSION.zip"
+          URL="https://github.com/fogtape/nodejs-mobile/releases/download/v$VERSION/nodejs-mobile-android-$VERSION.zip"
           curl --fail --location --retry 3 "$URL" --output "$ARCHIVE"
-          echo "87ac319660b9dbff1c3a878d5dec2e15560a42f04d7660c8ddaf87c24627ac82  $ARCHIVE" | sha256sum --check -
+          echo "d6fd9f610fe5d81fede8f0d400c5a62723247725a19831835f15abf4f0604250  $ARCHIVE" | sha256sum --check -
           mkdir -p "$RUNNER_TEMP/nodejs-mobile"
           unzip -q "$ARCHIVE" -d "$RUNNER_TEMP/nodejs-mobile"
           for ABI in arm64-v8a x86_64; do
