@@ -1,3 +1,49 @@
+
+async function testMqttAckPacketPatching() {
+  async function transformChunks(chunks) {
+    const patcher = createMqttPatchStream();
+    const output = [];
+    patcher.on("data", (chunk) => output.push(Buffer.from(chunk)));
+    for (const chunk of chunks) patcher.write(Buffer.from(chunk));
+    patcher.end();
+    await new Promise((resolve, reject) => {
+      patcher.once("end", resolve);
+      patcher.once("error", reject);
+    });
+    return Buffer.concat(output);
+  }
+
+  // Facebook's non-standard PUBACK flag nibble must be normalized.
+  assert.deepEqual(
+    await transformChunks([[0x4f, 0x03, 0x12], [0x34, 0x56]]),
+    Buffer.from([0x40, 0x03, 0x12, 0x34, 0x56]),
+    "PUBACK split across WebSocket chunks is buffered and patched"
+  );
+
+  // Remaining Length itself may be split between WebSocket messages.
+  assert.deepEqual(
+    await transformChunks([[0x9f, 0x80], [0x00, 0x02, 0xaa, 0xbb]]),
+    Buffer.from([0x90, 0x02, 0xaa, 0xbb]),
+    "SUBACK with fragmented Remaining Length is patched"
+  );
+
+  // Multiple complete MQTT frames in one WebSocket message.
+  assert.deepEqual(
+    await transformChunks([[0x2f, 0x02, 0x00, 0x00, 0xbf, 0x00, 0xdf, 0x00]]),
+    Buffer.from([0x20, 0x02, 0x00, 0x00, 0xb0, 0x00, 0xd0, 0x00]),
+    "CONNACK, UNSUBACK and PINGRESP flags are normalized"
+  );
+
+  // Packet types whose flags are meaningful must not be modified.
+  assert.deepEqual(
+    await transformChunks([[0x3a, 0x01, 0x7b, 0x62, 0x02, 0x01, 0x02]]),
+    Buffer.from([0x3a, 0x01, 0x7b, 0x62, 0x02, 0x01, 0x02]),
+    "PUBLISH and PUBREL flags remain untouched"
+  );
+
+  console.log("Facebook MQTT ACK packet patch tests passed.");
+}
+
 "use strict";
 
 const assert = require("node:assert/strict");
@@ -7,12 +53,14 @@ const path = require("node:path");
 const { dispatchAutomaticReceipts, createRealtimeListener, createMarkReadCommand } = require("../dist/index.js");
 const { resolveMarkAsReadTransport } = require("../dist/session/capability-resolver.js");
 const { EventEmitter } = require("node:events");
+const { createMqttPatchStream } = require("../dist/transport/realtime/stream.js");
 
 async function flush() {
   await new Promise((resolve) => setImmediate(resolve));
 }
 
 async function main() {
+  await testMqttAckPacketPatching();
   const calls = [];
   const warnings = [];
   const api = {
