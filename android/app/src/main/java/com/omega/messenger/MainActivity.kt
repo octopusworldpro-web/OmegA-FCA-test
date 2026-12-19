@@ -205,72 +205,65 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(24), dp(24), dp(24), dp(24))
         }
-        content.addView(label("Welcome", 28, ink, true).apply {
+        content.addView(label("Connect your account", 25, ink, true).apply {
             gravity = Gravity.CENTER
-            setPadding(0, dp(20), 0, dp(8))
+            setPadding(0, dp(18), 0, dp(8))
         })
-        content.addView(label("Sign in to connect your Facebook Messenger account.", 14, muted, false).apply {
+        content.addView(label(
+            "Paste a Facebook session cookie from your own signed-in browser. This app does not ask for or store your Facebook password.",
+            14, muted, false
+        ).apply {
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(22))
+            setPadding(0, 0, 0, dp(18))
         })
 
-        val email = EditText(this).apply {
-            hint = "Email or phone number"
-            textSize = 16f
-            setSingleLine(true)
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+        val cookieInput = EditText(this).apply {
+            hint = "c_user=…; xs=…; datr=…"
+            textSize = 14f
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            transformationMethod = android.text.method.PasswordTransformationMethod.getInstance()
+            minLines = 3
+            maxLines = 6
             setTextColor(ink)
             setHintTextColor(muted)
             background = rounded(Color.rgb(242, 244, 248), 14)
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
-        content.addView(email, LinearLayout.LayoutParams(-1, dp(52)))
+        content.addView(cookieInput, LinearLayout.LayoutParams(-1, dp(120)))
 
-        val password = EditText(this).apply {
-            hint = "Facebook password"
-            textSize = 16f
-            setSingleLine(true)
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-            imeOptions = EditorInfo.IME_ACTION_DONE
-            setTextColor(ink)
-            setHintTextColor(muted)
-            background = rounded(Color.rgb(242, 244, 248), 14)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-        }
-        content.addView(password, LinearLayout.LayoutParams(-1, dp(52)).apply {
-            topMargin = dp(12)
-        })
-
-        val status = label(errorText ?: "Your password is used only for this sign-in attempt and is not saved.", 12,
-            if (errorText == null) muted else Color.rgb(190, 55, 55), false).apply {
+        val status = label(
+            errorText ?: "The cookie is sent only to the embedded FCA runtime and saved encrypted with Android Keystore after successful validation.",
+            12, if (errorText == null) muted else Color.rgb(190, 55, 55), false
+        ).apply {
             setPadding(0, dp(14), 0, dp(14))
         }
         content.addView(status)
 
-        val signIn = actionButton("Continue")
+        val signIn = actionButton("Connect")
         content.addView(signIn, LinearLayout.LayoutParams(-1, dp(50)))
         signIn.setOnClickListener {
-            val emailValue = email.text.toString().trim()
-            val passwordValue = password.text.toString()
-            if (emailValue.isBlank() || passwordValue.isBlank()) {
-                status.text = "Enter both your email/phone and password."
+            val cookieValue = cookieInput.text.toString().trim()
+            if (cookieValue.isBlank()) {
+                status.text = "Paste your Facebook session cookie to continue."
                 return@setOnClickListener
             }
             signIn.isEnabled = false
-            signIn.text = "Signing in…"
-            status.text = "Connecting securely to Facebook…"
+            signIn.text = "Connecting…"
+            status.text = "Validating the session with FCA…"
             io.execute {
                 try {
                     val result = FcaBridgeClient.call(
                         "login",
-                        JSONObject().put("email", emailValue).put("password", passwordValue)
+                        JSONObject().put("cookie", cookieValue)
                     )
                     val cookie = result.optString("cookie")
                     val userId = result.optString("userId")
                     if (cookie.isBlank() || userId.isBlank()) throw IOException("Login did not return a reusable session")
                     SessionVault.save(this, cookie, userId)
                     handler.post {
-                        password.setText("")
+                        cookieInput.setText("")
                         sessionUserId = userId
                         showChats()
                         startPolling()
@@ -278,7 +271,7 @@ class MainActivity : Activity() {
                 } catch (error: Exception) {
                     handler.post {
                         signIn.isEnabled = true
-                        signIn.text = "Continue"
+                        signIn.text = "Connect"
                         status.text = safeMessage(error)
                     }
                 }
@@ -286,7 +279,7 @@ class MainActivity : Activity() {
         }
 
         content.addView(label(
-            "This app uses the FCA compatibility layer, not an official Meta app or API. Facebook may require a checkpoint or additional verification.",
+            "Unofficial FCA-based client. It is not a Meta app and does not use Meta's official Messenger API. Never share this session cookie with anyone.",
             11, muted, false
         ).apply {
             setPadding(0, dp(22), 0, 0)
