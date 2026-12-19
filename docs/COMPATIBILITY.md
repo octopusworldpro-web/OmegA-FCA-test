@@ -516,3 +516,16 @@ This section supersedes older statements above that describe the current read-re
 4. Complete the remaining roadmap audits/tests and package/release checks before Beta preparation.
 
 No GoatBot file, deployment, npm release, or live account test was performed as part of this documentation update.
+
+
+### GoatBot AutoSeen toggle bridge — FCA-only integration
+
+**Reference verified:** `nirzon-islam/OmegA-Goatbot`, branch `fca/e2ee-inbox-fix`, file `scripts/cmds/autoseen.js`, blob `060b95bdd67aba012dadaea281be5e9d41581960`.
+
+**FCA implementation:** the realtime listener now checks the existing GoatBot state file at `<process.cwd()>/scripts/cmds/cache/autoseen.json` for native E2EE messages. The persisted `status` value gates FCA's E2EE read receipt on every incoming E2EE message, so an ON/OFF change is picked up without restarting the listener. If the file is absent, FCA preserves its explicit `autoMarkRead` login-option behavior; if the file exists but cannot be read or parsed, the integration fails closed (OFF). Ordinary MQTT receipt behavior is unchanged.
+
+**Scope preserved:** no GoatBot source, command, queue, delay, or cache file was modified. The E2EE delivery ACK remains distinct from the read/Seen receipt. This bridge controls receipt dispatch only; Messenger-visible Seen acceptance still requires live account verification. The bot's delayed AutoSeen queue is not reused for native E2EE events because the bot handler explicitly skips those events.
+
+**Regression coverage:** `test/auto-receipts.test.cjs` now exercises the actual listener with a temporary GoatBot-style root: persisted OFF suppresses E2EE read receipts even when FCA's static option is true; changing the file to ON enables one normalized read receipt.
+
+**Validation boundary:** source and regression test are committed below; a fresh CI run and live Messenger Seen acceptance are still required. No npm publication, deployment, or live account test is claimed.
