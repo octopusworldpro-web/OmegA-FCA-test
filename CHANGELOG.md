@@ -1,3 +1,20 @@
+## [0.2.6-beta.10] - 2026-12-19
+
+### Diagnostics
+
+- Add structured diagnostics to the public `markAsRead` command: `MARK_READ_REQUEST` records the normalized thread ID, requested read state, MQTT connection state, and Page ID availability.
+- Add `MARK_READ_RESULT` diagnostics for the selected Page HTTP or MQTT transport and whether the operation resolved or rejected, including actionable error information on failure.
+- Preserve existing read-receipt transport selection, request payloads, callback behavior, and GoatBot source. No message body/content is logged.
+
+### Validation and release boundary
+
+- This candidate is intended to identify whether GoatBot invokes `api.markAsRead`, which transport FCA selects, and whether that local transport operation succeeds or fails.
+- A resolved local transport operation is not proof that Messenger visibly changes the conversation to Seen. Live Messenger acceptance remains pending.
+- The beta.10 metadata must pass CI on its exact final commit before it is considered release-validated.
+- No npm publication, dist-tag change, Git tag/GitHub release, Railway deployment, or GoatBot source change is included.
+
+---
+
 ## [0.2.6-beta.9] - 2026-12-19
 
 ### Fixed and changed
