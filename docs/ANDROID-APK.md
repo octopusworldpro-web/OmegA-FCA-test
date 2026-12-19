@@ -103,7 +103,7 @@ No feature in this document is considered implemented merely because it is liste
 - GitHub Actions workflow `.github/workflows/android-apk.yml` added to build a debug APK and upload it as a 14-day artifact.
 - Existing FCA CI workflow updated to include branch `messenger` for regression checks.
 - Android CI run #3 succeeded and uploaded `omega-messenger-debug-apk`; debug APK build is verified by GitHub Actions. Device installation and live account acceptance remain untested.
-- No Facebook login, on-device FCA runtime bridge, live MQTT, chat history, send/receive, attachments, or device acceptance test is implemented yet.
+- Embedded Node.js 24 JNI runtime bootstrap and emulator smoke are now present as an integration spike; the candidate runtime is a third-party pre-release and CI verification is pending. Facebook login, production FCA adapter, encrypted session store, live MQTT, chat history, send/receive, attachments, and real-device acceptance are not implemented yet.
 
 ## Repository and CI audit — 2026-12-19
 
@@ -112,7 +112,16 @@ No feature in this document is considered implemented merely because it is liste
 - Android CI run #2 failed in `android-actions/setup-android@v3`: its setup attempted `sdkmanager tools`, and the runner reported `Warning: Failed to find package 'tools'`. Gradle and APK compilation were skipped; no artifact was produced.
 - Commit `21d95cb4fa82407ec0db9db59510df8947c953d5` removes that obsolete setup action and configures the runner's preinstalled Android SDK command-line tools directly. Android CI run #3 was queued after this fix; its result must be checked before declaring the workflow repaired.
 - FCA CI run #1813 completed successfully after the documentation audit commit. This verifies the repository's FCA CI suite for that commit, not Android runtime compatibility.
-- The on-device runtime remains a blocking architecture task: Node.js >=20, `sqlite3`, and Signal native bindings must each be proven to work on supported Android ABIs and packaged in the APK. Do not collect login credentials or advertise live messaging until this bridge and its security boundary are implemented and tested.
+- A Node.js 24.22.1-0 mobile runtime candidate and JNI startup spike have been added. This is a third-party pre-release candidate, not production-verified. The runtime smoke must pass on an emulator and physical device. SQLite/Sequelize and Signal Node-addon compatibility remain separate blockers; do not collect login credentials or advertise live messaging until these dependencies and the security boundary are implemented and tested. See `docs/ANDROID-RUNTIME-COMPATIBILITY.md`.
+
+## Embedded runtime integration spike — 2026-12-20
+
+- Added a JNI bridge that starts Node on a dedicated background thread; it does not run Node on the Android UI thread.
+- Added a Node bootstrap health server bound to loopback and a private status file. It reports runtime versions and built-in SQLite availability without exposing account credentials or cookies.
+- Android CI now downloads the full Node.js 24.22.1-0 mobile archive, verifies its SHA-256, packages `arm64-v8a` and `x86_64` libraries, builds with NDK 27.3, and attempts an API 35 emulator boot smoke.
+- This mobile runtime is a third-party pre-release candidate. It is not accepted as a production dependency until provenance/security review and device validation.
+- SQLite/Sequelize compatibility, Signal E2EE integration, FCA-to-Kotlin bridge, login, realtime messaging, media, notifications, and release signing remain incomplete.
+- Detailed compatibility findings and the exact smoke contract: [ANDROID-RUNTIME-COMPATIBILITY.md](ANDROID-RUNTIME-COMPATIBILITY.md).
 
 ## Verified implementation state
 
@@ -121,8 +130,8 @@ No feature in this document is considered implemented merely because it is liste
 | Android project scaffold | Present | `android/app/build.gradle.kts`, `AndroidManifest.xml` |
 | Messenger-inspired chat home | Presentation only | `MainActivity.kt`; hard-coded placeholders |
 | FCA API source | Present in repository | `src/index.ts` exports auth, MQTT, messages, threads, attachments and E2EE APIs |
-| On-device Node.js >=20 runtime | Blocked / not implemented | No runtime or bridge under `android/` |
-| Android-native SQLite and Signal integration | Unverified / not implemented | No Android ABI integration or device test evidence |
+| On-device Node.js >=20 runtime | In progress; CI pending | Node 24.22.1-0 candidate, JNI bridge and emulator smoke workflow; `docs/ANDROID-RUNTIME-COMPATIBILITY.md` |
+| Android SQLite / Sequelize and Signal integration | Blocked / not implemented | `node:sqlite` does not directly replace Sequelize's `sqlite3` driver; Signal Node addon has no published Android binary. See runtime compatibility audit. |
 | Facebook login and secure session store | Not implemented | No login UI or encrypted session integration |
 | Live chat, receipts, attachments, groups, notifications | Not implemented in Android app | No app-to-FCA adapter or end-to-end tests |
 | Debug APK | CI build verified | Android CI run #3 succeeded; APK SHA-256 `c009a0f86e40e397ac2e24599d5a06815ae0b5290e81f70d06eb9d7c0d384cdc` |
