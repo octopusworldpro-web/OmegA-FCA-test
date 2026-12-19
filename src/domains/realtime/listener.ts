@@ -460,7 +460,7 @@ export function createRealtimeListener(deps: RealtimeListenerDeps) {
             ? (botAutoSeen ?? !!ctx.globalOptions?.autoMarkRead)
             : !!ctx.globalOptions?.autoMarkRead;
           if (isE2EE) {
-            logger(\`AUTOSEEN_DECISION source=\${botAutoSeen === null ? "fca_option" : "goatbot_toggle"} botToggle=\${botAutoSeen === null ? "not_found" : String(botAutoSeen)} enabled=\${autoMarkRead} group=\${Boolean(message.isGroup)} threadJID=\${message.e2eeThreadID || "missing"}\`, "info");
+            logger(`AUTOSEEN_DECISION source=${botAutoSeen === null ? "fca_option" : "goatbot_toggle"} botToggle=${botAutoSeen === null ? "not_found" : String(botAutoSeen)} enabled=${autoMarkRead} group=${Boolean(message.isGroup)} threadJID=${message.e2eeThreadID || "missing"}`, "info");
           }
           dispatchAutomaticReceipts(
             api,
