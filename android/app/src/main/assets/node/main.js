@@ -3,9 +3,9 @@
 const fs = require('node:fs');
 const net = require('node:net');
 const path = require('node:path');
-const { loginAsync, listenMqtt } = require('./omega-fca.cjs');
-
-const runtimeDirectory = process.cwd();
+const runtimeDirectory = process.env.OMEGA_RUNTIME_ROOT || process.cwd();
+try { process.chdir(runtimeDirectory); } catch { }
+const { loginAsync, listenMqtt, ensureDatabaseReady } = require('./omega-fca.cjs');
 const statusPath = process.env.OMEGA_RUNTIME_STATUS_PATH;
 if (!statusPath) throw new Error('OMEGA_RUNTIME_STATUS_PATH was not provided by Android');
 
@@ -209,10 +209,9 @@ const server = net.createServer((socket) => {
   });
 });
 
-server.listen(socketPath, () => {
-  fs.chmodSync(socketPath, 0o600);
+function publishRuntimeStatus(state, extra = {}) {
   const runtimeStatus = {
-    state: 'ready',
+    state,
     node: process.version,
     mobile: process.versions.mobile || null,
     napi: process.versions.napi || null,
@@ -222,10 +221,23 @@ server.listen(socketPath, () => {
       try { return typeof require('node:sqlite').DatabaseSync === 'function'; }
       catch { return false; }
     })(),
-    socketPath
+    socketPath,
+    ...extra
   };
   fs.writeFileSync(statusPath, JSON.stringify(runtimeStatus), { mode: 0o600 });
-});
+}
+
+Promise.resolve()
+  .then(() => ensureDatabaseReady())
+  .then(() => {
+    server.listen(socketPath, () => {
+      fs.chmodSync(socketPath, 0o600);
+      publishRuntimeStatus('ready');
+    });
+  })
+  .catch((error) => {
+    publishRuntimeStatus('error', { message: safeError(error) });
+  });
 
 process.on('exit', () => {
   try { fs.unlinkSync(socketPath); } catch { }
