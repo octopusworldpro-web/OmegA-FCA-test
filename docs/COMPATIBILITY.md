@@ -693,3 +693,22 @@ This section supersedes the earlier E2EE group thread-ID normalization descripti
 **Regression coverage:** `test/auto-receipts.test.cjs` now verifies fragmented PUBACK and SUBACK frames, multiple ACK/control frames in one chunk, and that PUBLISH/PUBREL flags are not modified.
 
 **Evidence boundary:** this closes a concrete MQTT transport compatibility gap found by comparing AL-FCA and additional public FCA code. It does not by itself prove this was the sole cause of Messenger Seen not updating, nor does a local MQTT PUBACK prove Messenger applied the read state. Node.js 20/22 CI and a fresh live Messenger Seen acceptance test remain required. No npm publication, Git tag/release, Railway deployment, or GoatBot source change is included.
+
+
+### Serial investigation — step 2d: Facebook MQTT ACK fixed-header compatibility
+
+**Reference comparison:** AL-FCA, ST-FCA and Xrahat-BoT include an MQTT patch stream between the WebSocket input and MQTT parser. Their transform normalizes Facebook's non-standard reserved flag bits for ACK/control packet types. The inspected implementations also use the same `/mark_thread` topic and `{ threadID, mark: "read", state: true }` QoS 1 payload for ordinary user sessions; Page sessions use the legacy HTTP read-status route. No evidence justified replacing OmegA-FCA's existing read-receipt payload or transport selection.
+
+**OmegA-FCA change:**
+
+- Add a frame-aware transform for CONNACK, PUBACK, SUBACK, UNSUBACK and PINGRESP fixed headers.
+- Buffer incomplete MQTT headers, Remaining Length fields and packet bodies across arbitrary WebSocket chunks; process multiple complete MQTT packets from one chunk.
+- Preserve PUBLISH/PUBREL flags because those bits carry meaningful protocol semantics.
+- Forward transform errors to the realtime stream and reject malformed Remaining Length encodings.
+- Add regression tests for fragmented PUBACK bodies, fragmented SUBACK headers, multiple control frames, and preservation of PUBLISH/PUBREL flags.
+
+**Commits:** `392852bec7d599b1af1d0412f2a4bcf282d0f7af`, `ac53f304bb451f6306ef70b3dab3b92191a79e3e`, `f6ec46f3de610692dad6171a21159102310c0022`, `b09af46b13a77e3033fa4b4787579defc63dd918`, `0558ea87f759816217b5f3b3f876ff39b9ce93f8`.
+
+**CI evidence:** source/test head `0558ea87f759816217b5f3b3f876ff39b9ce93f8` passed GitHub Actions run `50517853195` on Node.js 20 and 22, including build/tests, TypeScript, lint, package dry-run, security/dependency audit, and SQLite native source build. The subsequent beta.11 metadata commit requires a fresh exact-commit CI run.
+
+**Evidence boundary:** the transform fixes a verified MQTT parser compatibility gap; it does not prove Messenger server acceptance or visible Seen state. Live Messenger Seen acceptance remains pending. No GoatBot source, npm publication, tag, GitHub release or Railway deployment was changed.
