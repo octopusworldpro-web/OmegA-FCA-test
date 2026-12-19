@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { dispatchAutomaticReceipts, createRealtimeListener, createMarkReadCommand } = require("../dist/index.js");
-const { resolveMarkAsReadTransport } = require("../dist/session/capability-resolver.js");
+const { resolveMarkAsReadTransport } = require("../dist/index.js");
 const { EventEmitter } = require("node:events");
 const { createMqttPatchStream } = require("../dist/transport/realtime/stream.js");
 
