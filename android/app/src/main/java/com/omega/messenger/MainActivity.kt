@@ -32,6 +32,10 @@ class MainActivity : Activity() {
             layoutParams = ViewGroup.LayoutParams(-1, -1)
         }
         root.addView(header())
+        val runtimeStatus = label("Starting embedded Node.js runtime…", 11, muted, false).apply {
+            setPadding(dp(18), 0, dp(18), dp(8))
+        }
+        root.addView(runtimeStatus)
         root.addView(searchBox())
         root.addView(stories())
         root.addView(sectionTitle("Messages"))
@@ -48,6 +52,7 @@ class MainActivity : Activity() {
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(bottomBar())
         setContentView(root)
+        NodeRuntime.start(this) { status -> runtimeStatus.text = status }
     }
 
     private fun header(): View {
