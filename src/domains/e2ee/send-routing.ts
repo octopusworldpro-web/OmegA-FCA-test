@@ -34,6 +34,14 @@ function hasMeaningfulMetadata(value: unknown): boolean {
   return true;
 }
 
+function toMediaChunkBuffer(chunk: unknown): Buffer {
+  if (Buffer.isBuffer(chunk)) return Buffer.from(chunk);
+  if (typeof chunk === "string") return Buffer.from(chunk);
+  if (chunk instanceof Uint8Array) return Buffer.from(chunk);
+  if (chunk instanceof ArrayBuffer) return Buffer.from(chunk);
+  throw new TypeError("E2EE media attachment stream yielded an unsupported chunk type");
+}
+
 async function readMediaBytes(input: unknown): Promise<Buffer> {
   if (Buffer.isBuffer(input)) return Buffer.from(input);
   if (input instanceof Uint8Array) return Buffer.from(input);
@@ -46,7 +54,7 @@ async function readMediaBytes(input: unknown): Promise<Buffer> {
     const stream = input as NodeJS.ReadableStream & AsyncIterable<unknown>;
     if (typeof stream[Symbol.asyncIterator] === "function") {
       const chunks: Buffer[] = [];
-      for await (const chunk of stream) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array));
+      for await (const chunk of stream) chunks.push(toMediaChunkBuffer(chunk));
       const result = Buffer.concat(chunks);
       if (result.length) return result;
       throw new Error("E2EE media attachment stream is empty");
@@ -54,7 +62,7 @@ async function readMediaBytes(input: unknown): Promise<Buffer> {
     if (typeof stream.on === "function" && typeof stream.pipe === "function") {
       const chunks: Buffer[] = [];
       await new Promise<void>((resolve, reject) => {
-        stream.on("data", (chunk: unknown) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array)));
+        stream.on("data", (chunk: unknown) => chunks.push(toMediaChunkBuffer(chunk)));
         stream.once("end", resolve);
         stream.once("error", reject);
       });
