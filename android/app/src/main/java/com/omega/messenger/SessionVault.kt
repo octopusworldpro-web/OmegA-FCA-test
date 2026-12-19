@@ -27,6 +27,13 @@ object SessionVault {
         return KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
     }
 
+    private fun getExistingKey(): SecretKey {
+        val existing = keyStore().getKey(KEY_ALIAS, null)
+            ?: throw IllegalStateException("Android Keystore session key is missing")
+        return existing as? SecretKey
+            ?: throw IllegalStateException("Android Keystore session key has an invalid type")
+    }
+
     private fun getOrCreateKey(): SecretKey {
         val store = keyStore()
         val existing = store.getKey(KEY_ALIAS, null)
@@ -106,7 +113,7 @@ object SessionVault {
             val iv = bytes.copyOfRange(2, 2 + ivLength)
             val ciphertext = bytes.copyOfRange(2 + ivLength, bytes.size)
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
+            cipher.init(Cipher.DECRYPT_MODE, getExistingKey(), GCMParameterSpec(128, iv))
             val plain = cipher.doFinal(ciphertext)
             try {
                 val json = JSONObject(String(plain, Charsets.UTF_8))
