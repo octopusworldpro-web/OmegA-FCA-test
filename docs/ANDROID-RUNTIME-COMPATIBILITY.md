@@ -1,0 +1,63 @@
+# Android Runtime Compatibility Spike
+
+## Scope
+
+This document records the first on-device Node runtime integration experiment for the standalone OmegA Messenger APK. It does not claim that FCA login or Messenger messaging is operational.
+
+## Selected runtime candidate
+
+- Runtime project: `fogtape/nodejs-mobile`
+- Candidate tag: `v24.22.1-0`
+- Upstream Node version: `v24.22.1`
+- Candidate status: **pre-release mobile build**, not an official Node.js Android distribution.
+- Android archive: `nodejs-mobile-android-24.22.1-0.zip`
+- SHA-256: `d6fd9f610fe5d81fede8f0d400c5a62723247725a19831835f15abf4f0604250`
+- Runtime flavor: full. The lite flavor omits `node:sqlite`; full is required for the planned SQLite compatibility investigation.
+- ABIs packaged in this app spike: `arm64-v8a` and `x86_64`.
+- Android toolchain: NDK `27.3.13750724`, CMake `3.22.1`, JDK 17, Gradle 8.13.
+
+The archive is downloaded during CI, checksum-verified, and not committed to Git. CI extracts `libnode.so` and the Node headers, then builds a small JNI bridge around `node::Start`. The Node event loop runs on a background thread, not on Android's UI thread.
+
+## Runtime smoke
+
+The Android app copies `android/app/src/main/assets/node/main.js` into its private app storage and starts the embedded runtime. The script:
+
+- records Node, mobile-build, N-API, platform, and architecture versions;
+- checks whether `node:sqlite` is present;
+- starts an HTTP health endpoint bound only to `127.0.0.1` on an ephemeral port;
+- writes a status record to app-private storage.
+
+The Android workflow builds both supported ABIs and launches the APK in an x86_64 API 35 emulator. The workflow passes this stage only when the app logs `OMEGA_NODE_RUNTIME_READY`. A green build alone is not proof of runtime boot; the emulator smoke must pass.
+
+## Known blockers after the runtime spike
+
+1. **Sequelize SQLite driver:** FCA initializes Sequelize with the `sqlite` dialect. The FCA package currently declares `sqlite3`, whose published prebuilt binaries do not include Android. The presence of Node's built-in `node:sqlite` does not automatically satisfy Sequelize's `sqlite3` driver contract. A compatibility adapter or Android N-API build is still required and must pass the existing FCA database tests.
+2. **Signal Node addon:** FCA's E2EE adapter consumes `@signalapp/libsignal-client`. Signal's published Node package supplies Windows, macOS, and Debian-flavored Linux binaries, not Android N-API binaries. Android's official `libsignal-android` library is a separate Java/JNI API and is not a drop-in replacement for the Node package. A tested bridge/adapter is still required before E2EE can be enabled.
+3. **FCA integration:** no production Node-to-Kotlin request/event bridge, credential entry flow, encrypted session store, or account identity flow is considered complete by this spike.
+4. **Messenger acceptance:** real login, MQTT event receiving, send/receive, read/delivery receipts, group conversations, attachments, notifications, reconnect, and E2EE interoperability still need end-to-end tests.
+5. **Runtime supply chain:** the selected mobile runtime is a pre-release build from a third-party fork. It is a compatibility candidate only; do not use it for a public release until provenance, maintenance, security, licensing, reproducible build, and physical-device validation have been reviewed.
+
+## Security rules
+
+- Never put credentials, cookies, AppState, access tokens, or encryption keys in the health endpoint, status file, or logcat.
+- Keep the local bridge bound to loopback only; never expose it on `0.0.0.0`.
+- Store session secrets only in Android Keystore-backed encrypted storage once the login implementation exists.
+- Do not enable FCA login until the runtime, database driver, session boundary, and recovery behavior are validated.
+
+## Evidence policy
+
+Status values are not upgraded to Verified from source inspection alone. Required evidence:
+
+| Area | Evidence required |
+|---|---|
+| Node runtime packaging | Archive checksum, APK contents, ABI checks |
+| Node runtime boot | Emulator boot smoke and physical-device smoke |
+| SQLite | Android driver integration plus FCA persistence tests |
+| Signal | Android implementation parity plus known-answer/interoperability tests |
+| FCA login | Account identity, cookie/session validation, logout and expiry tests |
+| Messaging | Real account send/receive and MQTT reconnect acceptance |
+| Release | Signed APK, repeatable build, checksum, install/upgrade test |
+
+## Current status
+
+The JNI bridge and health-smoke source have been added to the `messenger` branch. CI is configured to download and verify the runtime candidate, build the APK, and boot it in an emulator. Until that run passes, runtime boot remains **Pending verification**. The application is not yet a complete Messenger client.
