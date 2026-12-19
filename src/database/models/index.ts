@@ -4,6 +4,7 @@ import { Sequelize, Transaction } from "sequelize";
 
 import initThreadModel from "./thread";
 import initUserModel from "./user";
+import { createAndroidSqliteDriver } from "../android-sqlite-driver";
 
 type ModelsRecord = Record<string, Loose> & {
   sequelize?: Sequelize | null;
@@ -14,6 +15,8 @@ type ModelsRecord = Record<string, Loose> & {
 
 let sequelize: Sequelize | null = null;
 let models: ModelsRecord = {};
+const isEmbeddedMobileNode = Boolean((process.versions as Record<string, string>).mobile);
+const androidSqliteDriver = isEmbeddedMobileNode ? createAndroidSqliteDriver() : undefined;
 
 function ensureDatabaseDirectory() {
   const databasePath = path.join(process.cwd(), "Fca_Database");
@@ -34,6 +37,7 @@ try {
 
   sequelize = new Sequelize({
     dialect: "sqlite",
+    dialectModule: androidSqliteDriver,
     storage: path.join(databasePath, "database.sqlite"),
     logging: false,
     pool: {
