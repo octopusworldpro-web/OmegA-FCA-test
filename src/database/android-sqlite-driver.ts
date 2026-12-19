@@ -26,7 +26,7 @@ function invoke(statement: any, method: "run" | "all" | "get", parameters: unkno
  * by the Android Node 24 runtime; desktop FCA continues to use sqlite3.
  */
 export function createAndroidSqliteDriver(): Record<string, any> {
-  const requireFromRuntime = createRequire(path.resolve(process.cwd(), "package.json"));
+  const requireFromRuntime = createRequire(path.resolve(process.env.OMEGA_RUNTIME_ROOT || process.cwd(), "package.json"));
   const { DatabaseSync } = requireFromRuntime("node:sqlite");
 
   class AndroidDatabase extends EventEmitter {
