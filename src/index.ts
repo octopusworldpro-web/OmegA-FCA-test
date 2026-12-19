@@ -13,6 +13,7 @@ export {
 export { login as default } from "./core/auth";
 export { createDefaultContext, createFcaState, createApiFacade } from "./core/state";
 export { createAndroidSqliteDriver } from "./database/android-sqlite-driver";
+export { ensureDatabaseReady } from "./database/models";
 export { createRequestHelper } from "./core/request";
 export { listenMqtt } from "./core/mqtt";
 export { createGetSeqID } from "./transport/realtime/get-seq-id";
