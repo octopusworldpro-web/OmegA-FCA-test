@@ -11,6 +11,12 @@ export interface MarkReadCommandDeps {
   logError?: (scope: string, error: Loose) => void;
 }
 
+function normalizeReadThreadID(threadID: string): string {
+  const value = String(threadID ?? "").trim();
+  const match = value.match(/^(\d+)(?:[.:]\d+)?@(?:msgr|g\.us)$/i);
+  return match ? match[1] : value;
+}
+
 export function createMarkReadCommand(deps: MarkReadCommandDeps) {
   const { defaultFuncs, ctx, logError } = deps;
 
@@ -24,6 +30,7 @@ export function createMarkReadCommand(deps: MarkReadCommandDeps) {
         ? ensureNodeCallback(read as NodeStyleCallback<null>)
         : ensureNodeCallback(callback);
     const shouldRead = typeof read === "boolean" ? read : true;
+    const normalizedThreadID = normalizeReadThreadID(threadID);
 
     try {
       const transport = resolveMarkAsReadTransport(ctx);
@@ -32,7 +39,7 @@ export function createMarkReadCommand(deps: MarkReadCommandDeps) {
         const resData = await changeReadStatusViaMercury({
           defaultFuncs,
           ctx,
-          threadID,
+          threadID: normalizedThreadID,
           read: shouldRead
         });
 
@@ -54,7 +61,7 @@ export function createMarkReadCommand(deps: MarkReadCommandDeps) {
         client: ctx.mqttClient as Loose,
         topic: "/mark_thread",
         payload: {
-          threadID,
+          threadID: normalizedThreadID,
           mark: "read",
           state: shouldRead
         },
