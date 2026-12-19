@@ -671,3 +671,14 @@ This section supersedes the earlier E2EE group thread-ID normalization descripti
 **Purpose:** the next runtime log can distinguish (a) GoatBot never calling `api.markAsRead`, (b) the command choosing the wrong transport, (c) MQTT being disconnected, and (d) the local publish/HTTP request failing. A resolved MQTT publish remains local transport evidence only, not proof of Messenger-visible Seen.
 
 **Validation boundary:** source change committed; CI and live Messenger Seen acceptance must be checked separately. No release or deployment is performed here.
+
+
+## Beta.10 candidate report — 2026-12-19
+
+- Package candidate: `0.2.6-beta.10` on `investigation/autoseen/logout`.
+- Adds structured diagnostics directly to public `markAsRead`: `MARK_READ_REQUEST` records the normalized thread ID, requested read state, MQTT connected state, and Page ID presence.
+- `MARK_READ_RESULT` records the selected Page HTTP or MQTT transport and whether it resolved or rejected. Rejections include error information and are also sent through the existing FCA error logger.
+- Existing transport behavior, payloads, callback semantics, and GoatBot source remain unchanged. Message body/content is not logged.
+- The diagnostics are designed to separate a missing GoatBot API invocation from transport selection, disconnected MQTT, and local transport failure.
+- A resolved local publish/HTTP operation is not proof of Messenger-visible Seen. The next acceptance step requires deploying the published candidate through the existing GoatBot runtime, sending a fresh inbound message, and inspecting both markers alongside the visible Messenger state.
+- No npm publication, Git tag/GitHub release, Railway deployment, GoatBot source change, or live account acceptance is claimed by this candidate metadata.
