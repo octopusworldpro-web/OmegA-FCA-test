@@ -20,21 +20,22 @@ The archive is downloaded during CI, checksum-verified, and not committed to Git
 
 ## Runtime smoke
 
-The Android app copies `android/app/src/main/assets/node/main.js` into its private app storage and starts the embedded runtime. The script:
+The Android app copies `main.js` and the FCA bundle into its private app storage and starts the embedded runtime. The JNI layer sets `OMEGA_RUNTIME_STATUS_PATH`, `HOME`, and `TMPDIR`. The script:
 
 - records Node, mobile-build, N-API, platform, and architecture versions;
 - checks whether `node:sqlite` is present;
-- starts an HTTP health endpoint bound only to `127.0.0.1` on an ephemeral port;
-- writes a status record to app-private storage.
+- starts a JSON-line RPC server on an app-private Unix-domain socket with filesystem permissions `0600`;
+- exposes login, thread-list, message-history, send, mark-read, event-poll, and logout methods through that local socket;
+- writes a status record to app-private storage. Session cookies are returned only to the Kotlin app and stored using Android Keystore AES-GCM; the RPC server does not write credentials to logs or its status file.
 
-The Android workflow builds both supported ABIs and launches the APK in an x86_64 API 35 emulator. The workflow passes this stage only when the app logs `OMEGA_NODE_RUNTIME_READY`. A green build alone is not proof of runtime boot; the emulator smoke must pass.
+The Android workflow builds both supported ABIs and launches the APK in an x86_64 API 35 emulator. The JNI bridge is compiled with C++20 because Node 24 headers use concepts. The workflow passes this stage only when the app logs `OMEGA_NODE_RUNTIME_READY`. A green build alone is not proof of runtime boot; the emulator smoke must pass.
 
 ## Known blockers after the runtime spike
 
 1. **Sequelize SQLite driver:** FCA initializes Sequelize with the `sqlite` dialect. The FCA branch now contains an Android-only adapter that maps Sequelize v6's callback-shaped `sqlite3` calls to Node 24's built-in `node:sqlite`; desktop FCA continues using the existing `sqlite3` driver. Focused adapter and Sequelize model/transaction integration tests now pass in the Node 22 CI test stage using built-in `node:sqlite`. Android Node 24 runtime validation and full FCA persistence/realtime acceptance remain pending.
 2. **Signal Node addon:** FCA's E2EE adapter consumes `@signalapp/libsignal-client`. Signal's published Node package supplies Windows, macOS, and Debian-flavored Linux binaries, not Android N-API binaries. Android's official `libsignal-android` library is a separate Java/JNI API and is not a drop-in replacement for the Node package. A tested bridge/adapter is still required before E2EE can be enabled.
-3. **FCA integration:** no production Node-to-Kotlin request/event bridge, credential entry flow, encrypted session store, or account identity flow is considered complete by this spike.
-4. **Messenger acceptance:** real login, MQTT event receiving, send/receive, read/delivery receipts, group conversations, attachments, notifications, reconnect, and E2EE interoperability still need end-to-end tests.
+3. **FCA integration:** the app-private Node-to-Kotlin RPC bridge, login screen, Android Keystore session vault, and account identity response now have source implementations. They remain unverified until emulator boot and real-account acceptance tests pass.
+4. **Messenger acceptance:** real login, MQTT event receiving, send/receive, read/delivery receipts, group conversations, attachment upload/download, notifications, reconnect, and E2EE interoperability still need end-to-end tests. E2EE is explicitly disabled in the current Android bridge.
 5. **Runtime supply chain:** the selected mobile runtime is a pre-release build from a third-party fork. It is a compatibility candidate only; do not use it for a public release until provenance, maintenance, security, licensing, reproducible build, and physical-device validation have been reviewed.
 
 ## Security rules
