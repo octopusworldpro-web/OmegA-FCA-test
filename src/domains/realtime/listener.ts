@@ -459,9 +459,7 @@ export function createRealtimeListener(deps: RealtimeListenerDeps) {
           const autoMarkRead = isE2EE
             ? (botAutoSeen ?? !!ctx.globalOptions?.autoMarkRead)
             : !!ctx.globalOptions?.autoMarkRead;
-          if (isE2EE) {
-            logger(`AUTOSEEN_DECISION source=${botAutoSeen === null ? "fca_option" : "goatbot_toggle"} botToggle=${botAutoSeen === null ? "not_found" : String(botAutoSeen)} enabled=${autoMarkRead} group=${Boolean(message.isGroup)} threadJID=${message.e2eeThreadID || "missing"}`, "info");
-          }
+          logger(`AUTOSEEN_DECISION event=${message.type} source=${isE2EE ? (botAutoSeen === null ? "fca_option" : "goatbot_toggle") : "fca_option"} botToggle=${isE2EE ? (botAutoSeen === null ? "not_found" : String(botAutoSeen)) : "not_applicable"} enabled=${autoMarkRead} transport=${isE2EE ? "e2ee_inbox" : "mqtt"} group=${Boolean(message.isGroup)} threadID=${isE2EE ? (message.e2eeThreadID || "missing") : (message.threadID || "missing")}`, "info");
           dispatchAutomaticReceipts(
             api,
             {
@@ -487,11 +485,16 @@ export function createRealtimeListener(deps: RealtimeListenerDeps) {
       const previousE2EEBridge = ctx._e2eeInboxDetach;
       if (typeof previousE2EEBridge === "function") previousE2EEBridge();
       const messenger = api.e2ee && api.e2ee.messenger;
+      logger(`E2EE_INBOX_BRIDGE_ATTACH available=${Boolean(messenger && typeof messenger.on === "function")} messengerPresent=${Boolean(messenger)}`, messenger && typeof messenger.on === "function" ? "info" : "warn");
       detachE2EEInbox = attachE2EEInboxBridge(
         messenger,
         (event) => {
           // Match the ordinary NewMessage self-listen guard before dispatch.
-          if (!ctx.globalOptions?.selfListen && String(event.senderID) === String(ctx.userID)) return;
+          if (!ctx.globalOptions?.selfListen && String(event.senderID) === String(ctx.userID)) {
+            logger(`E2EE_INBOX_CALLBACK_SKIP reason=self_listen_disabled group=${Boolean(event.isGroup)} threadID=${event.e2eeThreadID || event.threadID}`, "info");
+            return;
+          }
+          logger(`E2EE_INBOX_CALLBACK_DISPATCH group=${Boolean(event.isGroup)} threadID=${event.e2eeThreadID || event.threadID}`, "info");
           if (!(ctx._e2eeInboxThreadIds instanceof Set)) ctx._e2eeInboxThreadIds = new Set<string>();
           ctx._e2eeInboxThreadIds.add(String(event.threadID));
           if (typeof ctx._updateThreadFromMessage === "function") {
