@@ -98,6 +98,16 @@ jobs:
         working-directory: android
         run: gradle --no-daemon assembleDebug
 
+      # Publish the compiled APK before the optional emulator smoke test.
+      # A hosted-emulator boot failure must not discard a successfully built APK.
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: omega-messenger-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Boot app and verify embedded Node.js on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -118,11 +128,3 @@ jobs:
             adb logcat -d -s OmegANodeRuntime:E
             echo "Embedded Node.js runtime did not become ready on emulator"
             exit 1
-
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: omega-messenger-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 14
