@@ -1,23 +1,93 @@
 package com.omega.messenger
 
+import android.Manifest
 import android.app.Activity
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.database.Cursor
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.OpenableColumns
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : Activity() {
     private val ink = Color.rgb(20, 27, 45)
     private val muted = Color.rgb(112, 121, 140)
     private val blue = Color.rgb(0, 132, 255)
     private val page = Color.WHITE
+    private val io = Executors.newSingleThreadExecutor()
+    private val handler = Handler(Looper.getMainLooper())
+    private val pollInFlight = AtomicBoolean(false)
+
+    private lateinit var root: LinearLayout
+    private lateinit var runtimeStatus: TextView
+    private var sessionUserId = ""
+    private var selectedThreadId = ""
+    private var selectedThreadName = ""
+    private var latestEventId = 0L
+    private var foreground = true
+    private var polling = false
+    private var threadItems = JSONArray()
+    private var threadListContainer: LinearLayout? = null
+    private var messageListContainer: LinearLayout? = null
+    private var messageScroll: ScrollView? = null
+    private var searchQuery = ""
+    private var pendingAttachment: Uri? = null
+    private var composer: EditText? = null
+
+    private val eventPoll = object : Runnable {
+        override fun run() {
+            if (!polling) return
+            if (pollInFlight.compareAndSet(false, true)) {
+                io.execute {
+                    try {
+                        val response = FcaBridgeClient.call("events", JSONObject().put("after", latestEventId))
+                        val incoming = response.optJSONArray("events") ?: JSONArray()
+                        val latest = response.optLong("latestId", latestEventId)
+                        handler.post {
+                            latestEventId = maxOf(latestEventId, latest)
+                            if (incoming.length() > 0) {
+                                refreshThreads()
+                                if (selectedThreadId.isNotBlank()) refreshMessages(selectedThreadId)
+                                if (!foreground) showIncomingNotifications(incoming)
+                            }
+                        }
+                    } catch (_: Exception) {
+                        // A temporary local bridge interruption is retried on the next poll.
+                    } finally {
+                        pollInFlight.set(false)
+                    }
+                }
+            }
+            handler.postDelayed(this, 2500)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -26,89 +96,527 @@ class MainActivity : Activity() {
         window.decorView.systemUiVisibility =
             View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
 
-        val root = LinearLayout(this).apply {
+        root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(page)
             layoutParams = ViewGroup.LayoutParams(-1, -1)
         }
-        root.addView(header())
-        val runtimeStatus = label("Starting embedded Node.js runtime…", 11, muted, false).apply {
-            setPadding(dp(18), 0, dp(18), dp(8))
+        runtimeStatus = label("Starting embedded Node.js runtime…", 11, muted, false).apply {
+            setPadding(dp(18), dp(4), dp(18), dp(8))
         }
-        root.addView(runtimeStatus)
-        root.addView(searchBox())
-        root.addView(stories())
-        root.addView(sectionTitle("Messages"))
-        val scroll = ScrollView(this).apply { isFillViewport = true }
-        val list = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), 0, dp(16), dp(12))
-        }
-        list.addView(chatRow("N", "NirZon", "Welcome to OmegA Messenger", "Now", true))
-        list.addView(chatRow("R", "Riya", "Your conversations will appear here", "", false))
-        list.addView(chatRow("F", "Family Group", "Group messages will appear here", "", false))
-        list.addView(chatRow("B", "Best Friends", "Stay connected with your people", "", false))
-        scroll.addView(list)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(bottomBar())
         setContentView(root)
-        NodeRuntime.start(this) { status -> runtimeStatus.text = status }
+        showLoading()
+        createNotificationChannel()
+        requestNotificationPermissionIfNeeded()
+
+        NodeRuntime.start(this) { status ->
+            runtimeStatus.text = status
+            if (status.contains("FCA bridge ready")) restoreOrShowLogin()
+            else if (status.contains("failed", ignoreCase = true) ||
+                status.contains("missing", ignoreCase = true) ||
+                status.contains("unavailable", ignoreCase = true)) {
+                showLogin(status)
+            }
+        }
     }
 
-    private fun header(): View {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(18), dp(18), dp(18), dp(12))
-        }
-        row.addView(label("Chats", 30, ink, true), LinearLayout.LayoutParams(0, -2, 1f))
-        row.addView(circle("✎", blue, 44, 21), LinearLayout.LayoutParams(dp(44), dp(44)))
-        return row
+    override fun onStart() {
+        super.onStart()
+        foreground = true
     }
 
-    private fun searchBox(): View {
-        val box = LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), 0, dp(14), 0)
-            background = rounded(Color.rgb(242, 244, 248), 24)
+    override fun onStop() {
+        foreground = false
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        polling = false
+        handler.removeCallbacks(eventPoll)
+        io.shutdown()
+        super.onDestroy()
+    }
+
+    private fun showLoading() {
+        root.removeAllViews()
+        root.addView(header("OmegA Messenger", null))
+        root.addView(runtimeStatus)
+        root.addView(label("Preparing your private Messenger runtime…", 15, muted, false).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(20), dp(40), dp(20), dp(40))
+        }, LinearLayout.LayoutParams(-1, 0, 1f))
+    }
+
+    private fun restoreOrShowLogin() {
+        io.execute {
+            try {
+                val stored = SessionVault.load(this)
+                if (stored == null) {
+                    handler.post { showLogin(null) }
+                    return@execute
+                }
+                val response = FcaBridgeClient.call(
+                    "login",
+                    JSONObject().put("cookie", stored.cookie)
+                )
+                val userId = response.optString("userId")
+                handler.post {
+                    sessionUserId = userId
+                    showChats()
+                    startPolling()
+                }
+            } catch (error: Exception) {
+                handler.post { showLogin("Session restore failed: ${safeMessage(error)}") }
+            }
         }
-        box.addView(label("⌕", 22, muted, true))
-        box.addView(EditText(this).apply {
-            hint = "Search"
+    }
+
+    private fun showLogin(errorText: String?) {
+        polling = false
+        handler.removeCallbacks(eventPoll)
+        selectedThreadId = ""
+        root.removeAllViews()
+        root.addView(header("OmegA Messenger", null))
+        root.addView(runtimeStatus)
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(24), dp(24), dp(24), dp(24))
+        }
+        content.addView(label("Welcome", 28, ink, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(20), 0, dp(8))
+        })
+        content.addView(label("Sign in to connect your Facebook Messenger account.", 14, muted, false).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(22))
+        })
+
+        val email = EditText(this).apply {
+            hint = "Email or phone number"
             textSize = 16f
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+            setTextColor(ink)
+            setHintTextColor(muted)
+            background = rounded(Color.rgb(242, 244, 248), 14)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        content.addView(email, LinearLayout.LayoutParams(-1, dp(52)))
+
+        val password = EditText(this).apply {
+            hint = "Facebook password"
+            textSize = 16f
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            imeOptions = EditorInfo.IME_ACTION_DONE
+            setTextColor(ink)
+            setHintTextColor(muted)
+            background = rounded(Color.rgb(242, 244, 248), 14)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        content.addView(password, LinearLayout.LayoutParams(-1, dp(52)).apply {
+            topMargin = dp(12)
+        })
+
+        val status = label(errorText ?: "Your password is used only for this sign-in attempt and is not saved.", 12,
+            if (errorText == null) muted else Color.rgb(190, 55, 55), false).apply {
+            setPadding(0, dp(14), 0, dp(14))
+        }
+        content.addView(status)
+
+        val signIn = actionButton("Continue")
+        content.addView(signIn, LinearLayout.LayoutParams(-1, dp(50)))
+        signIn.setOnClickListener {
+            val emailValue = email.text.toString().trim()
+            val passwordValue = password.text.toString()
+            if (emailValue.isBlank() || passwordValue.isBlank()) {
+                status.text = "Enter both your email/phone and password."
+                return@setOnClickListener
+            }
+            signIn.isEnabled = false
+            signIn.text = "Signing in…"
+            status.text = "Connecting securely to Facebook…"
+            io.execute {
+                try {
+                    val result = FcaBridgeClient.call(
+                        "login",
+                        JSONObject().put("email", emailValue).put("password", passwordValue)
+                    )
+                    val cookie = result.optString("cookie")
+                    val userId = result.optString("userId")
+                    if (cookie.isBlank() || userId.isBlank()) throw IOException("Login did not return a reusable session")
+                    SessionVault.save(this, cookie, userId)
+                    handler.post {
+                        password.setText("")
+                        sessionUserId = userId
+                        showChats()
+                        startPolling()
+                    }
+                } catch (error: Exception) {
+                    handler.post {
+                        signIn.isEnabled = true
+                        signIn.text = "Continue"
+                        status.text = safeMessage(error)
+                    }
+                }
+            }
+        }
+
+        content.addView(label(
+            "This app uses the FCA compatibility layer, not an official Meta app or API. Facebook may require a checkpoint or additional verification.",
+            11, muted, false
+        ).apply {
+            setPadding(0, dp(22), 0, 0)
+        })
+        val scroll = ScrollView(this).apply { addView(content) }
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+    }
+
+    private fun showChats() {
+        selectedThreadId = ""
+        root.removeAllViews()
+        root.addView(header("Chats", "↻") { refreshThreads() })
+        root.addView(runtimeStatus)
+        val search = EditText(this).apply {
+            hint = "Search conversations"
+            textSize = 15f
             setSingleLine(true)
             setTextColor(ink)
             setHintTextColor(muted)
-            background = null
-            isFocusable = false
-            isClickable = false
-            setPadding(dp(8), 0, 0, 0)
-        }, LinearLayout.LayoutParams(-1, dp(46)))
-        return box.apply {
-            val lp = LinearLayout.LayoutParams(-1, dp(46))
-            lp.setMargins(dp(16), dp(4), dp(16), dp(14))
-            layoutParams = lp
+            background = rounded(Color.rgb(242, 244, 248), 24)
+            setPadding(dp(16), 0, dp(16), 0)
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    searchQuery = s?.toString()?.trim().orEmpty()
+                    renderThreadRows()
+                }
+                override fun afterTextChanged(s: Editable?) = Unit
+            })
+        }
+        root.addView(search, LinearLayout.LayoutParams(-1, dp(46)).apply {
+            setMargins(dp(16), dp(8), dp(16), dp(10))
+        })
+        root.addView(sectionTitle("Messages"))
+        val scroll = ScrollView(this).apply { isFillViewport = true }
+        threadListContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), 0, dp(16), dp(16))
+        }
+        scroll.addView(threadListContainer)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(bottomBar())
+        refreshThreads()
+    }
+
+    private fun refreshThreads() {
+        if (sessionUserId.isBlank()) return
+        io.execute {
+            try {
+                val result = FcaBridgeClient.call("threads", JSONObject().put("limit", 60))
+                val items = result.optJSONArray("threads") ?: JSONArray()
+                handler.post {
+                    threadItems = items
+                    renderThreadRows()
+                }
+            } catch (error: Exception) {
+                handler.post { toast("Could not load conversations: ${safeMessage(error)}") }
+            }
         }
     }
 
-    private fun stories(): View {
+    private fun renderThreadRows() {
+        val container = threadListContainer ?: return
+        container.removeAllViews()
+        val query = searchQuery.lowercase()
+        var shown = 0
+        for (index in 0 until threadItems.length()) {
+            val thread = threadItems.optJSONObject(index) ?: continue
+            val id = thread.optString("threadID")
+            if (id.isBlank() || id == "null") continue
+            val participants = thread.optJSONArray("participants") ?: JSONArray()
+            val title = thread.optString("name").takeIf { it.isNotBlank() && it != "null" }
+                ?: participantTitle(participants)
+            val preview = thread.optString("snippet").takeIf { it.isNotBlank() && it != "null" } ?: "No messages yet"
+            if (query.isNotEmpty() && !title.lowercase().contains(query) && !preview.lowercase().contains(query)) continue
+            container.addView(chatRow(title, preview, thread.optInt("unreadCount", 0) > 0) {
+                openConversation(id, title)
+            })
+            shown++
+        }
+        if (shown == 0) {
+            container.addView(label(
+                if (query.isEmpty()) "No conversations were returned for this account." else "No matching conversations.",
+                14, muted, false
+            ).apply { setPadding(dp(8), dp(24), dp(8), dp(24)) })
+        }
+    }
+
+    private fun openConversation(threadId: String, title: String) {
+        selectedThreadId = threadId
+        selectedThreadName = title
+        root.removeAllViews()
+        root.addView(header(title, "‹") { showChats() })
+        root.addView(runtimeStatus)
+        root.addView(label("End-to-end encryption is not enabled in this build.", 11, muted, false).apply {
+            setPadding(dp(16), dp(4), dp(16), dp(8))
+        })
+        val scroll = ScrollView(this).apply { isFillViewport = true }
+        messageListContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(12))
+        }
+        scroll.addView(messageListContainer)
+        messageScroll = scroll
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        val composerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+        }
+        val attach = actionButton("+").apply { textSize = 22f }
+        composerRow.addView(attach, LinearLayout.LayoutParams(dp(46), dp(46)))
+        composer = EditText(this).apply {
+            hint = "Message"
+            textSize = 16f
+            setTextColor(ink)
+            setHintTextColor(muted)
+            background = rounded(Color.rgb(242, 244, 248), 22)
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            minLines = 1
+            maxLines = 4
+        }
+        composerRow.addView(composer, LinearLayout.LayoutParams(0, -2, 1f).apply {
+            setMargins(dp(8), 0, dp(8), 0)
+        })
+        val send = actionButton("➤")
+        composerRow.addView(send, LinearLayout.LayoutParams(dp(46), dp(46)))
+        root.addView(composerRow)
+
+        attach.setOnClickListener { chooseAttachment() }
+        send.setOnClickListener { sendCurrentMessage() }
+        composer?.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEND) {
+                sendCurrentMessage()
+                true
+            } else false
+        }
+        markRead(threadId)
+        refreshMessages(threadId)
+    }
+
+    private fun refreshMessages(threadId: String) {
+        if (threadId != selectedThreadId) return
+        io.execute {
+            try {
+                val result = FcaBridgeClient.call(
+                    "messages",
+                    JSONObject().put("threadId", threadId).put("limit", 50)
+                )
+                val messages = result.optJSONArray("messages") ?: JSONArray()
+                handler.post {
+                    if (threadId == selectedThreadId) renderMessages(messages)
+                }
+            } catch (error: Exception) {
+                handler.post { toast("Could not load messages: ${safeMessage(error)}") }
+            }
+        }
+    }
+
+    private fun renderMessages(messages: JSONArray) {
+        val container = messageListContainer ?: return
+        container.removeAllViews()
+        for (index in 0 until messages.length()) {
+            val message = messages.optJSONObject(index) ?: continue
+            val sender = message.optString("senderID")
+            val mine = sender.isNotBlank() && sender == sessionUserId
+            val body = message.optString("body").takeIf { it != "null" }.orEmpty()
+            val snippet = message.optString("snippet").takeIf { it != "null" }.orEmpty()
+            val text = if (body.isNotBlank()) body else snippet
+            val attachments = message.optJSONArray("attachments")
+            val attachmentCount = attachments?.length() ?: 0
+            if (text.isBlank() && attachmentCount == 0 && message.optString("type") != "message") continue
+
+            val bubble = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(13), dp(9), dp(13), dp(9))
+                background = rounded(if (mine) Color.rgb(224, 240, 255) else Color.rgb(242, 244, 248), 18)
+            }
+            if (text.isNotBlank()) bubble.addView(label(text, 15, ink, false))
+            if (attachmentCount > 0) {
+                bubble.addView(label("📎 $attachmentCount attachment(s)", 13, blue, true).apply {
+                    setPadding(0, dp(4), 0, 0)
+                })
+            }
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = if (mine) Gravity.END else Gravity.START
+                setPadding(0, dp(4), 0, dp(4))
+            }
+            row.addView(bubble, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { width = (resources.displayMetrics.widthPixels * 0.78f).toInt() })
+            container.addView(row)
+        }
+        messageScroll?.post { messageScroll?.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    private fun sendCurrentMessage() {
+        val threadId = selectedThreadId
+        val body = composer?.text?.toString().orEmpty()
+        val attachmentUri = pendingAttachment
+        if (body.isBlank() && attachmentUri == null) return
+        composer?.isEnabled = false
+        io.execute {
+            try {
+                val payload = JSONObject().put("threadId", threadId).put("body", body)
+                if (attachmentUri != null) {
+                    val bytes = contentResolver.openInputStream(attachmentUri)?.use { input ->
+                        val buffer = ByteArray(8192)
+                        val output = java.io.ByteArrayOutputStream()
+                        var total = 0
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            if (total > 20 * 1024 * 1024) throw IOException("Attachment exceeds 20 MB")
+                            output.write(buffer, 0, count)
+                        }
+                        output.toByteArray()
+                    } ?: throw IOException("Could not read selected attachment")
+                    payload.put("attachmentBase64", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
+                    bytes.fill(0)
+                }
+                FcaBridgeClient.call("send", payload)
+                handler.post {
+                    composer?.setText("")
+                    pendingAttachment = null
+                    composer?.isEnabled = true
+                    refreshMessages(threadId)
+                    refreshThreads()
+                }
+            } catch (error: Exception) {
+                handler.post {
+                    composer?.isEnabled = true
+                    toast("Message not sent: ${safeMessage(error)}")
+                }
+            }
+        }
+    }
+
+    private fun markRead(threadId: String) {
+        io.execute {
+            try { FcaBridgeClient.call("markRead", JSONObject().put("threadId", threadId)) }
+            catch (_: Exception) { }
+        }
+    }
+
+    private fun chooseAttachment() {
+        val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+            type = "*/*"
+            addCategory(Intent.CATEGORY_OPENABLE)
+        }
+        startActivityForResult(Intent.createChooser(intent, "Choose a photo, video or file"), REQUEST_ATTACHMENT)
+    }
+
+    @Deprecated("Legacy activity result retained for the minimum dependency footprint")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_ATTACHMENT && resultCode == RESULT_OK) {
+            pendingAttachment = data?.data
+            if (pendingAttachment != null) {
+                toast("Attachment selected. Press send to upload it.")
+                sendCurrentMessage()
+            }
+        }
+    }
+
+    private fun startPolling() {
+        if (polling) return
+        polling = true
+        handler.removeCallbacks(eventPoll)
+        handler.postDelayed(eventPoll, 1500)
+    }
+
+    private fun showIncomingNotifications(items: JSONArray) {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        for (index in 0 until items.length()) {
+            val item = items.optJSONObject(index) ?: continue
+            val event = item.optJSONObject("event") ?: continue
+            if (event.optString("type") != "message") continue
+            val notification = if (Build.VERSION.SDK_INT >= 26) {
+                android.app.Notification.Builder(this, NOTIFICATION_CHANNEL)
+            } else {
+                @Suppress("DEPRECATION")
+                android.app.Notification.Builder(this)
+            }
+            val pending = PendingIntent.getActivity(
+                this, 0, Intent(this, MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            notification
+                .setSmallIcon(android.R.drawable.sym_action_chat)
+                .setContentTitle("New Messenger message")
+                .setContentText("Open OmegA Messenger to view it")
+                .setContentIntent(pending)
+                .setAutoCancel(true)
+            try { manager.notify((item.optLong("id") % Int.MAX_VALUE).toInt(), notification.build()) }
+            catch (_: SecurityException) { return }
+        }
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            val channel = NotificationChannel(
+                NOTIFICATION_CHANNEL,
+                "Messenger messages",
+                NotificationManager.IMPORTANCE_DEFAULT
+            )
+            (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(channel)
+        }
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
+        }
+    }
+
+    private fun logout() {
+        polling = false
+        handler.removeCallbacks(eventPoll)
+        io.execute {
+            try { FcaBridgeClient.call("logout") } catch (_: Exception) { }
+            try { SessionVault.clear(this) } catch (_: Exception) { }
+            handler.post {
+                sessionUserId = ""
+                selectedThreadId = ""
+                showLogin(null)
+            }
+        }
+    }
+
+    private fun header(title: String, action: String?, onAction: (() -> Unit)? = null): View {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), dp(4), dp(14), dp(12))
+            setPadding(dp(18), dp(14), dp(18), dp(10))
         }
-        val entries = listOf("＋" to "Your story", "N" to "NirZon", "R" to "Riya", "F" to "Family", "B" to "Friends")
-        entries.forEachIndexed { index, pair ->
-            val item = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-            }
-            item.addView(circle(pair.first, if (index == 0) Color.rgb(235, 241, 250) else blue, 54, 22))
-            item.addView(label(pair.second, 11, muted, false).apply {
-                gravity = Gravity.CENTER
-                maxLines = 1
-            })
-            row.addView(item, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(label(title, 25, ink, true), LinearLayout.LayoutParams(0, -2, 1f))
+        if (action != null) {
+            val button = actionButton(action)
+            row.addView(button, LinearLayout.LayoutParams(dp(44), dp(42)))
+            button.setOnClickListener { onAction?.invoke() }
+        } else if (sessionUserId.isNotBlank()) {
+            val button = actionButton("⋮")
+            row.addView(button, LinearLayout.LayoutParams(dp(44), dp(42)))
+            button.setOnClickListener { logout() }
         }
         return row
     }
@@ -118,13 +626,16 @@ class MainActivity : Activity() {
             setPadding(dp(18), dp(8), dp(18), dp(8))
         }
 
-    private fun chatRow(initial: String, name: String, preview: String, time: String, online: Boolean): View {
+    private fun chatRow(name: String, preview: String, unread: Boolean, onClick: () -> Unit): View {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(10), 0, dp(10))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onClick() }
         }
-        row.addView(circle(initial, blue, 54, 22), LinearLayout.LayoutParams(dp(54), dp(54)))
+        row.addView(circle(name.take(1).uppercase(), blue, 54, 21), LinearLayout.LayoutParams(dp(54), dp(54)))
         val textColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), 0, dp(8), 0)
@@ -132,14 +643,18 @@ class MainActivity : Activity() {
         textColumn.addView(label(name, 16, ink, true))
         textColumn.addView(label(preview, 13, muted, false).apply { maxLines = 1 })
         row.addView(textColumn, LinearLayout.LayoutParams(0, -2, 1f))
-        val meta = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
-        }
-        if (time.isNotEmpty()) meta.addView(label(time, 11, muted, false))
-        if (online) meta.addView(label("●", 10, Color.rgb(49, 190, 120), true))
-        row.addView(meta)
+        if (unread) row.addView(label("●", 11, blue, true).apply { setPadding(dp(4), 0, dp(4), 0) })
         return row
+    }
+
+    private fun participantTitle(participants: JSONArray): String {
+        val names = mutableListOf<String>()
+        for (index in 0 until participants.length()) {
+            val participant = participants.optJSONObject(index) ?: continue
+            val name = participant.optString("name")
+            if (name.isNotBlank() && name != "null" && participant.optString("userID") != sessionUserId) names.add(name)
+        }
+        return names.take(3).joinToString(", ").ifBlank { "Messenger conversation" }
     }
 
     private fun bottomBar(): View {
@@ -150,23 +665,62 @@ class MainActivity : Activity() {
             elevation = dp(8).toFloat()
             setBackgroundColor(Color.WHITE)
         }
-        listOf("Chats", "People", "Stories", "Settings").forEachIndexed { i, item ->
+        listOf("Chats", "People", "Settings").forEachIndexed { index, item ->
             val col = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
+                setOnClickListener {
+                    when (item) {
+                        "Chats" -> refreshThreads()
+                        "People" -> toast("People directory is not available in this build.")
+                        "Settings" -> showSettings()
+                    }
+                }
             }
-            col.addView(label(listOf("●", "◉", "◎", "⚙")[i], 19, if (i == 0) blue else muted, true))
-            col.addView(label(item, 11, if (i == 0) blue else muted, i == 0))
+            col.addView(label(listOf("●", "◉", "⚙")[index], 19, if (index == 0) blue else muted, true))
+            col.addView(label(item, 11, if (index == 0) blue else muted, index == 0))
             bar.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
         }
         return bar
+    }
+
+    private fun showSettings() {
+        root.removeAllViews()
+        root.addView(header("Settings", "‹") { showChats() })
+        root.addView(runtimeStatus)
+        root.addView(label("Account", 18, ink, true).apply { setPadding(dp(18), dp(18), dp(18), dp(6)) })
+        root.addView(label("Facebook ID: $sessionUserId", 14, muted, false).apply {
+            setPadding(dp(18), dp(4), dp(18), dp(18))
+        })
+        root.addView(label("Session cookies are encrypted with Android Keystore. Passwords are not saved.", 13, muted, false).apply {
+            setPadding(dp(18), dp(4), dp(18), dp(18))
+        })
+        root.addView(label("End-to-end encryption is not yet integrated into this Android build.", 13, muted, false).apply {
+            setPadding(dp(18), dp(4), dp(18), dp(18))
+        })
+        val logoutButton = actionButton("Log out")
+        root.addView(logoutButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
+            setMargins(dp(18), dp(12), dp(18), dp(12))
+        })
+        logoutButton.setOnClickListener { logout() }
+    }
+
+    private fun actionButton(text: String): Button = Button(this).apply {
+        this.text = text
+        textSize = 14f
+        isAllCaps = false
+        setTextColor(Color.WHITE)
+        background = rounded(blue, 24)
+        minHeight = dp(44)
+        minimumHeight = dp(44)
+        stateListAnimator = null
     }
 
     private fun circle(text: String, color: Int, size: Int, textSize: Int): TextView =
         TextView(this).apply {
             this.text = text
             this.textSize = textSize.toFloat()
-            setTextColor(if (color == Color.rgb(235, 241, 250)) blue else Color.WHITE)
+            setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
             typeface = Typeface.DEFAULT_BOLD
             background = GradientDrawable().apply {
@@ -189,5 +743,18 @@ class MainActivity : Activity() {
         cornerRadius = dp(radius).toFloat()
     }
 
+    private fun safeMessage(error: Exception): String =
+        (error.message ?: "Unexpected error").replace(Regex("[\\r\\n]+"), " ").take(300)
+
+    private fun toast(message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    }
+
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    companion object {
+        private const val REQUEST_ATTACHMENT = 7201
+        private const val REQUEST_NOTIFICATIONS = 7202
+        private const val NOTIFICATION_CHANNEL = "omega_messenger_messages"
+    }
 }
