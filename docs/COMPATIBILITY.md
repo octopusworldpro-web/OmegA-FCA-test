@@ -463,3 +463,13 @@ Workflow run: https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs
 **OmegA-FCA boundary:** the current inbox bridge intentionally accepts direct E2EE messages only; it rejects group payloads. Direct E2EE events are routed through the configured FCA automatic read-receipt dispatcher, and `markAsRead` now normalizes supported Messenger JIDs before transport. Group E2EE inbox bridging is not claimed complete. Do not broaden it without verified group event identity, participant semantics, and regression coverage.
 
 **Evidence boundary:** reference source comparison and local regression coverage do not prove Messenger visibly marks a conversation Seen. That still requires authorized live acceptance after all code/CI work.
+
+
+### CI verification — final documentation/reference audit commit
+
+- Commit: `cd27617dee9bc868ea9d1f2f45978c42f7d0319d`.
+- GitHub Actions run #1779: `50485967002`, completed successfully.
+- Node.js 20 and Node.js 22 jobs both passed Build and test, TypeScript check, lint, package dry run, security/dependency audit, and SQLite native source build.
+- This validates the documented reference comparison and the complete source/test tree present at that commit. It does not establish live Messenger-visible Seen acceptance or resolve unrelated runtime errors that require server traces.
+
+Workflow: https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/50485967002
