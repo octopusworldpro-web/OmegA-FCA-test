@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { createMqttConnectionClientId } = require("../dist/transport/realtime/mqtt-connection-id.js");
+const { createMqttConnectionClientId } = require("../dist/index.js");
 
 const first = createMqttConnectionClientId();
 const second = createMqttConnectionClientId();
