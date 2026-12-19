@@ -29,6 +29,23 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Set up Node.js for FCA bundle
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install FCA production and build dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Apply repository native-build compatibility patch
+        run: node scripts/patch-node-gyp-tar8.cjs
+
+      - name: Build and bundle FCA for the embedded Node runtime
+        run: |
+          npm run build
+          npx esbuild src/index.ts --bundle --platform=node --format=cjs --outfile=android/app/src/main/assets/node/omega-fca.cjs --external:sqlite3 --external:@signalapp/libsignal-client
+          test -s android/app/src/main/assets/node/omega-fca.cjs
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
