@@ -383,3 +383,31 @@ The user reports messages are received but conversations do not become Seen. Roo
 - **Confirmed:** E2EE decrypt success; outgoing E2EE router's metadata rejection condition; listener's explicit E2EE automatic-receipt exclusion; GraphQL missing-field guard.
 - **Not yet confirmed:** exact runtime send input fields that trigger the rejection; whether the deployed `autoMarkRead` option is enabled; whether Messenger accepts the outgoing read receipt; raw GraphQL batch response and whether its parser index is wrong; exact FCA npm version installed in Railway.
 - **Not claimed:** any fix, CI pass on the current head, npm publication, deployment, or live acceptance. This section records the work to complete, not completed fixes.
+### Serial fix report — E2EE text metadata and automatic read receipts
+
+**Source changes:**
+
+- `src/domains/e2ee/send-routing.ts`: empty/no-op metadata values (empty object/array/string, null and false) no longer cause a text-only E2EE reply to be rejected. Meaningful attachment, sticker, emoji, location, forwarding or mention payloads remain unsupported by the current text-only transport. Encrypted-thread plaintext fallback remains disabled.
+- `src/domains/realtime/listener.ts`: E2EE direct-message events now enter FCA's configured automatic receipt dispatcher. When `autoMarkRead` is enabled, FCA calls the existing `markAsRead(threadID, true)` path. E2EE delivery receipts are not duplicated through the ordinary MQTT delivery command because the native E2EE stanza already receives its protocol delivery ACK. When `autoMarkRead` is disabled, no read receipt is sent.
+- GoatBot source and its AutoSeen command were not changed. Its separate command-level E2EE skip remains outside this FCA repository; this FCA fix covers the package-level `autoMarkRead` option only. Deployment configuration must enable that option for this path to run.
+
+**Regression coverage added:**
+
+- `test/e2ee-send-routing.test.cjs`: empty `mentions` object, null attachment and empty emoji metadata are accepted with a text body; existing tests continue to require meaningful media/metadata to fail without plaintext fallback.
+- `test/auto-receipts.test.cjs`: an E2EE inbox event with automatic read enabled forwards its normalized direct thread ID to `markAsRead(threadID, true)` and does not send a duplicate MQTT delivery receipt.
+
+**Commits:**
+
+- `63baa9203bdadab99d2a2bcf3c849d9db4211af9` — dispatch configured E2EE read receipts.
+- `0c588cccdf0003b2c3ac1dee2484fcda548fae8c` — ignore empty/no-op metadata in E2EE text replies.
+- `420c373158dd67b5f7d2964d58770542908663ea` — E2EE send-router regression coverage.
+- `7c5f550f964ac2c524f7f3e0bfcbcba813788939` — E2EE automatic read-receipt regression coverage.
+
+**Still unresolved:**
+
+- The exact Railway send input object was not captured, so the newly covered empty-metadata case is a likely safe compatibility fix, not proof that it explains every rejected reply. Meaningful media/mentions still require a dedicated encrypted transport implementation and must not be silently discarded.
+- The read-receipt path is now invoked for FCA `autoMarkRead`, but Messenger-visible Seen acceptance still requires an authorized live test. The deployed `autoMarkRead` setting has not yet been verified. The unchanged GoatBot AutoSeen command continues to skip `isE2EE` events.
+- GraphQL `No message_thread in GraphQL response` remains unresolved until the raw, redacted batch response is available. No speculative response fabrication or batch-index change was made.
+
+**Validation:** source and regression-test commits are present. Focused tests and the full Node 20/22 CI workflow have not yet been verified for this head. No npm publish, deployment or live acceptance is claimed.
+
