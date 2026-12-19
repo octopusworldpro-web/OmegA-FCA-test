@@ -23,17 +23,23 @@ export function dispatchAutomaticReceipts(
   const threadID = message?.threadID == null ? "" : String(message.threadID).trim();
   const readThreadID = message?.e2eeThreadID?.trim() || threadID;
   const messageID = message?.messageID == null ? "" : String(message.messageID).trim();
-  if (!threadID || !readThreadID) return;
+  if (!threadID || !readThreadID) {
+    logger("AUTOSEEN_SKIP reason=missing_thread_id", "warn");
+    return;
+  }
 
   const dispatch = (name: string, operation: () => Loose) => {
+    logger(\`AUTOSEEN_DISPATCH name=\${name} threadID=\${readThreadID} enabled=true\`, "info");
     try {
-      void Promise.resolve().then(operation).catch((error: Loose) => {
+      void Promise.resolve().then(operation).then(() => {
+        logger(\`AUTOSEEN_RESULT name=\${name} threadID=\${readThreadID} result=resolved\`, "info");
+      }).catch((error: Loose) => {
         const detail = error?.message ? String(error.message) : String(error);
-        logger(`Automatic ${name} receipt failed: ${detail}`, "warn");
+        logger(\`AUTOSEEN_RESULT name=\${name} threadID=\${readThreadID} result=rejected error=\${detail}\`, "error");
       });
     } catch (error: Loose) {
       const detail = error?.message ? String(error.message) : String(error);
-      logger(`Automatic ${name} receipt failed: ${detail}`, "warn");
+      logger(\`AUTOSEEN_RESULT name=\${name} threadID=\${readThreadID} result=threw error=\${detail}\`, "error");
     }
   };
 
@@ -41,7 +47,13 @@ export function dispatchAutomaticReceipts(
     dispatch("delivery", () => api.markAsDelivered(threadID, messageID));
   }
 
-  if (options.autoMarkRead && typeof api.markAsRead === "function") {
-    dispatch("read", () => api.markAsRead(readThreadID, true));
+  if (options.autoMarkRead) {
+    if (typeof api.markAsRead === "function") {
+      dispatch("read", () => api.markAsRead(readThreadID, true));
+    } else {
+      logger("AUTOSEEN_SKIP reason=markAsRead_unavailable", "error");
+    }
+  } else {
+    logger("AUTOSEEN_SKIP reason=disabled", "info");
   }
 }
