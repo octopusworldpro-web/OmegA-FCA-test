@@ -317,6 +317,41 @@ async function main() {
     assert.deepEqual(toggleCalls, [["123456789", true]],
       "bot AutoSeen ON must enable one normalized FCA E2EE read receipt");
     await toggleApi.stopListeningAsync();
+
+    // Invalid, malformed and ambiguous persisted states must fail closed.
+    for (const [label, invalidValue] of [
+      ["null", "null"],
+      ["missing status", JSON.stringify({})],
+      ["string status", JSON.stringify({ status: "true" })],
+      ["array", JSON.stringify([true])],
+      ["primitive", "true"],
+      ["malformed JSON", "{invalid"]
+    ]) {
+      fs.writeFileSync(toggleFile, invalidValue);
+      const invalidCalls = [];
+      const invalidMessenger = new EventEmitter();
+      invalidMessenger.flushPendingMessages = () => 0;
+      const invalidApi = {
+        e2ee: { messenger: invalidMessenger },
+        markAsRead: (...args) => { invalidCalls.push(args); }
+      };
+      const invalidCtx = {
+        globalOptions: { autoMarkRead: true, autoMarkDelivery: true, selfListen: true },
+        userID: "self-user", firstListen: true, lastSeqId: "1", mqttClient: null
+      };
+      const invalidListen = attachToggleListener({}, invalidApi, invalidCtx);
+      invalidListen(undefined, { cycleMs: 0 });
+      invalidMessenger.emit("message", {
+        id: "toggle-invalid-" + label,
+        threadId: "123456789@msgr",
+        senderId: "987654321",
+        text: label,
+        timestampMs: Date.now()
+      });
+      await flush();
+      assert.deepEqual(invalidCalls, [], "invalid bot AutoSeen state (" + label + ") must fail closed");
+      await invalidApi.stopListeningAsync();
+    }
   } finally {
     process.chdir(originalCwd);
     fs.rmSync(botRoot, { recursive: true, force: true });
