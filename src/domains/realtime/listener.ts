@@ -455,12 +455,17 @@ export function createRealtimeListener(deps: RealtimeListenerDeps) {
       const originalCallback: ListenerCallback = function (error, message) {
         if (!error && message && (message.type === "message" || message.type === "message_reply")) {
           const isE2EE = "isE2EE" in message && message.isE2EE === true;
+          const botAutoSeen = isE2EE ? readBotAutoSeenToggle() : null;
+          const autoMarkRead = isE2EE
+            ? (botAutoSeen ?? !!ctx.globalOptions?.autoMarkRead)
+            : !!ctx.globalOptions?.autoMarkRead;
+          if (isE2EE) {
+            logger(\`AUTOSEEN_DECISION source=\${botAutoSeen === null ? "fca_option" : "goatbot_toggle"} botToggle=\${botAutoSeen === null ? "not_found" : String(botAutoSeen)} enabled=\${autoMarkRead} group=\${Boolean(message.isGroup)} threadJID=\${message.e2eeThreadID || "missing"}\`, "info");
+          }
           dispatchAutomaticReceipts(
             api,
             {
-              autoMarkRead: isE2EE
-                ? (readBotAutoSeenToggle() ?? !!ctx.globalOptions?.autoMarkRead)
-                : !!ctx.globalOptions?.autoMarkRead,
+              autoMarkRead,
               // Native E2EE stanzas already receive their protocol delivery ACK.
               // Only the conversation read receipt is dispatched through FCA here.
               autoMarkDelivery: !isE2EE && !!ctx.globalOptions?.autoMarkDelivery
