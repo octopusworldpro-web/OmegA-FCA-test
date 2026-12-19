@@ -587,3 +587,20 @@ No GoatBot file, deployment, npm release, or live account test was performed as 
 - Tightened the GoatBot persisted AutoSeen reader: only an explicit JSON boolean `status: true` enables the bridge; explicit false disables it; null, arrays, primitives, missing/non-boolean status and malformed JSON fail closed. A missing file still leaves the FCA login option in control.
 - Added regression cases for null, missing status, string status, array, primitive and malformed JSON to prevent accidental Seen receipts from ambiguous state.
 - This is source/test coverage only; it does not establish visible Seen acceptance in Messenger.
+
+### E2EE group AutoSeen bridge — source fix
+
+**Reference reviewed:** `nirzon-islam/OmegA-Goatbot`, branch `fca/e2ee-inbox-fix`, `scripts/cmds/autoseen.js`, blob `060b95bdd67aba012dadaea281be5e9d41581960`. The command's `onChat` handler skips native E2EE events, so E2EE receipts must be dispatched by the FCA listener while respecting the same persisted `cache/autoseen.json` ON/OFF switch. The existing delayed queue in the bot remains unchanged and is not reused for native E2EE events.
+
+**Confirmed gap:** OmegA-FCA's native E2EE inbox bridge rejected every `isGroup: true` message before callback dispatch. As a result, group E2EE messages never reached the FCA AutoSeen receipt dispatcher, even though the decrypted inbox diagnostics could show message receipt/decryption.
+
+**Change on `investigation/autoseen/logout`:**
+- The E2EE bridge now normalizes supported direct and group message thread IDs and forwards the group flag in the legacy FCA message event.
+- Group sender identity is retained when available; a group event with a valid message ID and group thread ID can still be dispatched when sender ID is absent.
+- The existing realtime listener applies the persisted AutoSeen ON/OFF toggle to group E2EE events and calls FCA `markAsRead(threadID, true)`; explicit OFF and invalid-toggle fail-closed behavior remain unchanged.
+- Existing ordinary MQTT receipt handling and the GoatBot source/queue are unchanged.
+
+**Regression coverage:** `test/e2ee-inbox-bridge.test.cjs` covers group normalization and callback delivery; `test/auto-receipts.test.cjs` covers the normalized group read-receipt call through the real listener.
+
+**Validation boundary:** source and tests are committed. CI for this exact head and live Messenger-visible group Seen acceptance remain pending. A completed `markAsRead` transport call is not proof that Messenger visibly updated the group Seen state. No GoatBot source change, npm publish, deployment, or live account test was performed.
+
