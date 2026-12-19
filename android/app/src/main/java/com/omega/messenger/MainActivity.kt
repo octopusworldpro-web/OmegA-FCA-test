@@ -114,7 +114,9 @@ class MainActivity : Activity() {
             if (status.contains("FCA bridge ready")) restoreOrShowLogin()
             else if (status.contains("failed", ignoreCase = true) ||
                 status.contains("missing", ignoreCase = true) ||
-                status.contains("unavailable", ignoreCase = true)) {
+                status.contains("unavailable", ignoreCase = true) ||
+                status.contains("did not report ready", ignoreCase = true) ||
+                status.contains("exited", ignoreCase = true)) {
                 showRuntimeError(status)
             }
         }
