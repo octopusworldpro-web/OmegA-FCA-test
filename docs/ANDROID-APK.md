@@ -111,7 +111,7 @@ No feature in this document is considered implemented merely because it is liste
 - The Android app currently contains only a native Kotlin presentation shell. The search control is non-interactive, and the displayed conversations/stories are hard-coded UI placeholders. No account data is loaded and no messages are sent or received.
 - Android CI run #2 failed in `android-actions/setup-android@v3`: its setup attempted `sdkmanager tools`, and the runner reported `Warning: Failed to find package 'tools'`. Gradle and APK compilation were skipped; no artifact was produced.
 - Commit `21d95cb4fa82407ec0db9db59510df8947c953d5` removes that obsolete setup action and configures the runner's preinstalled Android SDK command-line tools directly. Android CI run #3 was queued after this fix; its result must be checked before declaring the workflow repaired.
-- The FCA CI run associated with the previous UI commit was cancelled before its build jobs started. No regression-test result was obtained from that run.
+- FCA CI run #1813 completed successfully after the documentation audit commit. This verifies the repository's FCA CI suite for that commit, not Android runtime compatibility.
 - The on-device runtime remains a blocking architecture task: Node.js >=20, `sqlite3`, and Signal native bindings must each be proven to work on supported Android ABIs and packaged in the APK. Do not collect login credentials or advertise live messaging until this bridge and its security boundary are implemented and tested.
 
 ## Verified implementation state
@@ -125,4 +125,4 @@ No feature in this document is considered implemented merely because it is liste
 | Android-native SQLite and Signal integration | Unverified / not implemented | No Android ABI integration or device test evidence |
 | Facebook login and secure session store | Not implemented | No login UI or encrypted session integration |
 | Live chat, receipts, attachments, groups, notifications | Not implemented in Android app | No app-to-FCA adapter or end-to-end tests |
-| Debug APK | Not yet verified | Previous run failed before Gradle; run #3 pending at audit time |
+| Debug APK | CI build verified | Android CI run #3 succeeded; APK SHA-256 `c009a0f86e40e397ac2e24599d5a06815ae0b5290e81f70d06eb9d7c0d384cdc` |
