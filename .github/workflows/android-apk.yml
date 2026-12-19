@@ -24,7 +24,7 @@ jobs:
   android:
     name: Android debug APK
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -46,7 +46,31 @@ jobs:
       - name: Install Android platform
         run: |
           yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+
+      - name: Fetch and verify embedded Node.js 24 Android runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="24.22.1-0"
+          ARCHIVE="$RUNNER_TEMP/nodejs-mobile-android-lite-$VERSION.zip"
+          URL="https://github.com/fogtape/nodejs-mobile/releases/download/v$VERSION/nodejs-mobile-android-lite-$VERSION.zip"
+          curl --fail --location --retry 3 "$URL" --output "$ARCHIVE"
+          echo "87ac319660b9dbff1c3a878d5dec2e15560a42f04d7660c8ddaf87c24627ac82  $ARCHIVE" | sha256sum --check -
+          mkdir -p "$RUNNER_TEMP/nodejs-mobile"
+          unzip -q "$ARCHIVE" -d "$RUNNER_TEMP/nodejs-mobile"
+          for ABI in arm64-v8a x86_64; do
+            LIB="$(find "$RUNNER_TEMP/nodejs-mobile" -type f -path "*/$ABI/libnode.so" -print -quit)"
+            test -n "$LIB"
+            mkdir -p "android/app/src/main/jniLibs/$ABI"
+            cp "$LIB" "android/app/src/main/jniLibs/$ABI/libnode.so"
+          done
+          HEADER="$(find "$RUNNER_TEMP/nodejs-mobile" -type f -name node.h -print -quit)"
+          test -n "$HEADER"
+          mkdir -p android/app/src/main/cpp/libnode/include/node
+          cp -R "$(dirname "$HEADER")/." android/app/src/main/cpp/libnode/include/node/
+          test -s android/app/src/main/cpp/libnode/include/node/node.h
+          echo "Verified Node.js mobile runtime archive $VERSION"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -56,6 +80,27 @@ jobs:
       - name: Build debug APK
         working-directory: android
         run: gradle --no-daemon assembleDebug
+
+      - name: Boot app and verify embedded Node.js on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_2
+          script: |
+            adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+            adb logcat -c
+            adb shell am start -n com.omega.messenger/.MainActivity
+            for attempt in $(seq 1 40); do
+              if adb logcat -d -s OmegANodeRuntime:I | grep -q "OMEGA_NODE_RUNTIME_READY"; then
+                adb logcat -d -s OmegANodeRuntime:I | grep "OMEGA_NODE_RUNTIME_READY"
+                exit 0
+              fi
+              sleep 1
+            done
+            adb logcat -d -s OmegANodeRuntime:E
+            echo "Embedded Node.js runtime did not become ready on emulator"
+            exit 1
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
