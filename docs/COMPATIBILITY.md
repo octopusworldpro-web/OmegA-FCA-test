@@ -660,3 +660,14 @@ This section supersedes the earlier E2EE group thread-ID normalization descripti
 - Package version, lockfile, changelog, and this report are now prepared for beta.9. The exact metadata commit still needs its own fresh CI run.
 - Runtime logs are needed to determine whether an E2EE event arrives, the AutoSeen toggle resolves ON, receipt dispatch occurs, and the transport resolves/rejects. A resolved transport call is not proof of Messenger-visible Seen.
 - Live Messenger Seen acceptance and live Railway validation remain pending. No npm publication, dist-tag change, Git tag/GitHub release, Railway deployment, or GoatBot source change is included.
+
+
+### Serial investigation — step 2c: markAsRead transport diagnostics
+
+**Runtime evidence before change:** the latest inspected Railway deployment completed MQTT sequence initialization (`mqtt getSeqID done`) and emitted delivery receipts, but the queried log window contained no `MARK_READ`/`markAsRead` evidence and no `E2EE_INBOX_RECEIVED` marker. Older deployment logs did contain repeated MQTT broker connection-refused errors. The visible `AUTOSEEN_SKIP reason=disabled` lines came from FCA's own `autoMarkRead` option; they do not establish whether GoatBot's separate AutoSeen command called the public API.
+
+**Change:** added low-risk diagnostics directly to the public `markAsRead` command. It now logs the normalized thread ID, requested read state, MQTT connected state, Page ID presence, selected transport, and resolved/rejected result. Transport errors are also passed to the existing FCA error logger. No message body or message content is logged. Existing Page HTTP/MQTT behavior, payloads, callback semantics, and GoatBot source are unchanged.
+
+**Purpose:** the next runtime log can distinguish (a) GoatBot never calling `api.markAsRead`, (b) the command choosing the wrong transport, (c) MQTT being disconnected, and (d) the local publish/HTTP request failing. A resolved MQTT publish remains local transport evidence only, not proof of Messenger-visible Seen.
+
+**Validation boundary:** source change committed; CI and live Messenger Seen acceptance must be checked separately. No release or deployment is performed here.
