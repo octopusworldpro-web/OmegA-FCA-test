@@ -18,7 +18,7 @@ export { createGetSeqID } from "./transport/realtime/get-seq-id";
 export { createSessionGuard } from "./core/session-guard";
 export { createCookieJar } from "./utils/request/client";
 export { default as createEmitAuth } from "./domains/realtime/emit-auth";
-export { extractExpectedSessionUserId, assertSessionIdentity, validateSessionCookieInput } from "./core/session-validation";
+export { extractExpectedSessionUserId, assertSessionIdentity, validateSessionCookieInput, assertCredentialFallbackAllowed } from "./core/session-validation";
 export { createAuthCore } from "./core/auth-helpers";
 export { defaultConfig, loadConfig, resolveConfig, writeConfigTemplate } from "./core/config";
 export { attachThreadInfoRealtimeSync } from "./core/thread-info-realtime-sync";
