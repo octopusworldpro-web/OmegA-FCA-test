@@ -19,11 +19,11 @@ object FcaBridgeClient {
         socketPath = path
     }
 
-    fun call(method: String, payload: JSONObject = JSONObject()): JSONObject {
+    fun call(method: String, payload: JSONObject = JSONObject(), timeoutMillis: Int = 30_000): JSONObject {
         val path = socketPath ?: throw IOException("FCA runtime socket is not ready")
         val socket = LocalSocket()
         try {
-            socket.soTimeout = 30_000
+            socket.setSoTimeout(timeoutMillis)
             socket.connect(LocalSocketAddress(path, LocalSocketAddress.Namespace.FILESYSTEM))
             val writer = BufferedWriter(OutputStreamWriter(socket.outputStream, StandardCharsets.UTF_8))
             val reader = BufferedReader(InputStreamReader(socket.inputStream, StandardCharsets.UTF_8))
