@@ -61,9 +61,10 @@ export function attachE2EEInboxBridge(
       return;
     }
     try {
+      logger(\`E2EE_INBOX_RECEIVED type=\${event.isGroup ? "group" : "direct"} threadJID=\${event.e2eeThreadID || "missing"} normalizedThreadID=\${event.threadID} senderID=\${event.senderID || "missing"}\`, "info");
       if (typeof messenger.flushPendingMessages === "function") messenger.flushPendingMessages();
       dispatch(event);
-      logger("E2EE inbox stage: FCA_INBOX_CALLBACK_INVOKED", "info");
+      logger("E2EE_INBOX_CALLBACK_INVOKED result=dispatched", "info");
     } catch (error) {
       logger("E2EE inbox callback dispatch failed: " + (error instanceof Error ? error.message : String(error)), "error");
       throw error;
