@@ -224,6 +224,13 @@ export function attachLegacyApiSurface(
           throw new Error("Native Messenger E2EE transport is not ready for this Inbox reply");
         }
         return sendDirectText(peerID, text);
+      },
+      sendDirectMedia: (peerID, media, metadata) => {
+        const sendDirectMedia = api.e2ee && api.e2ee.sendDirectMedia;
+        if (typeof sendDirectMedia !== "function") {
+          throw new Error("Native Messenger E2EE media transport is not ready for this Inbox reply");
+        }
+        return sendDirectMedia(peerID, media, metadata);
       }
     }
   );
