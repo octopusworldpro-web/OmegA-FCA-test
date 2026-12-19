@@ -529,3 +529,32 @@ No GoatBot file, deployment, npm release, or live account test was performed as 
 **Regression coverage:** `test/auto-receipts.test.cjs` now exercises the actual listener with a temporary GoatBot-style root: persisted OFF suppresses E2EE read receipts even when FCA's static option is true; changing the file to ON enables one normalized read receipt.
 
 **Validation boundary:** source and regression test are committed below; a fresh CI run and live Messenger Seen acceptance are still required. No npm publication, deployment, or live account test is claimed.
+
+
+### E2EE outgoing media attachment routing — source implementation
+
+**Reference and existing engine:** AL-FCA's E2EE bridge exposes `sendMedia` for image, video, audio/voice, document/file, and sticker-as-image. OmegA-FCA already contains its native Messenger media encryption/upload implementation in `src/domains/e2ee/messenger-media.ts` and `MessengerE2EEService.sendDirectMedia()`; the missing connection was the public legacy `sendMessage()` router.
+
+**Changes on `investigation/autoseen/logout`:**
+
+- `src/domains/e2ee/send-routing.ts` now routes attachments for an E2EE Inbox DM through the native Messenger `sendDirectMedia` transport instead of rejecting all media.
+- Buffer, Uint8Array, Buffer-JSON, and readable-stream attachments are converted to bytes before encryption/upload.
+- Media type is inferred from MIME type or filename for image, video, audio, and document/file. Filename, MIME type, dimensions, duration, voice/PTT flag, and first-attachment caption are forwarded to the Messenger media encoder.
+- Multiple attachments are sent sequentially; the returned message ID is the final acknowledged media stanza ID.
+- `src/app/attach-legacy-api.ts` connects the public FCA API router to the existing `api.e2ee.sendDirectMedia` method.
+- Ordinary non-E2EE messages retain the existing legacy path. E2EE failures never fall back to plaintext MQTT.
+
+**Explicit limitations (not claimed complete):**
+
+- Pre-uploaded plaintext attachment IDs cannot be re-encrypted; the caller must provide original media bytes.
+- Reply-to-media, stickers by sticker ID, emoji/location metadata, forwarding, and mentions remain unsupported by this E2EE send route and return an explicit error rather than silently dropping metadata or sending plaintext.
+- This report covers outgoing E2EE media sends. Incoming encrypted media attachment resolution into the legacy callback attachment shape, plus live Messenger media acceptance, remain separate verification work.
+
+**Regression coverage:** `test/e2ee-send-routing.test.cjs` covers legacy-path preservation, encrypted text, Buffer/stream media input, caption/MIME/filename propagation, multiple attachments, explicit unsupported-input errors, callback behavior, and no plaintext fallback.
+
+**Commits:**
+- `e343d925776ba42a32b494c4cc722a083e300a0d` — route E2EE media through encrypted Messenger transport.
+- `f94261f239b4c2c71080bb5ae3b3f28d7069e90b` — connect media sender to legacy FCA API.
+- `c545b15222a1376748a3fcb13cdb99f02ae2e069` — add media routing regression coverage.
+
+**Validation boundary:** GitHub Actions for the final source/test head is pending. No npm publication, deployment, or live Messenger media acceptance is claimed.
