@@ -20,8 +20,10 @@ function readBotAutoSeenToggle(): boolean | null {
   const togglePath = resolve(process.cwd(), "scripts/cmds/cache/autoseen.json");
   if (!existsSync(togglePath)) return null;
   try {
-    const data = JSON.parse(readFileSync(togglePath, "utf8"));
-    return !data || data.status !== false;
+    const data: unknown = JSON.parse(readFileSync(togglePath, "utf8"));
+    if (!data || typeof data !== "object" || Array.isArray(data)) return false;
+    const status = (data as Record<string, unknown>).status;
+    return status === true ? true : status === false ? false : false;
   } catch {
     return false;
   }
