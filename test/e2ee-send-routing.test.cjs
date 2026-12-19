@@ -33,6 +33,15 @@ const { createE2EESendMessageRouter } = require("../dist/index.js");
   assert.equal(objectResult.messageID, "e2ee-message-1");
   assert.equal(callbackResult.isE2EE, true, "Node-style callbacks receive the encrypted send result");
 
+  const metadataResult = await send({
+    body: "hello with empty metadata",
+    mentions: {},
+    attachment: null,
+    emoji: ""
+  }, "123456789");
+  assert.equal(metadataResult.body, "hello with empty metadata");
+  assert.equal(directCalls.at(-1).text, "hello with empty metadata");
+
   await assert.rejects(
     send({ body: "photo", attachment: Buffer.from("x") }, "123456789"),
     /plaintext fallback is disabled/
