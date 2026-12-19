@@ -569,3 +569,14 @@ No GoatBot file, deployment, npm release, or live account test was performed as 
 **Commit:** `84c4a2381ea870f37fc759011ec8001a9b7d7401`.
 
 **Validation:** the source correction is committed. A fresh Node.js 20/22 CI run is required before claiming the red check is cleared; no Beta release, npm publication, deployment or live media acceptance is claimed.
+
+
+## Beta.6 candidate report — 2026-12-19
+
+- Package candidate: `0.2.6-beta.6`; working branch: `investigation/autoseen/logout`.
+- Legacy FCA direct E2EE sends now route attachment bytes through the existing Messenger media encryption/upload service. Supported byte sources are Buffer, Uint8Array, Buffer JSON and readable streams; stream chunks are normalized from Buffer, string, Uint8Array or ArrayBuffer.
+- Regression tests cover legacy text-path preservation, media routing, attachment metadata, multiple attachments, unsupported payload errors, callback behavior and prevention of plaintext fallback.
+- The AutoSeen bridge remains FCA-only; the GoatBot source is not modified. Persisted toggle integration and local tests are not proof of visible Messenger Seen acceptance.
+- CI run `50491391399` passed on Node.js 20 and 22 for predecessor commit `2b56550bdd86b004873d5c6508a33666941a7fac`. Beta.6 metadata/documentation commits still require a fresh exact-commit CI run.
+- Incoming encrypted media callback attachment conversion is not complete. Original bytes are required for outgoing encrypted media; pre-uploaded plaintext IDs cannot be re-encrypted. Reply-to-media, sticker IDs, forwarding, mentions, and emoji/location metadata are not supported by this send route and fail explicitly. No plaintext fallback is used.
+- Live Messenger outgoing-media acknowledgement, visible Seen acceptance, and full GoatBot acceptance remain pending. No npm publish, tag, GitHub release, or Railway deployment is claimed.
