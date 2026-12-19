@@ -436,3 +436,16 @@ The user reports messages are received but conversations do not become Seen. Roo
 **Regression coverage:** MQTT payload assertions cover direct E2EE JID, group E2EE JID, and legacy colon JID forms. Page HTTP JID normalization and live Messenger-visible Seen acceptance remain to be validated separately.
 
 **Status:** source and focused regression test committed; test/CI execution pending. No Beta release, deployment, or live acceptance is claimed.
+
+
+### CI verification — read-receipt normalization commits
+
+**Verified from GitHub Actions (2026-12-19):**
+
+- Run #1775, commit `7a2210fac9ddffb62289bad1d4360296a95a19b5`: cancelled.
+- Run #1776, commit `1ec1753e929b624cf3ccb1b044790fab2a7ef75d`: cancelled.
+- Run #1777, commit `e214e76608398c41368a484dc6964c6bf8cf4110`: successful. Both Node.js 20 and Node.js 22 jobs completed successfully, including Build and test, TypeScript check, lint, package dry run, security/dependency audit, and SQLite native source build.
+
+The successful #1777 run is on the branch head containing the preceding read-receipt source and regression-test commits, so it validates those changes together. The two earlier cancelled runs are not test failures; the final successful run is the validation evidence. This does not replace live Messenger Seen acceptance or npm release validation.
+
+Workflow run: https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/50485319753
