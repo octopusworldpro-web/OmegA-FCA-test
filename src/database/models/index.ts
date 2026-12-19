@@ -26,6 +26,15 @@ function ensureDatabaseDirectory() {
   return databasePath;
 }
 
+export async function ensureDatabaseReady(): Promise<{ ready: true }> {
+  if (!sequelize) {
+    throw new Error("Database not initialized");
+  }
+  await sequelize.authenticate();
+  await sequelize.sync({ force: false });
+  return { ready: true };
+}
+
 function attachModel(name: string, model: Loose) {
   if (model && (model as { name?: string }).name) {
     models[name] = model;
