@@ -1,43 +1,232 @@
 'use strict';
 
 const fs = require('node:fs');
-const http = require('node:http');
+const net = require('node:net');
+const path = require('node:path');
+const { loginAsync, listenMqtt } = require('./omega-fca.cjs');
 
+const runtimeDirectory = process.cwd();
 const statusPath = process.env.OMEGA_RUNTIME_STATUS_PATH;
-if (!statusPath) {
-  throw new Error('OMEGA_RUNTIME_STATUS_PATH was not provided by the Android host');
+if (!statusPath) throw new Error('OMEGA_RUNTIME_STATUS_PATH was not provided by Android');
+
+const socketPath = path.join(runtimeDirectory, 'omega-fca.sock');
+const events = [];
+let eventSequence = 0;
+let activeContext = null;
+let mqttListener = null;
+
+function safeValue(value) {
+  return JSON.parse(JSON.stringify(value, (key, item) => {
+    if (/^(?:cookie|appstate|password|access_token|fb_dtsg|authorization)$/i.test(key)) return undefined;
+    if (typeof item === 'bigint') return item.toString();
+    if (Buffer.isBuffer(item)) return { type: 'Buffer', base64: item.toString('base64') };
+    if (item && item.type === 'Buffer' && Array.isArray(item.data)) {
+      return { type: 'Buffer', base64: Buffer.from(item.data).toString('base64') };
+    }
+    return item;
+  }));
 }
 
-function hasNodeSqlite() {
+function safeError(error) {
+  const message = error && typeof error.message === 'string'
+    ? error.message
+    : String(error || 'Unknown FCA error');
+  return message.replace(/[\r\n\t]+/g, ' ').slice(0, 500);
+}
+
+function enqueueEvent(event) {
   try {
-    return typeof require('node:sqlite').DatabaseSync === 'function';
+    events.push({ id: ++eventSequence, event: safeValue(event) });
   } catch {
-    return false;
+    events.push({ id: ++eventSequence, event: { type: 'error', message: 'An event could not be serialized' } });
+  }
+  if (events.length > 500) events.splice(0, events.length - 500);
+}
+
+function requireContext() {
+  if (!activeContext || !activeContext.api) throw new Error('Not logged in');
+  return activeContext;
+}
+
+async function closeCurrentSession() {
+  if (mqttListener && typeof mqttListener.stop === 'function') {
+    try { await mqttListener.stop(); } catch { }
+  }
+  mqttListener = null;
+  if (activeContext && activeContext.mqttClient && typeof activeContext.mqttClient.end === 'function') {
+    try { activeContext.mqttClient.end(true); } catch { }
+  }
+  activeContext = null;
+}
+
+async function handle(method, payload) {
+  switch (method) {
+    case 'health':
+      return {
+        state: 'ready',
+        node: process.version,
+        mobile: process.versions.mobile || null,
+        napi: process.versions.napi || null,
+        platform: process.platform,
+        arch: process.arch,
+        sqlite: (() => {
+          try { return typeof require('node:sqlite').DatabaseSync === 'function'; }
+          catch { return false; }
+        })()
+      };
+
+    case 'login': {
+      await closeCurrentSession();
+      const credentials = payload.cookie
+        ? { Cookie: String(payload.cookie) }
+        : { email: String(payload.email || ''), password: String(payload.password || '') };
+      if (!credentials.Cookie && (!credentials.email || !credentials.password)) {
+        throw new Error('Email and password or an existing session cookie are required');
+      }
+      const context = await loginAsync(credentials, {
+        selfListen: true,
+        selfListenEvent: true,
+        listenEvents: true,
+        listenTyping: true,
+        updatePresence: true,
+        autoMarkRead: false,
+        autoMarkDelivery: false,
+        autoReconnect: true,
+        online: true,
+        emitReady: true,
+        e2ee: { enabled: false }
+      });
+      const api = context.api;
+      const userId = String(
+        (typeof api.getCurrentUserID === 'function' ? api.getCurrentUserID() : '') ||
+        context.userID || context.fbid || ''
+      );
+      const cookie = String(
+        (typeof api.getCookies === 'function' ? api.getCookies() : '') ||
+        context.cookieString || ''
+      );
+      if (!userId) throw new Error('Facebook login returned no verified account ID');
+      if (!cookie) throw new Error('Facebook login succeeded but no reusable session cookie was returned');
+
+      activeContext = context;
+      try {
+        mqttListener = listenMqtt(context, (event) => enqueueEvent(event));
+      } catch (error) {
+        enqueueEvent({ type: 'error', message: 'Realtime listener could not start: ' + safeError(error) });
+      }
+      events.length = 0;
+      eventSequence = 0;
+      return { userId, cookie };
+    }
+
+    case 'threads': {
+      const api = requireContext().api;
+      const limit = Math.min(100, Math.max(1, Number(payload.limit) || 40));
+      const threads = await api.getThreadList(limit, null, ['INBOX']);
+      return { threads: safeValue(threads || []) };
+    }
+
+    case 'messages': {
+      const api = requireContext().api;
+      const threadId = String(payload.threadId || '').trim();
+      if (!threadId) throw new Error('threadId is required');
+      const limit = Math.min(100, Math.max(1, Number(payload.limit) || 40));
+      const timestamp = payload.before == null ? null : Number(payload.before);
+      const messages = await api.getThreadHistory(threadId, limit, timestamp);
+      return { messages: safeValue(messages || []) };
+    }
+
+    case 'send': {
+      const api = requireContext().api;
+      const threadId = String(payload.threadId || '').trim();
+      if (!threadId) throw new Error('threadId is required');
+      const message = { body: String(payload.body || '') };
+      if (payload.attachmentBase64) {
+        const bytes = Buffer.from(String(payload.attachmentBase64), 'base64');
+        if (!bytes.length || bytes.length > 20 * 1024 * 1024) throw new Error('Attachment must be between 1 byte and 20 MB');
+        message.attachment = bytes;
+      }
+      const result = await api.sendMessage(message, threadId);
+      return { sent: true, result: safeValue(result || {}) };
+    }
+
+    case 'markRead': {
+      const api = requireContext().api;
+      const threadId = String(payload.threadId || '').trim();
+      if (!threadId) throw new Error('threadId is required');
+      await api.markAsRead(threadId, true);
+      return { marked: true };
+    }
+
+    case 'events': {
+      requireContext();
+      const after = Math.max(0, Number(payload.after) || 0);
+      return {
+        latestId: eventSequence,
+        events: events.filter((item) => item.id > after)
+      };
+    }
+
+    case 'logout':
+      await closeCurrentSession();
+      events.length = 0;
+      eventSequence = 0;
+      return { loggedOut: true };
+
+    default:
+      throw new Error('Unknown FCA bridge method');
   }
 }
 
-const status = {
-  state: 'starting',
-  node: process.version,
-  mobile: process.versions.mobile || null,
-  napi: process.versions.napi || null,
-  platform: process.platform,
-  arch: process.arch,
-  sqlite: hasNodeSqlite(),
-};
+try { fs.unlinkSync(socketPath); } catch (error) {
+  if (error.code !== 'ENOENT') throw error;
+}
 
-const server = http.createServer((request, response) => {
-  if (request.url === '/health') {
-    response.writeHead(200, { 'content-type': 'application/json' });
-    response.end(JSON.stringify(status));
-    return;
-  }
-  response.writeHead(404);
-  response.end();
+const server = net.createServer((socket) => {
+  socket.setEncoding('utf8');
+  let buffer = '';
+  socket.on('data', (chunk) => {
+    buffer += chunk;
+    if (buffer.length > 1024 * 1024) {
+      socket.end(JSON.stringify({ ok: false, error: 'Request is too large' }) + '\n');
+      return;
+    }
+    const newline = buffer.indexOf('\n');
+    if (newline < 0) return;
+    const line = buffer.slice(0, newline);
+    buffer = '';
+    let request;
+    try {
+      request = JSON.parse(line);
+    } catch {
+      socket.end(JSON.stringify({ ok: false, error: 'Invalid JSON request' }) + '\n');
+      return;
+    }
+    Promise.resolve()
+      .then(() => handle(String(request.method || ''), request.payload || {}))
+      .then((result) => socket.end(JSON.stringify({ id: request.id, ok: true, result }) + '\n'))
+      .catch((error) => socket.end(JSON.stringify({ id: request.id, ok: false, error: safeError(error) }) + '\n'));
+  });
 });
 
-server.listen(0, '127.0.0.1', () => {
-  status.state = 'ready';
-  status.port = server.address().port;
-  fs.writeFileSync(statusPath, JSON.stringify(status), { mode: 0o600 });
+server.listen(socketPath, () => {
+  fs.chmodSync(socketPath, 0o600);
+  const runtimeStatus = {
+    state: 'ready',
+    node: process.version,
+    mobile: process.versions.mobile || null,
+    napi: process.versions.napi || null,
+    platform: process.platform,
+    arch: process.arch,
+    sqlite: (() => {
+      try { return typeof require('node:sqlite').DatabaseSync === 'function'; }
+      catch { return false; }
+    })(),
+    socketPath
+  };
+  fs.writeFileSync(statusPath, JSON.stringify(runtimeStatus), { mode: 0o600 });
+});
+
+process.on('exit', () => {
+  try { fs.unlinkSync(socketPath); } catch { }
 });
