@@ -99,6 +99,32 @@ async function main() {
   ]);
 
   listenerCalls.length = 0;
+  const e2eeMessenger = new EventEmitter();
+  e2eeMessenger.flushPendingMessages = () => 0;
+  listenerApi.e2ee = { messenger: e2eeMessenger };
+  const e2eeListen = attachListener({}, listenerApi, {
+    globalOptions: { autoMarkDelivery: true, autoMarkRead: true, selfListen: true },
+    userID: "self-user",
+    firstListen: true,
+    lastSeqId: "1",
+    mqttClient: null
+  });
+  e2eeListen(undefined, { cycleMs: 0 });
+  e2eeMessenger.emit("message", {
+    id: "e2ee-receipt-1",
+    threadId: "123456789.0@msgr",
+    senderId: "987654321",
+    text: "encrypted inbound",
+    timestampMs: Date.now()
+  });
+  await flush();
+  assert.deepEqual(listenerCalls, [
+    ["read", "123456789", true]
+  ], "E2EE messages use configured read receipts without duplicate delivery receipts");
+  await listenerApi.stopListeningAsync();
+  listenerApi.e2ee = undefined;
+
+  listenerCalls.length = 0;
   mqttCallback(null, { type: "message_reaction", threadID: "thread-live", messageID: "reaction-1" });
   await flush();
   assert.deepEqual(listenerCalls, []);
