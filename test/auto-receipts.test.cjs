@@ -1,6 +1,9 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 const { dispatchAutomaticReceipts, createRealtimeListener, createMarkReadCommand } = require("../dist/index.js");
 const { resolveMarkAsReadTransport } = require("../dist/session/capability-resolver.js");
 const { EventEmitter } = require("node:events");
@@ -267,6 +270,57 @@ async function main() {
   assert.deepEqual(jidPublished[2].payload, {
     threadID: "123456789", mark: "read", state: true
   });
+
+  // GoatBot AutoSeen integration: FCA reads the existing persisted toggle.
+  // OFF must suppress E2EE Seen even if FCA autoMarkRead was configured true.
+  const originalCwd = process.cwd();
+  const botRoot = fs.mkdtempSync(path.join(os.tmpdir(), "omega-fca-autoseen-"));
+  try {
+    const toggleDir = path.join(botRoot, "scripts", "cmds", "cache");
+    fs.mkdirSync(toggleDir, { recursive: true });
+    const toggleFile = path.join(toggleDir, "autoseen.json");
+    fs.writeFileSync(toggleFile, JSON.stringify({ status: false }));
+    process.chdir(botRoot);
+
+    const toggleCalls = [];
+    const toggleMessenger = new EventEmitter();
+    toggleMessenger.flushPendingMessages = () => 0;
+    const toggleApi = { e2ee: { messenger: toggleMessenger },
+      markAsRead: (...args) => { toggleCalls.push(args); } };
+    const toggleCtx = {
+      globalOptions: { autoMarkRead: true, autoMarkDelivery: true, selfListen: true },
+      userID: "self-user", firstListen: true, lastSeqId: "1", mqttClient: null
+    };
+    const attachToggleListener = createRealtimeListener({
+      EventEmitter, logger: () => undefined, emitAuth: () => undefined,
+      createMiddlewareSystem: () => ({
+        use: () => undefined, remove: () => false, clear: () => undefined,
+        list: () => [], setEnabled: () => false, wrapCallback: (fn) => fn, count: 0
+      }),
+      topics: [], listenMqttCore: () => undefined, getSeqIDFactory: async () => undefined
+    });
+    const toggleListen = attachToggleListener({}, toggleApi, toggleCtx);
+    toggleListen(undefined, { cycleMs: 0 });
+    toggleMessenger.emit("message", {
+      id: "toggle-off-e2ee", threadId: "123456789@msgr",
+      senderId: "987654321", text: "off", timestampMs: Date.now()
+    });
+    await flush();
+    assert.deepEqual(toggleCalls, [], "bot AutoSeen OFF must suppress FCA E2EE read receipts");
+
+    fs.writeFileSync(toggleFile, JSON.stringify({ status: true }));
+    toggleMessenger.emit("message", {
+      id: "toggle-on-e2ee", threadId: "123456789@msgr",
+      senderId: "987654321", text: "on", timestampMs: Date.now()
+    });
+    await flush();
+    assert.deepEqual(toggleCalls, [["123456789", true]],
+      "bot AutoSeen ON must enable one normalized FCA E2EE read receipt");
+    await toggleApi.stopListeningAsync();
+  } finally {
+    process.chdir(originalCwd);
+    fs.rmSync(botRoot, { recursive: true, force: true });
+  }
 
   console.log("Automatic Messenger receipt tests passed.");
 }
