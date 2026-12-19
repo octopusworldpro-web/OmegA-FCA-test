@@ -260,3 +260,25 @@ The user reports messages are received but conversations do not become Seen. Roo
 **Audit outcome:** the previously reported group database message and `userInfo is not iterable` error cannot currently be assigned to these FCA source paths. They may originate outside this package or from a different call path; do not patch FCA based only on the message text. No runtime code or tests changed in this pass.
 
 **Next serial step:** inspect the remaining command/public facade argument forwarding and existing test coverage, then decide whether a narrowly scoped test-only or production fix is supported by evidence. Exact stack traces/response payloads are still required to diagnose the unlocated errors. Before any production edit, report the exact files and obtain approval.
+
+
+
+### Serial investigation — full audit pass 3: public facade and command forwarding
+
+**Reviewed:** `src/index.ts`, `src/compat/api-registry.ts`, `src/app/create-client.ts`, `src/domains/messages/index.ts`, `src/domains/messages/commands/mark-read.ts`, `src/domains/messages/commands/set-message-reaction.ts`, `src/domains/threads/index.ts`, `src/domains/users/index.ts`, `test/api-parity.test.cjs` and `test/auto-receipts.test.cjs`.
+
+**Findings:**
+
+- `markAsRead` is exported from the package entry point as `createMarkReadCommand`; the message domain wraps the command with the outgoing-action limiter and forwards its first argument as the thread ID.
+- The compatibility facade maps the legacy `api.markAsRead` method to `client.messages.markRead`. Its fallback adapter binds the legacy method to the original API object and forwards arguments unchanged. No thread-ID rewriting or argument loss was found in these reviewed layers.
+- The existing AutoSeen tests exercise automatic receipt dispatch, the actual realtime listener callback, direct/group parser thread IDs, transport selection, offline MQTT rejection, exact MQTT payload and Promise/callback error propagation. The API parity test also checks the presence of the legacy `markAsRead` method and namespaced alias.
+- The reaction command supports optional/overloaded legacy arguments, but the effective `threadID` is required before the MQTT task is created. The reviewed public type and implementation both require a usable thread ID for the operation. No caller trace was available to prove the reported error is caused by the package rather than a caller omitting that argument.
+- Thread and user namespace factories expose the expected query methods. No additional public-facade path was found that iterates over an externally supplied `userInfo` value.
+
+**Audit outcome:** no confirmed public-facade argument-forwarding defect was found in the reviewed paths. No production or test change is justified from the available evidence. AutoSeen remains unresolved at the Messenger-acceptance boundary; the MQTT publish callback is not proof of visible Seen state.
+
+**Validation boundary:** this pass was source/test inspection only; it did not execute the test suite. The earlier audit-pass-2 documentation commit `632aa99ff6b5837cf6f11dd60259ea2481e7e51c` has no push workflow run returned by the commit-run lookup, so CI for that commit is not confirmed by this check.
+
+**Next required evidence:** obtain the exact runtime stack trace and relevant GraphQL/MQTT response for the unlocated `userInfo is not iterable`, group database-write, and `message_thread` errors. For AutoSeen, obtain an authorized trace of the affected normal non-E2EE message showing incoming thread ID, active transport, MQTT publish result and any correlated server-side receipt response. Do not fabricate response shapes or patch unrelated source without evidence.
+
+**Approval gate:** no production-code or test-file modification is made in this pass. If a reproducible defect is established, present the exact source/test file scope and obtain approval before changing it.
