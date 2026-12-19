@@ -189,3 +189,13 @@ The user reports messages are received but conversations do not become Seen. Roo
 **Live test:** not performed. Messenger-visible Seen state remains unverified and is still deferred until the remaining source investigation, safe regression review, documentation and CI work are complete. No deployment or release is claimed.
 
 **Next serial step:** review existing tests and the receive-side receipt parsing to identify a narrowly scoped, protocol-grounded regression test for the acknowledgement boundary. Do not change production code or GoatBot behavior based on an assumed server response.
+
+### Serial investigation — step 2b: safe regression coverage review
+
+**Reviewed:** `test/auto-receipts.test.cjs`, `src/transport/realtime/connect-mqtt.ts`, `src/domains/messages/commands/mark-read.ts`, `mark-seen.ts` and `mark-read-all.ts`.
+
+**Coverage already present:** automatic receipt dispatch; direct and group `NewMessage` thread-ID parsing and forwarding; Page HTTP versus MQTT transport selection; missing-listener rejection; known-offline MQTT rejection; exact connected `/mark_thread` topic/payload/QoS; and MQTT publish-error propagation through Promise and callback.
+
+**Review outcome:** no additional production or test change is justified for a Messenger-level acknowledgement yet. The inspected listener handles incoming `/t_ms` deltas and generic `/ls_resp` task responses, but the current source does not show a documented `/mark_thread` acknowledgement shape or correlation identifier. A test that fabricates such a response would encode an unsupported protocol assumption and could create false confidence.
+
+**Next evidence needed:** an authorized live trace or reliable protocol fixture showing the actual server response (if any) associated with `/mark_thread`, correlated to the request. Until then, keep the current tests, do not claim visible Seen acceptance, and do not add speculative ACK handling. Live validation remains deferred.
