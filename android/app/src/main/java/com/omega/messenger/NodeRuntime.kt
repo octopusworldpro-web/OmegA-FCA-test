@@ -75,6 +75,10 @@ object NodeRuntime {
             if (statusFile.isFile) {
                 try {
                     val json = JSONObject(statusFile.readText())
+                    if (json.optString("state") == "error") {
+                        publish("Embedded FCA database initialization failed: ${json.optString("message", "unknown error")}", onStatus)
+                        return
+                    }
                     if (json.optString("state") == "ready") {
                         val version = json.optString("node", "unknown")
                         val mobile = json.optString("mobile", "unknown")
