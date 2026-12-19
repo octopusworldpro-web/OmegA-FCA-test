@@ -473,3 +473,17 @@ Workflow run: https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs
 - This validates the documented reference comparison and the complete source/test tree present at that commit. It does not establish live Messenger-visible Seen acceptance or resolve unrelated runtime errors that require server traces.
 
 Workflow: https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/50485967002
+
+
+### E2EE AutoSeen integration boundary — confirmed source finding
+
+**Current FCA source behavior:**
+
+- `src/core/auth.ts` sets `DEFAULT_LOGIN_OPTIONS.autoMarkRead` to `false`.
+- `src/domains/realtime/listener.ts` routes decrypted native E2EE direct-message events through the same callback as ordinary messages. For E2EE events it suppresses the duplicate MQTT delivery receipt, but it dispatches `api.markAsRead(threadID, true)` only when FCA's `ctx.globalOptions.autoMarkRead` is enabled.
+- `src/domains/realtime/e2ee-inbox-bridge.ts` currently bridges direct messages only; native group events are deliberately excluded.
+- `test/auto-receipts.test.cjs` verifies that with FCA `autoMarkRead: true`, an E2EE direct-message event dispatches one read call using the normalized numeric thread ID and does not dispatch a duplicate delivery receipt. The test does not prove the server accepts the receipt.
+
+**Integration blocker:** GoatBot's AutoSeen toggle is a separate bot-side setting and the inspected GoatBot AutoSeen handler skips `event.isE2EE`. The FCA package cannot observe that toggle's current enabled/disabled state from its existing login options. Enabling FCA `autoMarkRead` unconditionally would mark E2EE messages read even when the user's bot AutoSeen toggle is off, changing expected user behavior. Do not do that. No GoatBot file was changed.
+
+**Conclusion:** the FCA-side E2EE read-receipt dispatch is implemented and locally/CI tested when explicitly enabled. It is not yet wired to the bot's AutoSeen toggle. Preserving the bot unchanged means the toggle synchronization remains blocked unless an existing supported FCA option/configuration is supplied by the bot or an authorized interface is established. Messenger-visible Seen acceptance is still unverified.
