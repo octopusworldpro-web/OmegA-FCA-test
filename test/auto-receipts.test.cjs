@@ -123,7 +123,22 @@ async function main() {
   await flush();
   assert.deepEqual(listenerCalls, [
     ["read", "123456789", true]
-  ], "E2EE messages use configured read receipts without duplicate delivery receipts");
+  ], "E2EE direct messages use configured read receipts without duplicate delivery receipts");
+
+  listenerCalls.length = 0;
+  e2eeMessenger.emit("message", {
+    id: "e2ee-group-receipt-1",
+    threadId: "9876543210@g.us",
+    senderId: "987654321",
+    text: "encrypted group inbound",
+    timestampMs: Date.now(),
+    isGroup: true
+  });
+  await flush();
+  assert.deepEqual(listenerCalls, [
+    ["read", "9876543210", true]
+  ], "E2EE group messages dispatch one normalized group read receipt");
+
   await listenerApi.stopListeningAsync();
   listenerApi.e2ee = undefined;
 
