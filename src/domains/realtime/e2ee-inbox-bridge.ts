@@ -61,7 +61,7 @@ export function attachE2EEInboxBridge(
       return;
     }
     try {
-      logger(`E2EE_INBOX_RECEIVED type=${event.isGroup ? "group" : "direct"} threadJID=${event.e2eeThreadID || "missing"} normalizedThreadID=${event.threadID} senderID=${event.senderID || "missing"}`, "info");
+      logger(`E2EE_INBOX_RECEIVED type=${input.isGroup === true ? "group" : "direct"} threadJID=${typeof input.threadId === "string" ? input.threadId.trim() : "missing"} normalizedThreadID=${event.threadID} senderID=${event.senderID || "missing"}`, "info");
       if (typeof messenger.flushPendingMessages === "function") messenger.flushPendingMessages();
       dispatch(event);
       logger("E2EE_INBOX_CALLBACK_INVOKED result=dispatched", "info");
