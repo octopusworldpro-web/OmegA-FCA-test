@@ -187,7 +187,7 @@ const server = net.createServer((socket) => {
   let buffer = '';
   socket.on('data', (chunk) => {
     buffer += chunk;
-    if (buffer.length > 1024 * 1024) {
+    if (buffer.length > 28 * 1024 * 1024) {
       socket.end(JSON.stringify({ ok: false, error: 'Request is too large' }) + '\n');
       return;
     }
