@@ -1,3 +1,17 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { dispatchAutomaticReceipts, createRealtimeListener, createMarkReadCommand } = require("../dist/index.js");
+const { resolveMarkAsReadTransport } = require("../dist/session/capability-resolver.js");
+const { EventEmitter } = require("node:events");
+const { createMqttPatchStream } = require("../dist/transport/realtime/stream.js");
+
+async function flush() {
+  await new Promise((resolve) => setImmediate(resolve));
+}
 
 async function testMqttAckPacketPatching() {
   async function transformChunks(chunks) {
@@ -42,21 +56,6 @@ async function testMqttAckPacketPatching() {
   );
 
   console.log("Facebook MQTT ACK packet patch tests passed.");
-}
-
-"use strict";
-
-const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const os = require("node:os");
-const path = require("node:path");
-const { dispatchAutomaticReceipts, createRealtimeListener, createMarkReadCommand } = require("../dist/index.js");
-const { resolveMarkAsReadTransport } = require("../dist/session/capability-resolver.js");
-const { EventEmitter } = require("node:events");
-const { createMqttPatchStream } = require("../dist/transport/realtime/stream.js");
-
-async function flush() {
-  await new Promise((resolve) => setImmediate(resolve));
 }
 
 async function main() {
