@@ -558,3 +558,14 @@ No GoatBot file, deployment, npm release, or live account test was performed as 
 - `c545b15222a1376748a3fcb13cdb99f02ae2e069` — add media routing regression coverage.
 
 **Validation boundary:** GitHub Actions for the final source/test head is pending. No npm publication, deployment, or live Messenger media acceptance is claimed.
+
+
+### CI failure correction — E2EE media stream chunk typing
+
+**CI evidence:** GitHub Actions run #1789 (`50490691450`) failed on both Node.js 20 and Node.js 22 during the `npm test` build step. TypeScript declaration generation reported TS2352 at `src/domains/e2ee/send-routing.ts`: a stream chunk typed as `string | Uint8Array` was directly cast to `Uint8Array`. The regular CJS/ESM bundles built, but the declaration build failed, so later checks were skipped.
+
+**Fix:** added a shared stream-chunk normalizer that explicitly handles Buffer, string, Uint8Array and ArrayBuffer chunks, and throws a clear TypeError for unsupported chunk types. Both async-iterable and event-emitter stream paths use the same normalizer. This removes the unsafe cast and makes accepted stream chunk types explicit.
+
+**Commit:** `84c4a2381ea870f37fc759011ec8001a9b7d7401`.
+
+**Validation:** the source correction is committed. A fresh Node.js 20/22 CI run is required before claiming the red check is cleared; no Beta release, npm publication, deployment or live media acceptance is claimed.
