@@ -388,6 +388,7 @@ class MainActivity : Activity() {
             setPadding(dp(14), dp(8), dp(14), dp(8))
             minLines = 1
             maxLines = 4
+            imeOptions = EditorInfo.IME_ACTION_SEND
         }
         composerRow.addView(composer, LinearLayout.LayoutParams(0, -2, 1f).apply {
             setMargins(dp(8), 0, dp(8), 0)
@@ -491,7 +492,7 @@ class MainActivity : Activity() {
                     payload.put("attachmentBase64", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
                     bytes.fill(0)
                 }
-                FcaBridgeClient.call("send", payload)
+                FcaBridgeClient.call("send", payload, 120_000)
                 handler.post {
                     composer?.setText("")
                     pendingAttachment = null
