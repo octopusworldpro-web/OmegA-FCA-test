@@ -29,6 +29,7 @@ Java_com_omega_messenger_NodeRuntime_startNode(
 
     const std::string temp = data + "/tmp";
     mkdir(temp.c_str(), 0700);
+    setenv("OMEGA_RUNTIME_ROOT", data.c_str(), 1);
     setenv("HOME", data.c_str(), 1);
     setenv("TMPDIR", temp.c_str(), 1);
     setenv("OMEGA_RUNTIME_STATUS_PATH", (data + "/runtime-status.json").c_str(), 1);
