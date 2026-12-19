@@ -31,7 +31,7 @@ function safeError(error) {
   const message = error && typeof error.message === 'string'
     ? error.message
     : String(error || 'Unknown FCA error');
-  return message.replace(/[\r\n\t]+/g, ' ').slice(0, 500);
+  return message.replace(/[\r\n\t]+/g, ' ').replace(/(c_user|xs|fr|datr)=([^;\s]+)/gi, '$1=[redacted]').replace(/(password|pass)=([^&\s]+)/gi, '$1=[redacted]').slice(0, 500);
 }
 
 function enqueueEvent(event) {
