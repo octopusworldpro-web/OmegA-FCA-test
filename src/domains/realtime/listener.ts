@@ -489,6 +489,12 @@ export function createRealtimeListener(deps: RealtimeListenerDeps) {
       detachE2EEInbox = attachE2EEInboxBridge(
         messenger,
         (event) => {
+          // The bridge callback is typed as a general MQTT event; only message
+          // events belong on the decrypted inbox path.
+          if (event.type !== "message" && event.type !== "message_reply") {
+            logger(`E2EE_INBOX_CALLBACK_SKIP reason=non_message_event type=${event.type}`, "warn");
+            return;
+          }
           // Match the ordinary NewMessage self-listen guard before dispatch.
           if (!ctx.globalOptions?.selfListen && String(event.senderID) === String(ctx.userID)) {
             logger(`E2EE_INBOX_CALLBACK_SKIP reason=self_listen_disabled group=${Boolean(event.isGroup)} threadID=${event.e2eeThreadID || event.threadID}`, "info");
