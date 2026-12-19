@@ -29,17 +29,17 @@ export function dispatchAutomaticReceipts(
   }
 
   const dispatch = (name: string, operation: () => Loose) => {
-    logger(\`AUTOSEEN_DISPATCH name=\${name} threadID=\${readThreadID} enabled=true\`, "info");
+    logger(`AUTOSEEN_DISPATCH name=${name} threadID=${readThreadID} enabled=true`, "info");
     try {
       void Promise.resolve().then(operation).then(() => {
-        logger(\`AUTOSEEN_RESULT name=\${name} threadID=\${readThreadID} result=resolved\`, "info");
+        logger(`AUTOSEEN_RESULT name=${name} threadID=${readThreadID} result=resolved`, "info");
       }).catch((error: Loose) => {
         const detail = error?.message ? String(error.message) : String(error);
-        logger(\`AUTOSEEN_RESULT name=\${name} threadID=\${readThreadID} result=rejected error=\${detail}\`, "error");
+        logger(`AUTOSEEN_RESULT name=${name} threadID=${readThreadID} result=rejected error=${detail}`, "error");
       });
     } catch (error: Loose) {
       const detail = error?.message ? String(error.message) : String(error);
-      logger(\`AUTOSEEN_RESULT name=\${name} threadID=\${readThreadID} result=threw error=\${detail}\`, "error");
+      logger(`AUTOSEEN_RESULT name=${name} threadID=${readThreadID} result=threw error=${detail}`, "error");
     }
   };
 
