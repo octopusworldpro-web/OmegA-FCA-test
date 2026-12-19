@@ -15,6 +15,8 @@ export { createDefaultContext, createFcaState, createApiFacade } from "./core/st
 export { createRequestHelper } from "./core/request";
 export { listenMqtt } from "./core/mqtt";
 export { createGetSeqID } from "./transport/realtime/get-seq-id";
+export { createMqttConnectionClientId } from "./transport/realtime/mqtt-connection-id";
+export { resolveMarkAsReadTransport } from "./session/capability-resolver";
 export { createSessionGuard } from "./core/session-guard";
 export { createCookieJar } from "./utils/request/client";
 export { default as createEmitAuth } from "./domains/realtime/emit-auth";
