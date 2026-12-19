@@ -222,3 +222,23 @@ The user reports messages are received but conversations do not become Seen. Roo
 **Initial audit status:** started. The candidate messages previously mentioned in chat (including `userInfo is not iterable`, reaction parameter errors, GraphQL `message_thread` response errors, database group-write errors, AppState key/config warnings, MQTT reconnect warnings and Noise WebSocket closure) have not yet been individually re-established against this branch in this audit. They must not be marked open or fixed until source/log/test evidence is found. AutoSeen remains unresolved under the investigation report above.
 
 **Release gate:** no beta publication, deployment, or live acceptance test until the audit/fixes, documentation and required CI are complete.
+
+
+### Serial investigation — full audit pass 1: error-string reconciliation
+
+**Scope:** read-only source audit. No FCA runtime source, tests, package metadata, lockfiles or GoatBot files changed.
+
+**Confirmed source locations:**
+
+- `src/domains/messages/commands/set-message-reaction.ts` validates `reaction`, `messageID` and effective `threadID`, and emits `Missing required parameters (reaction, messageID, threadID)` if any is absent. `index.d.ts` also requires `threadID`. This is a confirmed validation path, not yet a confirmed defect; exact failing call arguments are needed to distinguish caller misuse from an overload/compatibility mismatch.
+- `src/domains/threads/queries/get-thread-info.ts` throws `No message_thread in GraphQL response` when `data.message_thread` is absent. `get-thread-history.ts` has a separate invalid batched-response guard. The guards are confirmed, but the upstream response that triggered them is unavailable, so root cause remains unresolved.
+- `parse-delta.ts`, `get-user-info.ts` and `users/shared.ts` were inspected for `userInfo is not iterable`; no matching throw or direct iteration of a `userInfo` value was found in those checked paths. This remains unverified pending a stack trace.
+- `database/userData.ts`, `threadData.ts` and `database/helpers.ts` were inspected for the group database-write message. The exact message and a group model were not found in these files. Do not attribute it to FCA without the stack trace and owning source path.
+- `core/config.ts` preserves unknown config keys through its merge, and `index.d.ts` includes `logLevel` in public options. The earlier shorthand claim that `notes`/`logLevel` are unsupported is not established.
+- `utils/cookies.ts` handles AppState cookie extraction/persistence but does not establish an AppState encryption-key failure.
+- `connect-mqtt.ts` contains reconnect scheduling and lifecycle handling. A reconnect/force-cycle warning alone is not proof of a defect; no matching runtime log was available.
+- `messenger-noise-socket.ts` raises `Messenger Noise WebSocket closed` when the underlying socket closes. This reports transport closure, not its cause; the triggering live trace is needed.
+
+**Audit outcome:** no production-code change is justified by this pass alone. The reaction and GraphQL messages map to source guards; the other reported messages remain unverified or lack enough evidence to assign an FCA root cause. Treat them as investigation leads, not confirmed defects.
+
+**Next serial step:** inspect remaining public API wrappers, database model wiring and focused tests around user/thread info and reactions. Before any production-code edit, report the exact scope and obtain approval. AutoSeen remains separately unresolved as recorded above.
