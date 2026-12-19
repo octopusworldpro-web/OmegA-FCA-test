@@ -46,7 +46,7 @@ Java_com_omega_messenger_NodeRuntime_startNode(
     for (const auto &value : storage) {
         char *argument = argument_buffer.data() + offset;
         std::copy(value.begin(), value.end(), argument);
-        argument[value.size()] = '\\0';
+        argument[value.size()] = '\0';
         argv.push_back(argument);
         offset += value.size() + 1;
     }
