@@ -49,7 +49,11 @@ export function attachE2EEInboxBridge(
   dispatch: (event: MqttEvent) => void,
   logger: (text: string, type?: string) => void = () => undefined
 ): () => void {
-  if (!messenger || typeof messenger.on !== "function") return () => undefined;
+  if (!messenger || typeof messenger.on !== "function") {
+    logger("E2EE_INBOX_BRIDGE_UNAVAILABLE reason=messenger_event_api_missing", "warn");
+    return () => undefined;
+  }
+  logger("E2EE_INBOX_BRIDGE_ATTACHED events=message,inbox_diagnostic", "info");
   const onDiagnostic = (diagnostic: { stage?: unknown }) => {
     if (typeof diagnostic?.stage === "string") logger("E2EE inbox stage: " + diagnostic.stage, "info");
   };
@@ -57,7 +61,7 @@ export function attachE2EEInboxBridge(
   const onMessage = (message: MessengerE2EEInboxMessage) => {
     const event = normalizeMessengerE2EEInboxMessage(message);
     if (!event) {
-      logger("E2EE inbox message ignored: invalid or unsupported payload", "warn");
+      logger(`E2EE_INBOX_IGNORED reason=invalid_or_unsupported group=${message?.isGroup === true}`, "warn");
       return;
     }
     try {
