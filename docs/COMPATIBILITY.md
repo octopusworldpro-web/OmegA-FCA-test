@@ -170,3 +170,22 @@ The user reports messages are received but conversations do not become Seen. Roo
 **Regression test:** added a delayed-startup socket fixture. It holds the startup presence frame, calls `sendDirectText()` immediately, asserts peer/device discovery has not started, then releases startup and verifies the send proceeds.
 
 **Evidence boundary:** this proves the startup-ordering contract in the mocked service. It does not prove Messenger accepted an outgoing E2EE message or establish that this was the live account's only failure cause. No live test, deployment, or release is claimed.
+
+### Serial investigation — step 2a: MQTT read-receipt acknowledgement boundary
+
+**Source findings:**
+
+- The affected session configuration has no `pageID`, so the current resolver selects the MQTT path for this session.
+- `markAsRead(threadID, true)` publishes `{ threadID, mark: "read", state: true }` to `/mark_thread`. This publish requires an active MQTT connection.
+- The MQTT publish callback reports local MQTT publish completion/QoS acknowledgement. It is not evidence that Messenger applied the read state or that the conversation visibly changed to Seen.
+- The incoming MQTT handler processes `/t_ms` deltas (including parsed read-receipt events) and `/ls_resp` task responses. The inspected source does not establish a dedicated Messenger-level response correlation/acknowledgement for the outgoing `/mark_thread` command.
+- Automatic receipt dispatch remains best-effort: when `autoMarkRead` is enabled, incoming message handling calls `api.markAsRead(threadID, true)`; failures are logged without blocking event delivery.
+- `markAsSeen()` and `markAsReadAll()` are separate commands and must not be conflated with this per-thread `markAsRead()` path.
+
+**Conclusion:** no confirmed source-level root cause has been identified. Direct/group thread-ID parser coverage and transport-selection coverage exist, but they do not demonstrate live Messenger acceptance. Do not add a speculative acknowledgement wait or invent an ACK protocol without protocol evidence.
+
+**Validation:** branch HEAD `30f7b08a0fb4c1b698bee71f9cc11854c2b565e0` has GitHub Actions run `50285213229` (#1747) completed successfully; both Node 20 and Node 22 jobs passed. This is CI evidence for the exact commit, not live acceptance.
+
+**Live test:** not performed. Messenger-visible Seen state remains unverified and is still deferred until the remaining source investigation, safe regression review, documentation and CI work are complete. No deployment or release is claimed.
+
+**Next serial step:** review existing tests and the receive-side receipt parsing to identify a narrowly scoped, protocol-grounded regression test for the acknowledgement boundary. Do not change production code or GoatBot behavior based on an assumed server response.
