@@ -14,6 +14,14 @@ export interface E2EESendMessageRouterOptions {
   sendDirectText: (peerID: string, text: string) => Promise<string>;
 }
 
+function hasMeaningfulMetadata(value: unknown): boolean {
+  if (value == null || value === false) return false;
+  if (typeof value === "string") return value.trim().length > 0;
+  if (Array.isArray(value)) return value.length > 0;
+  if (Buffer.isBuffer(value)) return value.length > 0;
+  if (typeof value === "object") return Object.keys(value as Record<string, unknown>).length > 0;
+  return true;
+}
 /**
  * Route legacy sendMessage calls for threads observed on the native E2EE
  * Inbox transport. Never fall back to plaintext MQTT for an E2EE thread.
@@ -53,7 +61,7 @@ export function createE2EESendMessageRouter(
         const unsupported = ["attachment", "sticker", "emoji", "location", "forwardAttachmentIds", "mentions"]
           .some((key) => {
             const value = message[key];
-            return Array.isArray(value) ? value.length > 0 : value !== undefined && value !== null && value !== false;
+            return hasMeaningfulMetadata(value);
           });
         if (unsupported) {
           throw new Error("This E2EE reply contains unsupported media or metadata; plaintext fallback is disabled");
