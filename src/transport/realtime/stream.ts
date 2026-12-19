@@ -195,6 +195,9 @@ function buildStream(
     ...(options || {})
   });
   const noopWritable = new Writable({ write(_chunk, _enc, callback) { callback(); } });
+  mqttPacketPatcher.on("error", (error: Error) => {
+    if (!stream.destroyed) stream.destroy(error);
+  });
 
   let socket: NodeSocketLike | null = webSocket;
   let pingTimer: NodeJS.Timeout | null = null;
