@@ -1,10 +1,12 @@
 "use strict";
 const assert = require("node:assert/strict");
+const { Readable } = require("node:stream");
 const { createE2EESendMessageRouter } = require("../dist/index.js");
 
 (async () => {
   const legacyCalls = [];
   const directCalls = [];
+  const mediaCalls = [];
   const send = createE2EESendMessageRouter(
     async (...args) => { legacyCalls.push(args); return { legacy: true }; },
     {
@@ -12,6 +14,10 @@ const { createE2EESendMessageRouter } = require("../dist/index.js");
       sendDirectText: async (peerID, text) => {
         directCalls.push({ peerID, text });
         return "e2ee-message-1";
+      },
+      sendDirectMedia: async (peerID, media, metadata) => {
+        mediaCalls.push({ peerID, media: Buffer.from(media), metadata });
+        return { messageId: "e2ee-media-" + mediaCalls.length };
       }
     }
   );
@@ -42,13 +48,38 @@ const { createE2EESendMessageRouter } = require("../dist/index.js");
   assert.equal(metadataResult.body, "hello with empty metadata");
   assert.equal(directCalls.at(-1).text, "hello with empty metadata");
 
+  const imageStream = Readable.from([Buffer.from("image-"), Buffer.from("bytes")]);
+  imageStream.path = "/tmp/photo.jpg";
+  imageStream.mimeType = "image/jpeg";
+  const mediaResult = await send({ body: "photo caption", attachment: imageStream }, "123456789");
+  assert.deepEqual(mediaResult, {
+    body: "photo caption", messageID: "e2ee-media-1", threadID: "123456789", isE2EE: true
+  });
+  assert.equal(mediaCalls[0].media.toString(), "image-bytes");
+  assert.equal(mediaCalls[0].metadata.fileName, "photo.jpg");
+  assert.equal(mediaCalls[0].metadata.contentType, "image/jpeg");
+  assert.equal(mediaCalls[0].metadata.caption, "photo caption");
+
+  const multiResult = await send({
+    attachment: [Buffer.from("one"), { buffer: Buffer.from("two"), filename: "clip.mp4", contentType: "video/mp4" }]
+  }, "123456789");
+  assert.equal(multiResult.messageID, "e2ee-media-3");
+  assert.equal(mediaCalls[1].media.toString(), "one");
+  assert.equal(mediaCalls[2].media.toString(), "two");
+  assert.equal(mediaCalls[2].metadata.contentType, "video/mp4");
+  assert.equal(mediaCalls[2].metadata.caption, undefined);
+
   await assert.rejects(
-    send({ body: "photo", attachment: Buffer.from("x") }, "123456789"),
-    /plaintext fallback is disabled/
+    send({ body: "photo", attachment: Buffer.from("x") }, "123456789", undefined, "reply-id"),
+    /media replies are not supported/
   );
   await assert.rejects(
-    send({ sticker: "1" }, "123456789"),
-    /text payloads only/
+    send({ body: "photo", attachment: ["upload", "123"] }, "123456789"),
+    /original media bytes/
+  );
+  await assert.rejects(
+    send({ body: "photo", attachment: Buffer.from("x"), mentions: [{ id: "1", tag: "@x" }] }, "123456789"),
+    /unsupported metadata/
   );
   assert.equal(legacyCalls.length, 1, "unsupported E2EE payloads must never fall back to MQTT");
 
