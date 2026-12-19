@@ -580,3 +580,10 @@ No GoatBot file, deployment, npm release, or live account test was performed as 
 - CI run `50491391399` passed on Node.js 20 and 22 for predecessor commit `2b56550bdd86b004873d5c6508a33666941a7fac`. Beta.6 metadata/documentation commits still require a fresh exact-commit CI run.
 - Incoming encrypted media callback attachment conversion is not complete. Original bytes are required for outgoing encrypted media; pre-uploaded plaintext IDs cannot be re-encrypted. Reply-to-media, sticker IDs, forwarding, mentions, and emoji/location metadata are not supported by this send route and fail explicitly. No plaintext fallback is used.
 - Live Messenger outgoing-media acknowledgement, visible Seen acceptance, and full GoatBot acceptance remain pending. No npm publish, tag, GitHub release, or Railway deployment is claimed.
+
+
+### AutoSeen persisted-toggle validation
+
+- Tightened the GoatBot persisted AutoSeen reader: only an explicit JSON boolean `status: true` enables the bridge; explicit false disables it; null, arrays, primitives, missing/non-boolean status and malformed JSON fail closed. A missing file still leaves the FCA login option in control.
+- Added regression cases for null, missing status, string status, array, primitive and malformed JSON to prevent accidental Seen receipts from ambiguous state.
+- This is source/test coverage only; it does not establish visible Seen acceptance in Messenger.
