@@ -410,4 +410,19 @@ The user reports messages are received but conversations do not become Seen. Roo
 - GraphQL `No message_thread in GraphQL response` remains unresolved until the raw, redacted batch response is available. No speculative response fabrication or batch-index change was made.
 
 **Validation:** source and regression-test commits are present. Focused tests and the full Node 20/22 CI workflow have not yet been verified for this head. No npm publish, deployment or live acceptance is claimed.
+### Serial fix report — GraphQL batch response indexing hardening
+
+**Change:** `src/domains/threads/queries/get-thread-info.ts` no longer assumes the final array element is always a summary/sentinel. It extracts only named query entries matching `oN` keys, so valid query results are processed whether the server includes a trailing summary object or not. Summary/non-query entries and malformed array members are ignored. Per-entry failures now log the query key plus response/data key names (not raw response values, cookies or tokens) to make the next upstream failure diagnosable.
+
+**Regression coverage:** added `test/get-thread-info-batch.test.cjs` for responses with no summary, with a trailing summary, malformed members, and a non-array response. Added the test to the package's `npm test` script.
+
+**Commits:**
+- `4ed04894135e3078e2d4f94bb72b8aa0771cc4cb` — batch entry extraction and safe response-shape diagnostics.
+- `5bcf2e02530d4761e7b9225d9398b2065e8e3a86` — regression test.
+- `404f874ae12ae877c93cb43c259e20f2f3ddfecd` — include the regression test in `npm test`.
+- `2a00f110874e843b7e18dd1b3b6b0d1c266e2a41` — correct the query-key matcher to the intended `oN` pattern.
+
+**Evidence boundary:** this removes a fragile assumption about a trailing summary entry, but the original Railway raw GraphQL response is still unavailable. If Messenger actually returns GraphQL errors or omits `data.message_thread` for a query, the guard will continue to report that failure instead of fabricating a thread. The original upstream cause is therefore not yet confirmed as fully resolved.
+
+**Validation:** regression test and full CI are pending for the latest source head. No npm release, deployment or live test is claimed.
 
