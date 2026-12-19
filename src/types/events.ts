@@ -13,6 +13,8 @@ export interface MessageEvent extends EventBase {
   attachments?: Loose[];
   /** Message arrived through the authenticated native Messenger E2EE transport. */
   isE2EE?: boolean;
+  /** Original E2EE chat JID, retained for protocol-compatible read receipts. */
+  e2eeThreadID?: string;
   isGroup?: boolean;
 }
 

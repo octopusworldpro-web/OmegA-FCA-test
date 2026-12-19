@@ -1,5 +1,7 @@
 export interface AutomaticReceiptMessage {
   threadID?: string | number;
+  /** Original native E2EE JID; AL-FCA preserves group @g.us JIDs on read receipts. */
+  e2eeThreadID?: string;
   messageID?: string | number;
 }
 
@@ -19,8 +21,9 @@ export function dispatchAutomaticReceipts(
   logger: (text: string, type?: string) => void = () => undefined
 ): void {
   const threadID = message?.threadID == null ? "" : String(message.threadID).trim();
+  const readThreadID = message?.e2eeThreadID?.trim() || threadID;
   const messageID = message?.messageID == null ? "" : String(message.messageID).trim();
-  if (!threadID) return;
+  if (!threadID || !readThreadID) return;
 
   const dispatch = (name: string, operation: () => Loose) => {
     try {
@@ -39,6 +42,6 @@ export function dispatchAutomaticReceipts(
   }
 
   if (options.autoMarkRead && typeof api.markAsRead === "function") {
-    dispatch("read", () => api.markAsRead(threadID, true));
+    dispatch("read", () => api.markAsRead(readThreadID, true));
   }
 }

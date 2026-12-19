@@ -617,3 +617,12 @@ No GoatBot file, deployment, npm release, or live account test was performed as 
 - Carry-forward E2EE outgoing media limits remain: original bytes are required; pre-uploaded plaintext attachment IDs cannot be re-encrypted; incoming encrypted media callback conversion is not integrated; reply-to-media, sticker IDs, forwarding, mentions and emoji/location metadata remain unsupported by this send route and fail explicitly without plaintext fallback.
 - Live outgoing-media acknowledgement, visible group Seen state and full GoatBot acceptance remain unverified.
 - No npm publication, dist-tag change, Git tag/GitHub release, Railway deployment or GoatBot source change is included in beta.7 preparation.
+
+
+### E2EE group Seen receipt transport parity — source correction
+
+- Confirmed against AL-FCA `alaminnna/al-fca` `src/messaging/markAsRead.js`: direct `@msgr` JIDs are reduced to the numeric thread prefix, while group `@g.us` JIDs are preserved unchanged in the `/mark_thread` payload.
+- OmegA-FCA's E2EE bridge continues exposing the numeric `threadID` to legacy callbacks and thread-cache consumers, but now retains the original E2EE JID separately as `e2eeThreadID` for read-receipt dispatch.
+- Automatic E2EE read receipts use that original JID. The shared `markAsRead` normalizer strips `@msgr` only and no longer strips group `@g.us`, matching the AL-FCA transport contract without changing ordinary numeric group IDs or direct E2EE normalization.
+- Regression tests assert that E2EE group AutoSeen dispatches `markAsRead("9876543210@g.us", true)` and that MQTT publishes the unchanged group JID. Existing direct E2EE receipts continue to use the numeric ID.
+- Validation boundary: source parity and regression tests are not proof of Messenger-visible Seen. A fresh CI run and live group Seen acceptance are required. No release or deployment is included.

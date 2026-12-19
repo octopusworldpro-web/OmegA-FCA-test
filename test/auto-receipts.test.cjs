@@ -136,8 +136,8 @@ async function main() {
   });
   await flush();
   assert.deepEqual(listenerCalls, [
-    ["read", "9876543210", true]
-  ], "E2EE group messages dispatch one normalized group read receipt");
+    ["read", "9876543210@g.us", true]
+  ], "E2EE group read receipts preserve the original @g.us thread JID");
 
   await listenerApi.stopListeningAsync();
   listenerApi.e2ee = undefined;
@@ -279,8 +279,8 @@ async function main() {
   });
   assert.equal(await jidMarkRead("987654321@g.us"), null);
   assert.deepEqual(jidPublished[1].payload, {
-    threadID: "987654321", mark: "read", state: true
-  });
+    threadID: "987654321@g.us", mark: "read", state: true
+  }, "group JID is preserved to match AL-FCA read-receipt transport");
   assert.equal(await jidMarkRead("123456789:69@msgr"), null);
   assert.deepEqual(jidPublished[2].payload, {
     threadID: "123456789", mark: "read", state: true
@@ -330,7 +330,7 @@ async function main() {
     });
     await flush();
     assert.deepEqual(toggleCalls, [["123456789", true]],
-      "bot AutoSeen ON must enable one normalized FCA E2EE read receipt");
+      "bot AutoSeen ON must enable one normalized FCA E2EE direct read receipt");
     await toggleApi.stopListeningAsync();
 
     // Invalid, malformed and ambiguous persisted states must fail closed.

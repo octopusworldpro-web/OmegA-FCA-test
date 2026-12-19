@@ -32,6 +32,9 @@ export function normalizeMessengerE2EEInboxMessage(input: MessengerE2EEInboxMess
     type: "message",
     messageID,
     threadID,
+    ...(typeof input.threadId === "string" && input.threadId.trim()
+      ? { e2eeThreadID: input.threadId.trim() }
+      : {}),
     ...(senderID ? { senderID } : {}),
     body,
     timestamp,

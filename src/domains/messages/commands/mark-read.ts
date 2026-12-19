@@ -13,7 +13,9 @@ export interface MarkReadCommandDeps {
 
 function normalizeReadThreadID(threadID: string): string {
   const value = String(threadID ?? "").trim();
-  const match = value.match(/^(\d+)(?:[.:]\d+)?@(?:msgr|g\.us)$/i);
+  // AL-FCA strips @msgr JIDs but deliberately preserves group @g.us JIDs
+  // when publishing /mark_thread. Keep that distinction for E2EE groups.
+  const match = value.match(/^(\d+)(?:[.:]\d+)?@msgr$/i);
   return match ? match[1] : value;
 }
 
