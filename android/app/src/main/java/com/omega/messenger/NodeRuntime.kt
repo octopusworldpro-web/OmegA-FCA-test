@@ -16,6 +16,7 @@ object NodeRuntime {
     @Volatile private var lastStatus: String = "Embedded Node.js runtime not started"
 
     init {
+        System.loadLibrary("node")
         System.loadLibrary("omega-node")
     }
 
