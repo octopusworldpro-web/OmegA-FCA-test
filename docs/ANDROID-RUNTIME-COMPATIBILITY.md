@@ -31,7 +31,7 @@ The Android workflow builds both supported ABIs and launches the APK in an x86_6
 
 ## Known blockers after the runtime spike
 
-1. **Sequelize SQLite driver:** FCA initializes Sequelize with the `sqlite` dialect. The FCA package currently declares `sqlite3`, whose published prebuilt binaries do not include Android. The presence of Node's built-in `node:sqlite` does not automatically satisfy Sequelize's `sqlite3` driver contract. A compatibility adapter or Android N-API build is still required and must pass the existing FCA database tests.
+1. **Sequelize SQLite driver:** FCA initializes Sequelize with the `sqlite` dialect. The FCA branch now contains an Android-only adapter that maps Sequelize v6's callback-shaped `sqlite3` calls to Node 24's built-in `node:sqlite`; desktop FCA continues using the existing `sqlite3` driver. A focused adapter test is included in the FCA test script, but CI evidence is still pending. The adapter must pass the full database/model/realtime test suite before being treated as compatible.
 2. **Signal Node addon:** FCA's E2EE adapter consumes `@signalapp/libsignal-client`. Signal's published Node package supplies Windows, macOS, and Debian-flavored Linux binaries, not Android N-API binaries. Android's official `libsignal-android` library is a separate Java/JNI API and is not a drop-in replacement for the Node package. A tested bridge/adapter is still required before E2EE can be enabled.
 3. **FCA integration:** no production Node-to-Kotlin request/event bridge, credential entry flow, encrypted session store, or account identity flow is considered complete by this spike.
 4. **Messenger acceptance:** real login, MQTT event receiving, send/receive, read/delivery receipts, group conversations, attachments, notifications, reconnect, and E2EE interoperability still need end-to-end tests.
@@ -60,4 +60,4 @@ Status values are not upgraded to Verified from source inspection alone. Require
 
 ## Current status
 
-The JNI bridge and health-smoke source have been added to the `messenger` branch. CI is configured to download and verify the runtime candidate, build the APK, and boot it in an emulator. Until that run passes, runtime boot remains **Pending verification**. The application is not yet a complete Messenger client.
+The JNI bridge, health smoke, and Android-only `node:sqlite`/Sequelize adapter have been added to the `messenger` branch. CI is configured to download and verify the runtime candidate, build the APK, and boot it in an emulator. Until the emulator and FCA database tests pass, runtime boot and database compatibility remain **Pending verification**. The application is not yet a complete Messenger client.
