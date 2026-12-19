@@ -16,14 +16,15 @@ function numericMessengerId(value: unknown): string | null {
   return /^\d+$/.test(account) && account !== "0" ? account : null;
 }
 
-/** Convert a decrypted native Messenger DM into the legacy FCA callback shape. */
+/** Convert a decrypted native Messenger DM or group message into the legacy FCA callback shape. */
 export function normalizeMessengerE2EEInboxMessage(input: MessengerE2EEInboxMessage): MqttEvent | null {
-  if (!input || typeof input !== "object" || input.isGroup === true) return null;
+  if (!input || typeof input !== "object") return null;
   const messageID = typeof input.id === "string" ? input.id.trim() : "";
   const body = typeof input.text === "string" ? input.text : "";
   const threadID = numericMessengerId(input.threadId);
   const senderID = numericMessengerId(input.senderId);
-  if (!messageID || !body.length || !threadID || !senderID) return null;
+  const isGroup = input.isGroup === true;
+  if (!messageID || !threadID || (!isGroup && !senderID)) return null;
 
   const rawTimestamp = Number(input.timestampMs);
   const timestamp = Number.isFinite(rawTimestamp) && rawTimestamp > 0 ? rawTimestamp : Date.now();
@@ -31,10 +32,10 @@ export function normalizeMessengerE2EEInboxMessage(input: MessengerE2EEInboxMess
     type: "message",
     messageID,
     threadID,
-    senderID,
+    ...(senderID ? { senderID } : {}),
     body,
     timestamp,
-    isGroup: false,
+    isGroup,
     isE2EE: true
   } as MqttEvent;
 }
@@ -51,10 +52,9 @@ export function attachE2EEInboxBridge(
   };
   if (typeof messenger.on === "function") messenger.on("inbox_diagnostic", onDiagnostic);
   const onMessage = (message: MessengerE2EEInboxMessage) => {
-    if (message?.isGroup === true) return;
     const event = normalizeMessengerE2EEInboxMessage(message);
     if (!event) {
-      logger("E2EE inbox message ignored: invalid or unsupported direct-message payload", "warn");
+      logger("E2EE inbox message ignored: invalid or unsupported payload", "warn");
       return;
     }
     try {
