@@ -1,6 +1,7 @@
 #include <jni.h>
 #include <node.h>
 
+#include <algorithm>
 #include <cstdlib>
 #include <string>
 #include <sys/stat.h>
@@ -33,10 +34,22 @@ Java_com_omega_messenger_NodeRuntime_startNode(
     setenv("OMEGA_RUNTIME_STATUS_PATH", (data + "/runtime-status.json").c_str(), 1);
     if (chdir(data.c_str()) != 0) return 3;
 
-    std::vector<std::string> storage = {"omega-node", script};
+    const std::vector<std::string> storage = {"omega-node", script};
+    size_t buffer_size = 0;
+    for (const auto &value : storage) buffer_size += value.size() + 1;
+
+    // libuv expects argv strings to live in one contiguous allocation.
+    std::vector<char> argument_buffer(buffer_size);
     std::vector<char *> argv;
     argv.reserve(storage.size());
-    for (auto &value : storage) argv.push_back(value.data());
+    size_t offset = 0;
+    for (const auto &value : storage) {
+        char *argument = argument_buffer.data() + offset;
+        std::copy(value.begin(), value.end(), argument);
+        argument[value.size()] = '\\0';
+        argv.push_back(argument);
+        offset += value.size() + 1;
+    }
 
     return node::Start(static_cast<int>(argv.size()), argv.data());
 }
