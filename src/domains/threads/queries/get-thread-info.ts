@@ -21,7 +21,7 @@ export function extractGraphqlBatchEntries(response: unknown): Array<{ key: stri
   const entries: Array<{ key: string; value: Loose }> = [];
   for (const item of response) {
     if (!item || typeof item !== "object" || Array.isArray(item)) continue;
-    const key = Object.keys(item).find((candidate) => /^o\\d+$/.test(candidate));
+    const key = Object.keys(item).find((candidate) => /^o\d+$/.test(candidate));
     if (!key) continue;
     entries.push({ key, value: (item as Record<string, Loose>)[key] });
   }
