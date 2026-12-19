@@ -1,3 +1,21 @@
+## [0.2.6-beta.9] - 2026-12-19
+
+### Fixed and changed
+
+- Carry forward the E2EE group Seen receipt JID preservation and FCA-side GoatBot persisted AutoSeen ON/OFF toggle bridge from beta.7/beta.8.
+- Add privacy-conscious runtime diagnostics for E2EE inbox receipt, AutoSeen decision source/state, read-receipt dispatch, result/rejection, and explicit skip reasons. Message body and message ID are not logged.
+- Fix diagnostic event typing and logger variable references so the diagnostic build compiles on supported Node.js versions.
+- Keep GoatBot source, AutoSeen command, delayed queue, and cache file unchanged.
+
+### Validation and release boundary
+
+- Source head `06f375bc7877d4e1c1d5adabaac9f5d59d95d155` passed GitHub Actions run [50512451094](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/50512451094). Node.js 20 and 22 jobs both passed build/tests, TypeScript, lint, package dry-run, security/dependency audit, and SQLite native source build.
+- This beta.9 package/lockfile/changelog metadata commit requires a fresh exact-commit CI run before it is considered release-validated.
+- Diagnostic `AUTOSEEN_RESULT` success confirms the FCA transport call completed; it does not prove Messenger visibly displayed Seen. Live E2EE group Seen acceptance remains pending.
+- No npm publication, dist-tag change, Git tag/GitHub release, Railway deployment, or GoatBot source change is included in this candidate preparation.
+
+---
+
 ## [0.2.6-beta.8] - 2026-12-19
 
 ### Fixed and changed
