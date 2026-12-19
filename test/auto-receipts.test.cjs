@@ -149,6 +149,16 @@ async function main() {
   ]);
 
   listenerCalls.length = 0;
+  mqttCallback(null, {
+    type: "message", threadID: "group-thread-live", messageID: "group-message-live", isGroup: true
+  });
+  await flush();
+  assert.deepEqual(listenerCalls, [
+    ["delivery", "group-thread-live", "group-message-live"],
+    ["read", "group-thread-live", true]
+  ], "ordinary MQTT group messages use the same AutoSeen path as direct messages");
+
+  listenerCalls.length = 0;
   const e2eeMessenger = new EventEmitter();
   e2eeMessenger.flushPendingMessages = () => 0;
   listenerApi.e2ee = { messenger: e2eeMessenger };
@@ -185,6 +195,7 @@ async function main() {
   assert.deepEqual(listenerCalls, [
     ["read", "9876543210@g.us", true]
   ], "E2EE group read receipts preserve the original @g.us thread JID");
+  assert.equal(listenerCalls.length, 1, "E2EE group event dispatches exactly one read receipt");
 
   await listenerApi.stopListeningAsync();
   listenerApi.e2ee = undefined;
