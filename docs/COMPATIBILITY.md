@@ -648,3 +648,15 @@ This section supersedes the earlier E2EE group thread-ID normalization descripti
 - Added receipt dispatch and completion markers, including the thread JID, resolved/rejected result, and actionable error text. Missing thread IDs and unavailable read APIs are logged as explicit skip reasons.
 - These markers distinguish: no E2EE inbox event, callback dispatch failure, AutoSeen disabled, missing `markAsRead`, receipt promise rejection, and a resolved FCA transport call. A resolved call confirms the client transport callback completed; it does not independently prove Messenger displayed Seen.
 - Live confirmation requires a new inbound group message while this diagnostic build is deployed, then review of the corresponding `E2EE_INBOX_RECEIVED`, `AUTOSEEN_DECISION`, `AUTOSEEN_DISPATCH`, and `AUTOSEEN_RESULT` lines.
+
+
+## Beta.9 candidate report — 2026-12-19
+
+- Package candidate prepared as `0.2.6-beta.9` on `investigation/autoseen/logout`.
+- Includes the existing E2EE group Seen receipt JID preservation and FCA-side persisted AutoSeen toggle bridge; no GoatBot source or command changes.
+- Adds structured E2EE inbox and AutoSeen diagnostics: `E2EE_INBOX_RECEIVED`, `AUTOSEEN_DECISION`, `AUTOSEEN_DISPATCH`, `AUTOSEEN_RESULT`, and `AUTOSEEN_SKIP`. Message body/content and message ID are not logged.
+- Corrects diagnostic logger typing and variable references.
+- Source head `06f375bc7877d4e1c1d5adabaac9f5d59d95d155` passed Actions run `50512451094` on Node.js 20 and 22. Both jobs passed build/tests, TypeScript, lint, package dry-run, security/dependency audit, and SQLite native source build.
+- Package version, lockfile, changelog, and this report are now prepared for beta.9. The exact metadata commit still needs its own fresh CI run.
+- Runtime logs are needed to determine whether an E2EE event arrives, the AutoSeen toggle resolves ON, receipt dispatch occurs, and the transport resolves/rejects. A resolved transport call is not proof of Messenger-visible Seen.
+- Live Messenger Seen acceptance and live Railway validation remain pending. No npm publication, dist-tag change, Git tag/GitHub release, Railway deployment, or GoatBot source change is included.
