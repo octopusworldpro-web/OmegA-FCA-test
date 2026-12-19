@@ -426,3 +426,13 @@ The user reports messages are received but conversations do not become Seen. Roo
 
 **Validation:** regression test and full CI are pending for the latest source head. No npm release, deployment or live test is claimed.
 
+
+### Reference FCA compatibility — E2EE read-thread normalization
+
+**Reference reviewed:** `alaminnna/al-fca` (`2.1.1`), `src/messaging/markAsRead.js` at blob `e03af699e41cb9e9c829bbb6f16a620302aee581`. AL-FCA explicitly converts Messenger E2EE JIDs to their numeric conversation ID before sending a read receipt.
+
+**OmegA-FCA change:** `markAsRead` now accepts numeric thread IDs as before and also normalizes numeric Messenger JIDs (`123.0@msgr`, legacy `123:69@msgr`, and `123@g.us`) to the numeric conversation ID before either Page HTTP or MQTT transport. Non-matching IDs are preserved unchanged. No GoatBot code or queue behavior was changed.
+
+**Regression coverage:** MQTT payload assertions cover direct E2EE JID, group E2EE JID, and legacy colon JID forms. Page HTTP JID normalization and live Messenger-visible Seen acceptance remain to be validated separately.
+
+**Status:** source and focused regression test committed; test/CI execution pending. No Beta release, deployment, or live acceptance is claimed.
