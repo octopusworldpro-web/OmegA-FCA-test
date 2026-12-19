@@ -4,11 +4,13 @@ import type { LegacyDefaultFuncs } from "../../../transport/contracts/request";
 import { resolveMarkAsReadTransport } from "../../../session/capability-resolver";
 import { changeReadStatusViaMercury } from "../../../transport/http/mercury";
 import { publishRealtimeMessage } from "../../../transport/realtime/publish";
+import runtimeLogger from "../../../func/logger";
 
 export interface MarkReadCommandDeps {
   defaultFuncs: LegacyDefaultFuncs;
   ctx: FcaContext;
   logError?: (scope: string, error: Loose) => void;
+  logger?: (text: string, type?: string) => void;
 }
 
 function normalizeReadThreadID(threadID: string): string {
@@ -21,6 +23,7 @@ function normalizeReadThreadID(threadID: string): string {
 
 export function createMarkReadCommand(deps: MarkReadCommandDeps) {
   const { defaultFuncs, ctx, logError } = deps;
+  const logger = deps.logger || runtimeLogger;
 
   return async function markAsRead(
     threadID: string,
@@ -33,9 +36,11 @@ export function createMarkReadCommand(deps: MarkReadCommandDeps) {
         : ensureNodeCallback(callback);
     const shouldRead = typeof read === "boolean" ? read : true;
     const normalizedThreadID = normalizeReadThreadID(threadID);
+    let transport = "unresolved";
 
+    logger(`MARK_READ_REQUEST threadID=${normalizedThreadID || "missing"} read=${shouldRead} mqttConnected=${String(ctx.mqttClient?.connected)} pageIDPresent=${Boolean(ctx.globalOptions?.pageID || ctx.options?.pageID)}`, "info");
     try {
-      const transport = resolveMarkAsReadTransport(ctx);
+      transport = resolveMarkAsReadTransport(ctx);
 
       if (transport === "page-http") {
         const resData = await changeReadStatusViaMercury({
@@ -55,6 +60,7 @@ export function createMarkReadCommand(deps: MarkReadCommandDeps) {
           return error;
         }
 
+        logger(`MARK_READ_RESULT transport=page-http threadID=${normalizedThreadID} result=resolved`, "info");
         cb();
         return null;
       }
@@ -70,9 +76,13 @@ export function createMarkReadCommand(deps: MarkReadCommandDeps) {
         requireConnected: true
       });
 
+      logger(`MARK_READ_RESULT transport=mqtt threadID=${normalizedThreadID} result=publish_resolved`, "info");
       cb();
       return null;
     } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      logger(`MARK_READ_RESULT transport=${transport} threadID=${normalizedThreadID || "missing"} result=rejected error=${detail}`, "error");
+      logError?.("markAsRead", error);
       cb(error);
       return error;
     }
