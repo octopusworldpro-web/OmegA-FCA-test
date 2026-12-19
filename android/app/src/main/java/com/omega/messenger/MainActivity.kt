@@ -115,7 +115,7 @@ class MainActivity : Activity() {
             else if (status.contains("failed", ignoreCase = true) ||
                 status.contains("missing", ignoreCase = true) ||
                 status.contains("unavailable", ignoreCase = true)) {
-                showLogin(status)
+                showRuntimeError(status)
             }
         }
     }
@@ -145,6 +145,25 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(dp(20), dp(40), dp(20), dp(40))
         }, LinearLayout.LayoutParams(-1, 0, 1f))
+    }
+
+    private fun showRuntimeError(message: String) {
+        polling = false
+        root.removeAllViews()
+        root.addView(header("OmegA Messenger", null))
+        root.addView(runtimeStatus)
+        root.addView(label("The embedded FCA runtime is not ready.", 19, ink, true).apply {
+            setPadding(dp(20), dp(28), dp(20), dp(8))
+        })
+        root.addView(label(message, 13, Color.rgb(190, 55, 55), false).apply {
+            setPadding(dp(20), dp(4), dp(20), dp(16))
+        })
+        root.addView(label(
+            "Login is disabled until the on-device runtime and database pass initialization. No account credentials are requested on this screen.",
+            13, muted, false
+        ).apply {
+            setPadding(dp(20), 0, dp(20), dp(20))
+        })
     }
 
     private fun restoreOrShowLogin() {
