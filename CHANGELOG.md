@@ -1,3 +1,22 @@
+## [0.2.6-beta.12] - 2026-12-20
+
+### Fixed
+
+- Generate a fresh UUID v4 for each MQTT connection attempt and use the same connection-scoped identifier in MQTT username field `d` and WebSocket URL parameter `cid`, matching the reviewed AL-FCA connection pattern.
+- Keep the login-context `clientId` and `clientID` identity fields unchanged; reconnect attempts receive a new MQTT connection identifier.
+- Add regression coverage for UUID v4 format and uniqueness, and expose the helper through the package entry used by the bundled test build.
+- Retain the Beta.11 frame-aware MQTT ACK/control packet compatibility transform and its fragmented/multiple-frame regression coverage.
+
+### Validation and release boundary
+
+- Source/test commit `a3f331b44cb32e35e179fe8479781b19ac0a799a` passed GitHub Actions run [50527695502](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/50527695502) on Node.js 20 and 22.
+- Beta.12 package metadata and documentation are prepared separately; the exact final metadata commit must pass a fresh CI run before it is considered release-validated.
+- The connection-scoped GUID change addresses a concrete source mismatch against AL-FCA and is a plausible explanation for prior broker refusals, but it is not yet a confirmed live root cause. Messenger-visible Seen acceptance still requires a fresh deployed runtime test.
+- A resolved local MQTT publish is not proof that Messenger applied the read receipt or displayed Seen.
+- No npm publication, dist-tag change, Git tag/GitHub release, Railway deployment, or GoatBot source change is included.
+
+---
+
 ## [0.2.6-beta.11] - 2026-12-19
 
 ### Fixed

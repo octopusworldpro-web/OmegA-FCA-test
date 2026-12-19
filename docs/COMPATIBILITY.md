@@ -723,3 +723,14 @@ This section supersedes the earlier E2EE group thread-ID normalization descripti
 **Regression coverage:** added a focused test for UUID v4 format and uniqueness across connection attempts. The runtime wiring uses the generated value for both protocol locations.
 
 **Evidence boundary:** this fixes a concrete mismatch against the inspected AL-FCA reference, and is a plausible explanation for the observed broker refusals. It is not yet a confirmed live root cause. CI and Messenger-visible Seen acceptance remain pending.
+
+## Beta.12 candidate report — 2026-12-20
+
+- Package candidate prepared as `0.2.6-beta.12` on `investigation/autoseen/logout`.
+- Carries the connection-scoped MQTT UUID v4 correction: each MQTT connection attempt uses one fresh UUID consistently for username field `d` and WebSocket URL parameter `cid`; login-context device identity fields remain unchanged.
+- Carries the frame-aware Facebook MQTT ACK/control packet compatibility transform and its fragmented/multiple-frame regression tests.
+- Added a UUID format/uniqueness regression test and corrected the bundled-build test imports to use the package entry point.
+- Source/test commit `a3f331b44cb32e35e179fe8479781b19ac0a799a` passed GitHub Actions run `50527695502` on Node.js 20 and 22. The Beta.12 metadata commit requires its own exact-head CI run.
+- The connection GUID mismatch is a concrete source difference from the reviewed AL-FCA implementation and a plausible cause of the previously observed MQTT broker refusals, not a confirmed live root cause.
+- Live MQTT stability and Messenger-visible Seen acceptance remain pending after deployment. A local publish promise resolving is not proof of server-side read state.
+- No npm publication, Git tag/GitHub release, Railway deployment, or GoatBot source change is included.
