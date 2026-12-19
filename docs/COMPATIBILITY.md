@@ -282,3 +282,22 @@ The user reports messages are received but conversations do not become Seen. Roo
 **Next required evidence:** obtain the exact runtime stack trace and relevant GraphQL/MQTT response for the unlocated `userInfo is not iterable`, group database-write, and `message_thread` errors. For AutoSeen, obtain an authorized trace of the affected normal non-E2EE message showing incoming thread ID, active transport, MQTT publish result and any correlated server-side receipt response. Do not fabricate response shapes or patch unrelated source without evidence.
 
 **Approval gate:** no production-code or test-file modification is made in this pass. If a reproducible defect is established, present the exact source/test file scope and obtain approval before changing it.
+
+
+
+### Serial investigation — full audit pass 4: test and release gates
+
+**Reviewed:** `package.json` and `.github/workflows/ci.yml`.
+
+**Findings:**
+
+- The configured `npm test` script builds the package and runs FCA, login/session, API parity, AutoSeen, reconnect, and E2EE test programs.
+- CI is configured for Node.js 20 and 22. Its gates are dependency installation, node-gyp/tar compatibility patch, full `npm test`, TypeScript typecheck, lint, `npm pack --dry-run`, high-severity npm audit, and SQLite native source-build verification.
+- The package currently identifies itself as `0.2.6-beta.4`. No version bump or release was made during this audit.
+- The inspected test script contains no clearly named focused test for the reported `userInfo is not iterable`, group database-write message, or `No message_thread` response-shape failure. Existing AutoSeen tests cover local parser/dispatch/transport behavior but cannot prove Messenger accepted the read receipt.
+
+**Audit outcome:** the test and release gates are defined, but they have not all been executed for the current audited head. A prior successful Node 20/22 run does not substitute for CI on the latest commit. No production code, tests, package version, lockfile, or release artifact changed in this pass.
+
+**Blocking evidence:** exact runtime stack traces/call sites are still needed for the unlocated user-info and group database errors; the raw failed GraphQL response is needed for the missing `message_thread` case; an authorized correlated server response or observed Messenger Seen state is needed to close AutoSeen.
+
+**Release decision:** Beta remains blocked until confirmed defects are fixed, the full configured CI matrix passes on the final source commit, package validation succeeds, and the user authorizes release/live acceptance testing.
