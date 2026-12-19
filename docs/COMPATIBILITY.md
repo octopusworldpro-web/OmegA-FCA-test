@@ -301,3 +301,24 @@ The user reports messages are received but conversations do not become Seen. Roo
 **Blocking evidence:** exact runtime stack traces/call sites are still needed for the unlocated user-info and group database errors; the raw failed GraphQL response is needed for the missing `message_thread` case; an authorized correlated server response or observed Messenger Seen state is needed to close AutoSeen.
 
 **Release decision:** Beta remains blocked until confirmed defects are fixed, the full configured CI matrix passes on the final source commit, package validation succeeds, and the user authorizes release/live acceptance testing.
+
+
+
+### Serial investigation — full audit pass 5: remaining Railway error traces
+
+**Reviewed against the current FCA branch:** `src/transport/realtime/connect-mqtt.ts`, `src/transport/realtime/sync-protocol.ts`, `src/domains/threads/queries/get-thread-info.ts`, `src/transport/http/graphql.ts`, `src/domains/messages/commands/set-message-reaction.ts`, `index.d.ts`, `src/domains/messages/index.ts`, `src/compat/api-registry.ts`, and the existing MQTT/thread-info tests.
+
+**Railway evidence previously inspected:** the Beta 4 FCA deployment logged repeated `mqtt t_ms timeout`, connection closure and reconnect attempts. It also logged `No message_thread in GraphQL response` and `setMessageReaction: Missing required parameters`. A separate `userInfo is not iterable` stack pointed to the bot-side path `database/controller/threadsData.js:290:25`, which is not part of this FCA repository.
+
+**Findings and disposition:**
+
+1. **MQTT /t_ms timeout — unresolved, source behavior confirmed.** The listener arms an 8-second timer after successful topic subscription and before publishing the initial sync queue. If no `/t_ms` response arrives, it ends the active client and schedules reconnect. The sync queue builder chooses `/messenger_sync_create_queue` for a fresh session and `/messenger_sync_get_diffs` when a sync token exists. The available logs establish the timeout/reconnect cycle, but do not include the broker/server response or enough request/response detail to identify why `/t_ms` is absent. Changing the timeout or sync payload without that evidence would be speculative; no source change made.
+2. **GraphQL missing `message_thread` — upstream response unresolved.** The formatter intentionally throws when the per-query response has GraphQL errors or lacks `data.message_thread`; the batch caller logs the individual failure and continues with other entries. The batch loop excludes the final summary element. No raw failed GraphQL batch payload was available to determine whether the logged case was an error entry, an unexpected response shape, or a server-side query failure. No parser change made.
+3. **Reaction missing parameters — API contract consistent.** The runtime command requires a non-empty `reaction`, `messageID`, and effective `threadID`; the public TypeScript declaration also requires `threadID`. The facade and message-domain wrapper inspected here bind/forward the command rather than synthesizing a missing thread ID. Without the exact caller arguments from the live stack, this is not established as an FCA implementation defect. No compatibility behavior changed.
+4. **`userInfo is not iterable` / group database write — outside FCA source evidence.** The reported stack points to `database/controller/threadsData.js` in the bot, not a path in this FCA repository. The user has directed that bot files remain untouched. Do not patch FCA to mask an error owned by that external call path.
+
+**Change summary:** no production source or test file was changed in this pass because none of the three FCA log messages has a proven incorrect implementation to patch, and the fourth stack is outside this repository. No speculative timeout increase, GraphQL response fabrication, or reaction argument fallback was introduced. This preserves the current public API and runtime behavior.
+
+**Evidence still required:** the MQTT sync request/response around a timeout; the raw GraphQL batch response for a failed thread query; and the exact live reaction call arguments/stack. The bot-side database stack requires a separately authorized bot investigation and is not part of this FCA scope.
+
+**Validation:** source inspection only. No test suite or CI run is claimed for this pass. No package version, lockfile, deployment, Beta release, or live test changed. Beta remains blocked pending evidence-backed fixes and final CI.
