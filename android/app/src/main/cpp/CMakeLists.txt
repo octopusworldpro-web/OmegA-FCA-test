@@ -12,7 +12,7 @@ set_target_properties(node PROPERTIES
 
 add_library(omega-node SHARED node_bridge.cpp)
 target_include_directories(omega-node PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/libnode/include/node")
-target_compile_features(omega-node PRIVATE cxx_std_17)
+target_compile_features(omega-node PRIVATE cxx_std_20)
 find_library(log-lib log)
 find_library(android-lib android)
 target_link_libraries(omega-node PRIVATE node ${log-lib} ${android-lib})
