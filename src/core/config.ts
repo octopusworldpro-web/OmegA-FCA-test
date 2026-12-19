@@ -240,7 +240,8 @@ export function resolveConfig(input?: Loose): FcaConfig {
 }
 
 export function getConfigPath() {
-  return path.join(process.cwd(), "fca-config.json");
+  const root = process.env.OMEGA_RUNTIME_ROOT || process.cwd();
+  return path.join(root, "fca-config.json");
 }
 
 export function loadConfig(): LoadedFcaConfig {
@@ -279,7 +280,7 @@ export function loadConfig(): LoadedFcaConfig {
   }
 }
 
-export function writeConfigTemplate(targetPath = path.join(process.cwd(), "fca-config.example.json")) {
+export function writeConfigTemplate(targetPath = path.join(process.env.OMEGA_RUNTIME_ROOT || process.cwd(), "fca-config.example.json")) {
   const payload = `${JSON.stringify(defaultConfig, null, 2)}\n`;
   fs.writeFileSync(targetPath, payload, "utf8");
   return targetPath;
