@@ -8,6 +8,7 @@ import { buildMqttWebSocketUrl, getMqttWebSocketHost } from "./mqtt-url";
 import { buildInitialMqttSyncQueue, normalizeMqttSyncState, validateMqttSubscriptionAck } from "./sync-protocol";
 import { consumeMqttTaskResponse } from "./task-registry";
 import { disposePreviousMqttClient } from "./client-lifecycle";
+import { createMqttConnectionClientId } from "./mqtt-connection-id";
 
 const { formatID } = formatMod;
 
@@ -82,8 +83,11 @@ function createListenMqtt(deps: Loose) {
 
     const chatOn = ctx.globalOptions.online;
     const sessionID = Math.floor(Math.random() * Number.MAX_SAFE_INTEGER) + 1;
+    // Facebook reference clients mint a fresh UUID for each MQTT connection.
+    // Keep the login/device identity in ctx untouched; this ID is connection-scoped.
+    const connectionClientId = createMqttConnectionClientId();
     const username = {
-      u: ctx.userID, s: sessionID, chat_on: chatOn, fg: false, d: ctx.clientId,
+      u: ctx.userID, s: sessionID, chat_on: chatOn, fg: false, d: connectionClientId,
       ct: "websocket", aid: 219994525426954, aids: null, mqtt_sid: "",
       cp: 3, ecp: 10, st: [], pm: [], dc: "", no_auto_fg: true, gas: null, pack: [], p: null, php_override: ""
     };
@@ -93,7 +97,7 @@ function createListenMqtt(deps: Loose) {
       endpoint: ctx.mqttEndpoint || null,
       region: ctx.region || null,
       sessionId: sessionID,
-      clientId: ctx.clientId
+      clientId: connectionClientId
     });
 
     const options: Loose = {
@@ -132,8 +136,12 @@ function createListenMqtt(deps: Loose) {
       options.wsOptions.agent = agent;
     }
 
+    const websocket = new WebSocket(host, options.wsOptions);
+    websocket.on("close", (code: number, reason: Buffer) => {
+      logger(`mqtt websocket closed code=${code} reasonBytes=${Buffer.byteLength(reason || Buffer.alloc(0))}`, "warn");
+    });
     ctx.mqttClient = new mqtt.Client(
-      () => buildStream(options, new WebSocket(host, options.wsOptions), buildProxy()),
+      () => buildStream(options, websocket, buildProxy()),
       options
     );
     const mqttClient = ctx.mqttClient;
@@ -173,7 +181,13 @@ function createListenMqtt(deps: Loose) {
       }
     });
 
-    mqttClient.on("connect", function () {
+    mqttClient.on("connect", function (connack?: Loose) {
+      const returnCode = connack && (connack.returnCode ?? connack.reasonCode);
+      if (typeof returnCode === "number" && returnCode !== 0) {
+        logger(`mqtt CONNACK rejected returnCode=${returnCode}`, "error");
+      } else {
+        logger(`mqtt CONNACK accepted clientIdFormat=uuid clientIdLength=${connectionClientId.length}`, "info");
+      }
       if (!isActiveClient(mqttClient)) {
         return;
       }
