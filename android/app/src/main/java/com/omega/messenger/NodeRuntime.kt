@@ -1,0 +1,95 @@
+package com.omega.messenger
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import org.json.JSONObject
+import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
+
+object NodeRuntime {
+    private const val TAG = "OmegANodeRuntime"
+    private val started = AtomicBoolean(false)
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    @Volatile private var lastStatus: String = "Embedded Node.js runtime not started"
+
+    init {
+        System.loadLibrary("omega-node")
+    }
+
+    private external fun startNode(scriptPath: String, dataDirectory: String): Int
+
+    fun start(context: Context, onStatus: (String) -> Unit) {
+        if (!started.compareAndSet(false, true)) {
+            onStatus(lastStatus)
+            return
+        }
+
+        val appContext = context.applicationContext
+        val runtimeDir = File(appContext.filesDir, "node-runtime")
+        if (!runtimeDir.exists() && !runtimeDir.mkdirs()) {
+            publish("Runtime storage could not be initialized", onStatus)
+            return
+        }
+
+        val script = File(runtimeDir, "main.js")
+        try {
+            appContext.assets.open("node/main.js").use { input ->
+                script.outputStream().use { output -> input.copyTo(output) }
+            }
+        } catch (error: Exception) {
+            publish("Runtime bootstrap asset missing: ${error.javaClass.simpleName}", onStatus)
+            return
+        }
+
+        publish("Starting embedded Node.js 24 runtime…", onStatus)
+        Thread({
+            try {
+                val exitCode = startNode(script.absolutePath, runtimeDir.absolutePath)
+                Log.w(TAG, "Node.js runtime exited with code $exitCode")
+                publish("Node.js runtime exited ($exitCode)", onStatus)
+            } catch (error: Throwable) {
+                Log.e(TAG, "Embedded Node.js failed to start", error)
+                publish("Node.js startup failed: ${error.javaClass.simpleName}", onStatus)
+            }
+        }, "omega-node-runtime").apply {
+            isDaemon = true
+            start()
+        }
+
+        val statusFile = File(runtimeDir, "runtime-status.json")
+        val deadline = System.currentTimeMillis() + 20_000
+        fun poll() {
+            if (statusFile.isFile) {
+                try {
+                    val json = JSONObject(statusFile.readText())
+                    if (json.optString("state") == "ready") {
+                        val version = json.optString("node", "unknown")
+                        val mobile = json.optString("mobile", "unknown")
+                        val sqlite = json.optBoolean("sqlite", false)
+                        val port = json.optInt("port", -1)
+                        val value = "Embedded Node.js $version (mobile $mobile) • SQLite: ${if (sqlite) "available" else "unavailable"} • bridge port: $port"
+                        Log.i(TAG, "OMEGA_NODE_RUNTIME_READY $value")
+                        publish(value, onStatus)
+                        return
+                    }
+                } catch (error: Exception) {
+                    Log.w(TAG, "Runtime status is not ready yet", error)
+                }
+            }
+            if (System.currentTimeMillis() < deadline) {
+                mainHandler.postDelayed({ poll() }, 400)
+            } else {
+                publish("Node.js runtime did not report ready within 20 seconds", onStatus)
+            }
+        }
+        mainHandler.postDelayed({ poll() }, 400)
+    }
+
+    private fun publish(value: String, callback: (String) -> Unit) {
+        lastStatus = value
+        mainHandler.post { callback(value) }
+    }
+}
