@@ -1,3 +1,20 @@
+## [0.2.6-beta.11] - 2026-12-19
+
+### Fixed
+
+- Add a frame-aware MQTT compatibility transform for Facebook ACK/control packets (CONNACK, PUBACK, SUBACK, UNSUBACK and PINGRESP), normalizing the reserved fixed-header flags before the MQTT parser receives them.
+- Buffer fragmented MQTT packets across WebSocket chunks and support multiple MQTT packets in a single chunk; preserve meaningful PUBLISH/PUBREL flags.
+- Forward malformed MQTT packet-stream errors to the realtime stream and add regression tests for fragmented headers/bodies and combined frames.
+
+### Validation and release boundary
+
+- Source/test head `0558ea87f759816217b5f3b3f876ff39b9ce93f8` passed GitHub Actions run [50517853195](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/50517853195) on Node.js 20 and 22, including build/tests, TypeScript, lint, package dry-run, security/dependency audit, and SQLite native source build.
+- This beta.11 version/lockfile/changelog metadata commit requires its own exact-commit CI run before it is considered release-validated.
+- The patch closes a verified MQTT ACK compatibility gap found by comparison with AL-FCA and other FCA implementations; it does not yet prove Messenger accepted a read receipt or that the UI visibly changes to Seen. Authorized live Seen acceptance remains pending.
+- No npm publication, dist-tag change, Git tag/GitHub release, Railway deployment, or GoatBot source change is included.
+
+---
+
 ## [0.2.6-beta.10] - 2026-12-19
 
 ### Diagnostics
