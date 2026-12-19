@@ -3,10 +3,29 @@ import { getFacebookAuthFailureReason, getMqttReconnectDelay, isDefinitiveFacebo
 import { detectFacebookCheckpoint } from "../../utils/request/checkpoint";
 import { dispatchAutomaticReceipts } from "./auto-receipts";
 import { attachE2EEInboxBridge } from "./e2ee-inbox-bridge";
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 const CYCLE_MS_DEFAULT = 60 * 60 * 1000;
 const RECONNECT_DELAY_MS_DEFAULT = 2000;
 const UNSUB_ALL_TIMEOUT_MS = 5000;
+
+/**
+ * Read GoatBot's existing AutoSeen switch without changing the bot.
+ * null means the FCA consumer is not running from a GoatBot root (or the
+ * integration file is absent), so the explicit FCA login option remains in
+ * control. A present but unreadable/invalid file fails closed.
+ */
+function readBotAutoSeenToggle(): boolean | null {
+  const togglePath = resolve(process.cwd(), "scripts/cmds/cache/autoseen.json");
+  if (!existsSync(togglePath)) return null;
+  try {
+    const data = JSON.parse(readFileSync(togglePath, "utf8"));
+    return !data || data.status !== false;
+  } catch {
+    return false;
+  }
+}
 
 type ListenerCallback = (error: ListenMqttError | null, event?: MqttEvent | null) => void;
 
@@ -437,7 +456,9 @@ export function createRealtimeListener(deps: RealtimeListenerDeps) {
           dispatchAutomaticReceipts(
             api,
             {
-              autoMarkRead: !!ctx.globalOptions?.autoMarkRead,
+              autoMarkRead: isE2EE
+                ? (readBotAutoSeenToggle() ?? !!ctx.globalOptions?.autoMarkRead)
+                : !!ctx.globalOptions?.autoMarkRead,
               // Native E2EE stanzas already receive their protocol delivery ACK.
               // Only the conversation read receipt is dispatched through FCA here.
               autoMarkDelivery: !isE2EE && !!ctx.globalOptions?.autoMarkDelivery
