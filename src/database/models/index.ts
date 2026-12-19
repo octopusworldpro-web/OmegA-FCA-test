@@ -19,7 +19,8 @@ const isEmbeddedMobileNode = Boolean((process.versions as Record<string, string>
 const androidSqliteDriver = isEmbeddedMobileNode ? createAndroidSqliteDriver() : undefined;
 
 function ensureDatabaseDirectory() {
-  const databasePath = path.join(process.cwd(), "Fca_Database");
+  const runtimeRoot = isEmbeddedMobileNode ? process.env.OMEGA_RUNTIME_ROOT || process.cwd() : process.cwd();
+  const databasePath = path.join(runtimeRoot, "Fca_Database");
   if (!fs.existsSync(databasePath)) {
     fs.mkdirSync(databasePath, { recursive: true });
   }
