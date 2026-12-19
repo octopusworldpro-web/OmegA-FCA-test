@@ -449,3 +449,17 @@ The user reports messages are received but conversations do not become Seen. Roo
 The successful #1777 run is on the branch head containing the preceding read-receipt source and regression-test commits, so it validates those changes together. The two earlier cancelled runs are not test failures; the final successful run is the validation evidence. This does not replace live Messenger Seen acceptance or npm release validation.
 
 Workflow run: https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/50485319753
+
+
+### Additional reference comparison — E2EE event IDs and read timing
+
+**AL-FCA source reviewed:** commit `736d1762c020907ef0698dbf29f1a070171f5a3b`.
+
+- `e2ee/fme/events.js` preserves the Messenger `chatJid` on the native E2EE event.
+- `e2ee/core/bridge.js` maps `chatJid` (or `threadId`) into the legacy event's thread ID. Its tests include an E2EE thread JID ending in `:69@msgr`.
+- `src/messaging/markAsRead.js` converts an `@msgr` JID to its numeric prefix before the Page HTTP or MQTT read request.
+- The ordinary MQTT `markDelivery` helper invokes `markAsRead` after the delivery callback succeeds when `autoMarkRead` is enabled. This code path alone does not establish that AL-FCA automatically dispatches read receipts for every native E2EE bridge event.
+
+**OmegA-FCA boundary:** the current inbox bridge intentionally accepts direct E2EE messages only; it rejects group payloads. Direct E2EE events are routed through the configured FCA automatic read-receipt dispatcher, and `markAsRead` now normalizes supported Messenger JIDs before transport. Group E2EE inbox bridging is not claimed complete. Do not broaden it without verified group event identity, participant semantics, and regression coverage.
+
+**Evidence boundary:** reference source comparison and local regression coverage do not prove Messenger visibly marks a conversation Seen. That still requires authorized live acceptance after all code/CI work.
