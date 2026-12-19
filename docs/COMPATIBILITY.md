@@ -712,3 +712,14 @@ This section supersedes the earlier E2EE group thread-ID normalization descripti
 **CI evidence:** source/test head `0558ea87f759816217b5f3b3f876ff39b9ce93f8` passed GitHub Actions run `50517853195` on Node.js 20 and 22, including build/tests, TypeScript, lint, package dry-run, security/dependency audit, and SQLite native source build. The subsequent beta.11 metadata commit requires a fresh exact-commit CI run.
 
 **Evidence boundary:** the transform fixes a verified MQTT parser compatibility gap; it does not prove Messenger server acceptance or visible Seen state. Live Messenger Seen acceptance remains pending. No GoatBot source, npm publication, tag, GitHub release or Railway deployment was changed.
+
+
+### Serial investigation — step 2c: connection-scoped MQTT client GUID
+
+**Source mismatch:** OmegA-FCA previously reused the login context clientId (Facebook HTML-derived, or a short random fallback) for both MQTT username field d and WebSocket URL parameter cid. The AL-FCA reference creates a fresh canonical UUID/GUID for each MQTT connection and uses the same value in both places.
+
+**Change:** each listenMqtt connection attempt now generates a fresh UUID v4 and uses it consistently for MQTT username d and URL cid. The existing login/device identity fields ctx.clientId and ctx.clientID are not modified. Reconnect attempts naturally receive a new connection-scoped GUID. Added safe diagnostics for CONNACK acceptance/rejection and WebSocket close code/reason byte length; no cookie, token, account ID, URL query, GUID value or close-reason content is logged.
+
+**Regression coverage:** added a focused test for UUID v4 format and uniqueness across connection attempts. The runtime wiring uses the generated value for both protocol locations.
+
+**Evidence boundary:** this fixes a concrete mismatch against the inspected AL-FCA reference, and is a plausible explanation for the observed broker refusals. It is not yet a confirmed live root cause. CI and Messenger-visible Seen acceptance remain pending.
