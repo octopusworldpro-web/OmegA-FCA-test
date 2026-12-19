@@ -322,3 +322,20 @@ The user reports messages are received but conversations do not become Seen. Roo
 **Evidence still required:** the MQTT sync request/response around a timeout; the raw GraphQL batch response for a failed thread query; and the exact live reaction call arguments/stack. The bot-side database stack requires a separately authorized bot investigation and is not part of this FCA scope.
 
 **Validation:** source inspection only. No test suite or CI run is claimed for this pass. No package version, lockfile, deployment, Beta release, or live test changed. Beta remains blocked pending evidence-backed fixes and final CI.
+
+### Serial fix — supplied-session credential re-login guard
+
+**Scope:** FCA source, session-validation regression test and this compatibility report. No GoatBot files, package versions, lockfiles, deployment or release artifacts changed.
+
+**Source findings and changes:**
+
+- The login helper can call the configured external credential-login API when a supplied AppState/Cookie does not yield a valid authenticated UID and autoLogin is enabled.
+- That fallback can create a new Facebook session even though the caller explicitly supplied an existing session. Its server-side effect on the browser session cannot be proven from source alone, but it is an unnecessary and unsafe fallback for this login path.
+- The supplied-session path now stops with a clear error instead of calling the external credential-login API. Explicit email/password login when no AppState/Cookie is supplied remains available; recovery for an internally hydrated backup is not disabled by this guard.
+- Corrected a second tryAutoLoginIfNeeded call site that omitted the request CookieJar argument, and ensured the new protective error is not swallowed by the surrounding parsing catch.
+- Added focused tests for allowing the no-supplied-session case and rejecting credential fallback when AppState/Cookie was supplied.
+
+**Evidence boundary:** this prevents FCA from initiating that credential re-login fallback for supplied sessions. It does not prove that this was the only cause of the reported website logout, nor does it prove Facebook will keep every supplied session active. No live account test has been performed.
+
+**Validation:** source/test/documentation commits are present on investigation/autoseen/logout. Full test suite and CI validation are pending; do not treat this fix as CI-validated or live-accepted until those checks complete.
+
