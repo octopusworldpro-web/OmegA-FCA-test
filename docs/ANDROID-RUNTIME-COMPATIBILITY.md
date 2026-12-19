@@ -59,6 +59,12 @@ Status values are not upgraded to Verified from source inspection alone. Require
 | Messaging | Real account send/receive and MQTT reconnect acceptance |
 | Release | Signed APK, repeatable build, checksum, install/upgrade test |
 
+## FCA test evidence — 2026-12-20
+
+- FCA CI run #50529616976 passed on both Node.js 20 and Node.js 22, including TypeScript, lint, package dry-run, security/dependency audit, and SQLite native source build.
+- The Node 22 test log explicitly reports: `Android node:sqlite Sequelize-driver and ORM integration smoke passed.`
+- Run: https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/50529616976
+
 ## Current status
 
 The JNI bridge, health smoke, and Android-only `node:sqlite`/Sequelize adapter have been added to the `messenger` branch. CI is configured to download and verify the runtime candidate, build the APK, and boot it in an emulator. The Node 22 Sequelize integration test is green; Android Node 24 runtime boot and database compatibility remain **Pending verification** until the emulator smoke and on-device FCA persistence tests pass. The application is not yet a complete Messenger client.
