@@ -49,7 +49,7 @@ The Android app must be independently installable as an APK. A GoatBot runtime i
 5. **Realtime layer** — connection lifecycle, event dispatch, retry/backoff, and session recovery.
 6. **Test layer** — unit, integration, and device-level tests.
 
-The concrete Android stack, minimum SDK, package ID, and build system must be selected after inspecting the repository and confirming the available Android build environment. Do not invent these values in release documentation.
+Initial scaffold decision: native Kotlin Android app, Gradle Kotlin DSL, application ID `com.omega.messenger`, min SDK 26, compile/target SDK 35, and JDK 17. The existing FCA package is Node.js and cannot be imported directly into the Android JVM. A supported runtime bridge or separately hosted FCA service must be designed and security-reviewed before live login or messaging is enabled. The app must not collect credentials until that integration exists.
 
 ## Security and platform constraints
 
@@ -64,7 +64,7 @@ The concrete Android stack, minimum SDK, package ID, and build system must be se
 
 1. Inspect the existing repository, FCA entry points, dependencies, and tests.
 2. Confirm the branch base and document the verified FCA capabilities and limitations.
-3. Choose the Android stack and establish the application scaffold.
+3. Choose the Android stack and establish the application scaffold. **Initial scaffold is now present** under `android/`.
 4. Implement secure login and session validation.
 5. Implement the chat list and conversation UI.
 6. Integrate realtime events, send/receive, reconnect, and session recovery.
@@ -97,4 +97,8 @@ No feature in this document is considered implemented merely because it is liste
 
 - Branch `messenger` was recreated from `investigation/autoseen/logout`.
 - This document defines the Android APK project scope.
-- Android scaffold, APK build, device testing, and feature support remain unverified until implementation evidence is available.
+- Native Android scaffold created under `android/` (Kotlin, Gradle Kotlin DSL; app shell only).
+- GitHub Actions workflow `.github/workflows/android-apk.yml` added to build a debug APK and upload it as a 14-day artifact.
+- Existing FCA CI workflow updated to include branch `messenger` for regression checks.
+- First Android workflow run was queued at the time of the latest check; APK build success and artifact availability are not yet verified.
+- No Facebook login, FCA runtime bridge, live MQTT, chat history, send/receive, attachments, or device acceptance test is implemented yet.
