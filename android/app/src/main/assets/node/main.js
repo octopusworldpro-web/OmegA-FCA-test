@@ -77,13 +77,11 @@ async function handle(method, payload) {
 
     case 'login': {
       await closeCurrentSession();
-      const credentials = payload.cookie
-        ? { Cookie: String(payload.cookie) }
-        : { email: String(payload.email || ''), password: String(payload.password || '') };
-      if (!credentials.Cookie && (!credentials.email || !credentials.password)) {
-        throw new Error('Email and password or an existing session cookie are required');
+      const cookie = String(payload.cookie || '').trim();
+      if (!cookie || cookie.length > 1_000_000) {
+        throw new Error('A valid Facebook session cookie is required');
       }
-      const context = await loginAsync(credentials, {
+      const context = await loginAsync({ Cookie: cookie }, {
         selfListen: true,
         selfListenEvent: true,
         listenEvents: true,
