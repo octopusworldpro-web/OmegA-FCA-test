@@ -49,7 +49,7 @@ The Android app must be independently installable as an APK. A GoatBot runtime i
 5. **Realtime layer** — connection lifecycle, event dispatch, retry/backoff, and session recovery.
 6. **Test layer** — unit, integration, and device-level tests.
 
-Initial scaffold decision: native Kotlin Android app, Gradle Kotlin DSL, application ID `com.omega.messenger`, min SDK 26, compile/target SDK 35, and JDK 17. The existing FCA package is Node.js and cannot be imported directly into the Android JVM. A supported runtime bridge or separately hosted FCA service must be designed and security-reviewed before live login or messaging is enabled. The app must not collect credentials until that integration exists.
+Initial scaffold decision: native Kotlin Android app, Gradle Kotlin DSL, application ID `com.omega.messenger`, min SDK 26, compile/target SDK 35, and JDK 17. Product direction confirmed: the app must be self-contained on the device, with no required Railway/remote bot service. The existing FCA package is Node.js and cannot be imported directly into the Android JVM. An on-device Node.js runtime compatible with the package's Node.js >=20 requirement, plus Android-compatible native dependencies (including SQLite and Signal), must be built and validated. Do not substitute the older Node.js mobile runtime without proving compatibility. The app must not collect credentials until that integration exists.
 
 ## Security and platform constraints
 
@@ -97,8 +97,10 @@ No feature in this document is considered implemented merely because it is liste
 
 - Branch `messenger` was recreated from `investigation/autoseen/logout`.
 - This document defines the Android APK project scope.
-- Native Android scaffold created under `android/` (Kotlin, Gradle Kotlin DSL; app shell only).
+- Native Android scaffold created under `android/` (Kotlin, Gradle Kotlin DSL).
+- Initial Messenger-inspired chat home UI added (header, search presentation, story row, conversation placeholders and bottom navigation). These are presentation placeholders only; they are not connected to Facebook or live chat data.
+- User confirmed the target architecture: FCA/runtime and app functionality must be embedded in the APK; no external Railway service should be required.
 - GitHub Actions workflow `.github/workflows/android-apk.yml` added to build a debug APK and upload it as a 14-day artifact.
 - Existing FCA CI workflow updated to include branch `messenger` for regression checks.
 - First Android workflow run was queued at the time of the latest check; APK build success and artifact availability are not yet verified.
-- No Facebook login, FCA runtime bridge, live MQTT, chat history, send/receive, attachments, or device acceptance test is implemented yet.
+- No Facebook login, on-device FCA runtime bridge, live MQTT, chat history, send/receive, attachments, or device acceptance test is implemented yet.
