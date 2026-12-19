@@ -242,3 +242,21 @@ The user reports messages are received but conversations do not become Seen. Roo
 **Audit outcome:** no production-code change is justified by this pass alone. The reaction and GraphQL messages map to source guards; the other reported messages remain unverified or lack enough evidence to assign an FCA root cause. Treat them as investigation leads, not confirmed defects.
 
 **Next serial step:** inspect remaining public API wrappers, database model wiring and focused tests around user/thread info and reactions. Before any production-code edit, report the exact scope and obtain approval. AutoSeen remains separately unresolved as recorded above.
+
+
+### Serial investigation — full audit pass 2: thread/user info and database wiring
+
+**Reviewed:** `src/database/models/index.ts`, `src/database/models/thread.ts`, `src/database/models/user.ts`, `src/database/threadData.ts`, `src/database/userData.ts`, `src/domains/threads/queries/get-thread-info.ts`, `src/domains/users/queries/get-user-info.ts`, `src/domains/users/queries/get-user-info-v2.ts`, `src/domains/users/shared.ts` and `src/domains/realtime/parse-delta.ts`.
+
+**Findings:**
+
+- The FCA database registry currently attaches only `User` and `Thread` models. Group conversations are represented by their thread ID in the `Thread` model; there is no separate `Group` model in the reviewed model registry.
+- `getThreadInfo` builds `userInfo` from `message_thread.all_participants.edges` using an array map. The reviewed formatter does not iterate over a `userInfo` property supplied by an external caller. The reported `userInfo is not iterable` therefore remains unlocated in these FCA paths.
+- `getThreadInfo` persists fetched thread information as `{ data: info }` keyed by `threadID`; the Thread model stores `data` as JSON text. No group-specific database write path or matching “Groups with id … cannot be written” message appears in the reviewed FCA model/wrapper files.
+- `getUserInfo` accepts a single string/number or an array and normalizes the input into an array before fetching. The V2 helper follows the same single-or-array input shape. No `userInfo` iterable operation was found in these query implementations.
+- The public `setMessageReaction` declaration requires a `threadID`; the implementation rejects a missing effective thread ID before creating its MQTT request. This is consistent with the public signature and is not a confirmed implementation bug by itself.
+- `getThreadInfo` explicitly rejects GraphQL `errors` and missing `message_thread`, while its batch caller logs per-entry formatting failures and continues. The missing-field error still needs the actual failed response to determine whether the response shape changed, the request failed, or the entry was not successful.
+
+**Audit outcome:** the previously reported group database message and `userInfo is not iterable` error cannot currently be assigned to these FCA source paths. They may originate outside this package or from a different call path; do not patch FCA based only on the message text. No runtime code or tests changed in this pass.
+
+**Next serial step:** inspect the remaining command/public facade argument forwarding and existing test coverage, then decide whether a narrowly scoped test-only or production fix is supported by evidence. Exact stack traces/response payloads are still required to diagnose the unlocated errors. Before any production edit, report the exact files and obtain approval.
