@@ -639,3 +639,12 @@ This section supersedes the earlier E2EE group thread-ID normalization descripti
 - Exact source commit `cf87f731af2a958ff3cb12909f3f0b28fde4d184` passed GitHub Actions run #1816 (`50509033576`) on Node.js 20 and 22, including build/tests, TypeScript, lint, package dry-run, security/dependency audit, and SQLite native source build.
 - **Evidence boundary:** this is source and CI validation only. Messenger-visible Seen still requires authorized live acceptance; a successful local MQTT publish is not proof of server-side read state.
 - No GoatBot source, command, queue, or delay was changed. No release or deployment is performed by this report.
+
+
+## AutoSeen diagnostic logging — 2026-12-19
+
+- Added structured runtime markers for decrypted E2EE inbox delivery, including direct/group classification and original native thread JID (message body and message ID are not logged).
+- Added AutoSeen decision markers showing whether the GoatBot persisted toggle or FCA option controlled the decision, the resolved enabled state, and group/direct context.
+- Added receipt dispatch and completion markers, including the thread JID, resolved/rejected result, and actionable error text. Missing thread IDs and unavailable read APIs are logged as explicit skip reasons.
+- These markers distinguish: no E2EE inbox event, callback dispatch failure, AutoSeen disabled, missing `markAsRead`, receipt promise rejection, and a resolved FCA transport call. A resolved call confirms the client transport callback completed; it does not independently prove Messenger displayed Seen.
+- Live confirmation requires a new inbound group message while this diagnostic build is deployed, then review of the corresponding `E2EE_INBOX_RECEIVED`, `AUTOSEEN_DECISION`, `AUTOSEEN_DISPATCH`, and `AUTOSEEN_RESULT` lines.
