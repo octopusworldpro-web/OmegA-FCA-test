@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const net = require('node:net');
+const crypto = require('node:crypto');
 const path = require('node:path');
 const runtimeDirectory = process.env.OMEGA_RUNTIME_ROOT || process.cwd();
 try { process.chdir(runtimeDirectory); } catch { }
@@ -9,7 +10,7 @@ const { loginAsync, listenMqtt, ensureDatabaseReady } = require('./omega-fca.cjs
 const statusPath = process.env.OMEGA_RUNTIME_STATUS_PATH;
 if (!statusPath) throw new Error('OMEGA_RUNTIME_STATUS_PATH was not provided by Android');
 
-const socketPath = path.join(runtimeDirectory, 'omega-fca.sock');
+const bridgeToken = crypto.randomBytes(32).toString('hex');
 const events = [];
 let eventSequence = 0;
 let activeContext = null;
@@ -195,10 +196,9 @@ async function handle(method, payload) {
   }
 }
 
-try { fs.unlinkSync(socketPath); } catch (error) {
-  if (error.code !== 'ENOENT') throw error;
-}
-
+// Use an authenticated loopback TCP bridge. Android LocalSocket filesystem
+// namespace is inconsistent across Android builds; loopback TCP is supported
+// by both Node and Android and remains private to this device.
 const server = net.createServer((socket) => {
   socket.setEncoding('utf8');
   let buffer = '';
@@ -217,6 +217,10 @@ const server = net.createServer((socket) => {
       request = JSON.parse(line);
     } catch {
       socket.end(JSON.stringify({ ok: false, error: 'Invalid JSON request' }) + '\n');
+      return;
+    }
+    if (request.token !== bridgeToken) {
+      socket.end(JSON.stringify({ id: request.id, ok: false, error: 'Bridge authentication failed' }) + '\n');
       return;
     }
     Promise.resolve()
@@ -238,7 +242,8 @@ function publishRuntimeStatus(state, extra = {}) {
       try { return typeof require('node:sqlite').DatabaseSync === 'function'; }
       catch { return false; }
     })(),
-    socketPath,
+    bridgePort: server.address() && server.address().port,
+    bridgeToken,
     ...extra
   };
   fs.writeFileSync(statusPath, JSON.stringify(runtimeStatus), { mode: 0o600 });
@@ -247,8 +252,7 @@ function publishRuntimeStatus(state, extra = {}) {
 Promise.resolve()
   .then(() => ensureDatabaseReady())
   .then(() => {
-    server.listen(socketPath, () => {
-      fs.chmodSync(socketPath, 0o600);
+    server.listen(0, '127.0.0.1', () => {
       publishRuntimeStatus('ready');
     });
   })
@@ -257,5 +261,5 @@ Promise.resolve()
   });
 
 process.on('exit', () => {
-  try { fs.unlinkSync(socketPath); } catch { }
+  try { server.close(); } catch { }
 });
