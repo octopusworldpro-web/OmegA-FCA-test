@@ -2120,7 +2120,7 @@ class MainActivity : Activity() {
             toast("Evidence saved securely on this device")
             android.app.AlertDialog.Builder(this)
                 .setTitle("Evidence saved")
-                .setMessage("Sender: ${record.optString(\"senderName\")}\\nDate: ${formatTimestamp(record.optString(\"timestamp\"))}\\nMessage ID: ${record.optString(\"messageID\")}\\nAttachment details: ${record.optJSONArray(\"attachments\")?.length() ?: 0}")
+                .setMessage("Sender: ${record.optString("senderName")}\\nDate: ${formatTimestamp(record.optString(\"timestamp\"))}\\nMessage ID: ${record.optString(\"messageID\")}\\nAttachment details: ${record.optJSONArray(\"attachments\")?.length() ?: 0}")
                 .setPositiveButton("OK", null)
                 .show()
         } catch (error: Exception) {
