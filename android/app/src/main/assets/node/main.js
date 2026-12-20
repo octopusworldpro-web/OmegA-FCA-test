@@ -179,6 +179,7 @@ async function handle(method, payload) {
       const threadId = String(payload.threadId || '').trim();
       if (!threadId) throw new Error('threadId is required');
       const message = { body: String(payload.body || '') };
+      if (payload.replyToMessage) message.replyToMessage = String(payload.replyToMessage);
       if (payload.attachmentBase64) {
         const bytes = Buffer.from(String(payload.attachmentBase64), 'base64');
         if (!bytes.length || bytes.length > 20 * 1024 * 1024) throw new Error('Attachment must be between 1 byte and 20 MB');
@@ -198,6 +199,39 @@ async function handle(method, payload) {
       }
       const result = await api.sendMessage(message, threadId);
       return { sent: true, result: safeValue(result || {}) };
+    }
+
+    case 'messageAction': {
+      const api = requireContext().api;
+      const action = String(payload.action || '');
+      const messageId = String(payload.messageId || '').trim();
+      const threadId = String(payload.threadId || '').trim();
+      if (!messageId || !threadId) throw new Error('messageId and threadId are required');
+      if (action === 'delete') {
+        if (typeof api.deleteMessage !== 'function') throw new Error('Delete message is not available');
+        await api.deleteMessage(messageId);
+      } else if (action === 'unsend') {
+        if (typeof api.unsendMessage !== 'function') throw new Error('Unsend is not available');
+        await api.unsendMessage(messageId, threadId);
+      } else if (action === 'edit') {
+        if (typeof api.editMessage !== 'function') throw new Error('Edit message is not available');
+        await api.editMessage(String(payload.text || ''), messageId);
+      } else if (action === 'react') {
+        if (typeof api.setMessageReaction !== 'function') throw new Error('Message reactions are not available');
+        await api.setMessageReaction(String(payload.reaction || '👍'), messageId, threadId);
+      } else if (action === 'forward') {
+        if (typeof api.forwardAttachment !== 'function') throw new Error('Forward is not available');
+        const targetThreadId = String(payload.targetThreadId || '').trim();
+        if (!targetThreadId) throw new Error('Choose a destination conversation');
+        await api.forwardAttachment(targetThreadId, messageId);
+      } else if (action === 'get') {
+        if (typeof api.getMessage !== 'function') throw new Error('Message details are not available');
+        const message = await api.getMessage(threadId, messageId);
+        return { message: safeValue(message || {}) };
+      } else {
+        throw new Error('Unsupported message action');
+      }
+      return { success: true };
     }
 
     case 'markRead': {
