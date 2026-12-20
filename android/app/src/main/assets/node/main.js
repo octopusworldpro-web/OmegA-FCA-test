@@ -14,6 +14,7 @@ const bridgeToken = crypto.randomBytes(32).toString('hex');
 const events = [];
 let eventSequence = 0;
 let activeContext = null;
+let uploadProgress = null;
 let mqttListener = null;
 
 function safeValue(value) {
@@ -218,25 +219,45 @@ async function handle(method, payload) {
       if (!threadId) throw new Error('threadId is required');
       const message = { body: String(payload.body || '') };
       if (payload.replyToMessage) message.replyToMessage = String(payload.replyToMessage);
-      if (payload.attachmentBase64) {
-        const bytes = Buffer.from(String(payload.attachmentBase64), 'base64');
-        if (!bytes.length || bytes.length > 20 * 1024 * 1024) throw new Error('Attachment must be between 1 byte and 20 MB');
-        const filename = String(payload.attachmentName || 'attachment.bin').replace(/[\\/\\r\\n]/g, '_').slice(0, 180);
-        const contentType = String(payload.attachmentType || 'application/octet-stream').slice(0, 120);
-        // FCA's own upload transport classifies media using filename and MIME.
-        // Upload first, then send the returned FCA attachment IDs through sendMessage.
-        const uploaded = await api.uploadAttachment({ buffer: bytes, filename, contentType });
-        bytes.fill(0);
-        if (!Array.isArray(uploaded) || uploaded.length === 0) throw new Error('FCA attachment upload returned no media IDs');
-        const attachment = uploaded.map((item) => {
-          const key = item && Object.keys(item).find((name) => /^(?:image_id|video_id|audio_id|file_id|gif_id|fbid|id)$/.test(name));
-          if (!key) throw new Error('FCA returned an unsupported attachment reference');
-          return [key, item[key]];
-        });
-        message.attachment = attachment.length === 1 ? attachment[0] : attachment;
+      try {
+        if (payload.attachmentBase64) {
+          const bytes = Buffer.from(String(payload.attachmentBase64), 'base64');
+          if (!bytes.length || bytes.length > 20 * 1024 * 1024) throw new Error('Attachment must be between 1 byte and 20 MB');
+          const filename = String(payload.attachmentName || 'attachment.bin').replace(/[\\/\\r\\n]/g, '_').slice(0, 180);
+          const contentType = String(payload.attachmentType || 'application/octet-stream').slice(0, 120);
+          uploadProgress = { active: true, loaded: 0, total: bytes.length };
+          try {
+            const uploaded = await api.uploadAttachment(
+              { buffer: bytes, filename, contentType },
+              undefined,
+              {
+                onProgress: (loaded, total) => {
+                  const fraction = total > 0 ? Math.max(0, Math.min(1, loaded / total)) : 0;
+                  uploadProgress = { active: true, loaded: Math.min(bytes.length, Math.floor(bytes.length * fraction)), total: bytes.length };
+                }
+              }
+            );
+            if (!Array.isArray(uploaded) || uploaded.length === 0) throw new Error('FCA attachment upload returned no media IDs');
+            const attachment = uploaded.map((item) => {
+              const key = item && Object.keys(item).find((name) => /^(?:image_id|video_id|audio_id|file_id|gif_id|fbid|id)$/.test(name));
+              if (!key) throw new Error('FCA returned an unsupported attachment reference');
+              return [key, item[key]];
+            });
+            message.attachment = attachment.length === 1 ? attachment[0] : attachment;
+          } finally {
+            bytes.fill(0);
+          }
+        }
+        const result = await api.sendMessage(message, threadId);
+        return { sent: true, result: safeValue(result || {}) };
+      } finally {
+        uploadProgress = null;
       }
-      const result = await api.sendMessage(message, threadId);
-      return { sent: true, result: safeValue(result || {}) };
+    }
+
+    case 'uploadProgress': {
+      requireContext();
+      return uploadProgress ? { ...uploadProgress } : { active: false, loaded: 0, total: 0 };
     }
 
     case 'messageAction': {
