@@ -797,12 +797,52 @@ class MainActivity : Activity() {
         messageScroll?.post { messageScroll?.fullScroll(View.FOCUS_DOWN) }
     }
 
+    private fun startUploadForegroundService() {
+        val intent = Intent(this, UploadForegroundService::class.java)
+            .setAction(UploadForegroundService.ACTION_START)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
+        else startService(intent)
+    }
+
+    private fun stopUploadForegroundService() {
+        stopService(Intent(this, UploadForegroundService::class.java))
+    }
+
+    private fun optimizeImageAttachment(uri: Uri, mimeType: String): Pair<ByteArray, String>? {
+        if (!mimeType.startsWith("image/") || mimeType == "image/gif" || mimeType == "image/svg+xml") return null
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 2048) sample *= 2
+            val options = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val bitmap = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) } ?: return null
+            try {
+                val output = java.io.ByteArrayOutputStream()
+                if (!bitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, 82, output)) return null
+                val compressed = output.toByteArray()
+                val originalLength = contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
+                if (compressed.isEmpty() || (originalLength > 0 && compressed.size >= originalLength)) null
+                else Pair(compressed, "image/webp")
+            } finally {
+                bitmap.recycle()
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun sendCurrentMessage() {
         val threadId = selectedThreadId
         val body = composer?.text?.toString().orEmpty()
         val attachmentUri = pendingAttachment
         if ((body.isBlank() && attachmentUri == null) || sendInFlight) return
         sendInFlight = true
+        startUploadForegroundService()
         composer?.isEnabled = false
         sendButton?.isEnabled = false
         sendButton?.text = "…"
@@ -838,7 +878,16 @@ class MainActivity : Activity() {
                 val payload = JSONObject().put("threadId", threadId).put("body", body)
                 replyToMessageId?.let { payload.put("replyToMessage", it) }
                 if (attachmentUri != null) {
-                    val bytes = contentResolver.openInputStream(attachmentUri)?.use { input ->
+                    val originalName = contentResolver.query(
+                        attachmentUri,
+                        arrayOf(OpenableColumns.DISPLAY_NAME),
+                        null, null, null
+                    )?.use { cursor ->
+                        if (cursor.moveToFirst()) cursor.getString(0) else null
+                    } ?: "attachment.bin"
+                    val originalType = contentResolver.getType(attachmentUri) ?: "application/octet-stream"
+                    val optimizedImage = optimizeImageAttachment(attachmentUri, originalType)
+                    val bytes = optimizedImage?.first ?: (contentResolver.openInputStream(attachmentUri)?.use { input ->
                         val buffer = ByteArray(8192)
                         val output = java.io.ByteArrayOutputStream()
                         var total = 0
@@ -850,15 +899,12 @@ class MainActivity : Activity() {
                             output.write(buffer, 0, count)
                         }
                         output.toByteArray()
-                    } ?: throw IOException("Could not read selected attachment")
-                    val attachmentName = contentResolver.query(
-                        attachmentUri,
-                        arrayOf(OpenableColumns.DISPLAY_NAME),
-                        null, null, null
-                    )?.use { cursor ->
-                        if (cursor.moveToFirst()) cursor.getString(0) else null
-                    } ?: "attachment.bin"
-                    val attachmentType = contentResolver.getType(attachmentUri) ?: "application/octet-stream"
+                    } ?: throw IOException("Could not read selected attachment"))
+                    if (bytes.isEmpty() || bytes.size > 20 * 1024 * 1024) throw IOException("Attachment must be between 1 byte and 20 MB")
+                    val attachmentName = if (optimizedImage != null) {
+                        originalName.substringBeforeLast('.', originalName) + ".webp"
+                    } else originalName
+                    val attachmentType = optimizedImage?.second ?: originalType
                     handler.post { startUploadProgressPolling(bytes.size.toLong()) }
                     payload.put("attachmentBase64", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
                     payload.put("attachmentName", attachmentName)
@@ -868,6 +914,7 @@ class MainActivity : Activity() {
                 FcaBridgeClient.call("send", payload, 120_000)
                 handler.post {
                     stopUploadProgressPolling()
+                    stopUploadForegroundService()
                     pendingSendView?.let { messageListContainer?.removeView(it) }
                     pendingSendView = null
                     pendingAttachment = null
@@ -885,6 +932,7 @@ class MainActivity : Activity() {
             } catch (error: Exception) {
                 handler.post {
                     stopUploadProgressPolling()
+                    stopUploadForegroundService()
                     pendingSendView?.let { messageListContainer?.removeView(it) }
                     pendingSendView = null
                     if (composer?.text.isNullOrBlank()) composer?.setText(body)
