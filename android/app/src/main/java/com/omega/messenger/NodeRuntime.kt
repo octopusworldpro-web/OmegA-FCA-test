@@ -109,7 +109,10 @@ object NodeRuntime {
                                     if (health.optString("state") != "ready") {
                                         throw IllegalStateException("FCA bridge health check failed")
                                     }
-                                    val value = "Embedded Node.js $version (mobile $mobile) • SQLite: ${if (sqlite) "available" else "unavailable"} • FCA bridge connected"
+                                    val signal = health.optJSONObject("signal")
+                                    val signalAvailable = signal?.optBoolean("available", false) == true
+                                    val signalStatus = if (signalAvailable) "Signal crypto: available" else "Signal crypto: unavailable (${signal?.optString("reason", "native module missing") ?: "diagnostic missing"})"
+                                    val value = "Embedded Node.js $version (mobile $mobile) • SQLite: ${if (sqlite) "available" else "unavailable"} • $signalStatus • FCA bridge connected"
                                     Log.i(TAG, "OMEGA_NODE_RUNTIME_READY $value")
                                     publish(value, onStatus)
                                 } catch (error: Exception) {
