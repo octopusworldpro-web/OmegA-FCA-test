@@ -50,8 +50,8 @@ export function buildInitialMqttSyncQueue(ctx: {
   syncToken?: string;
 }): { topic: string; payload: Record<string, Loose> } {
   const payload: Record<string, Loose> = {
-    sync_api_version: 11,
-    max_deltas_able_to_process: 100,
+    sync_api_version: 10,
+    max_deltas_able_to_process: 1000,
     delta_batch_size: 500,
     encoding: "JSON",
     entity_fbid: ctx.userID,
