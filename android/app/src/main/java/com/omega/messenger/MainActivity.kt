@@ -110,6 +110,7 @@ class MainActivity : Activity() {
     @Volatile private var uploadCancelRequested = false
     private val avatarCache = LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 1024 / 8).toInt())
     private var replyToMessageId: String? = null
+    private var replyPreviewRow: LinearLayout? = null
     private var mentionSuggestions: LinearLayout? = null
     private var mentionMembers = mutableListOf<JSONObject>()
 
@@ -842,6 +843,17 @@ class MainActivity : Activity() {
             setMargins(dp(12), dp(4), dp(12), dp(2))
         })
 
+        replyPreviewRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            setPadding(dp(14), dp(7), dp(10), dp(7))
+            background = rounded(Color.rgb(32, 32, 36), 12)
+        }
+        root.addView(replyPreviewRow, LinearLayout.LayoutParams(-1, -2).apply {
+            setMargins(dp(10), dp(4), dp(10), 0)
+        })
+
         val composerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -1142,6 +1154,22 @@ class MainActivity : Activity() {
 
             }
             if (!mine) bubble.addView(label(message.optString("senderName").ifBlank { "Facebook user" }, 12, Color.rgb(120, 180, 255), true))
+            val replied = replyObject(message)
+            if (replied != null) {
+                val quote = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(8), dp(5), dp(8), dp(5))
+                    background = rounded(if (mine) Color.rgb(0, 105, 205) else Color.rgb(65, 65, 70), 8)
+                }
+                val quotedSender = replied.optString("senderName").ifBlank { replied.optString("authorName") }.ifBlank { "Replied message" }
+                val quotedBody = replied.optString("body").ifBlank { replied.optString("snippet") }.ifBlank { "Attachment" }
+                quote.addView(label(quotedSender, 10, if (mine) Color.WHITE else Color.rgb(190, 210, 255), true))
+                quote.addView(label(quotedBody, 11, if (mine) Color.WHITE else Color.rgb(235, 235, 238), false).apply {
+                    maxLines = 2
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                })
+                bubble.addView(quote, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, 0, 0, dp(6)) })
+            }
             if (text.isNotBlank()) bubble.addView(messageBodyView(text, message.optJSONObject("mentions"), mine))
             for (a in 0 until attachments.length()) {
                 val attachment = attachments.optJSONObject(a) ?: continue
@@ -1184,9 +1212,67 @@ class MainActivity : Activity() {
                 9, if (mine) Color.rgb(225, 240, 255) else muted, false)
             bubble.addView(meta.apply { gravity = Gravity.END; setPadding(0, dp(5), 0, 0) })
             row.addView(bubble, LinearLayout.LayoutParams((resources.displayMetrics.widthPixels * 0.76f).toInt(), -2))
+            var downX = 0f
+            var downY = 0f
+            bubble.setOnTouchListener { _, event ->
+                when (event.actionMasked) {
+                    android.view.MotionEvent.ACTION_DOWN -> {
+                        downX = event.rawX
+                        downY = event.rawY
+                    }
+                    android.view.MotionEvent.ACTION_UP -> {
+                        val dx = event.rawX - downX
+                        val dy = event.rawY - downY
+                        if (dx >= dp(72) && dx > kotlin.math.abs(dy) * 1.35f && !selectionMode) {
+                            setReplyTarget(message)
+                            return@setOnTouchListener true
+                        }
+                    }
+                }
+                false
+            }
             container.addView(row)
         }
         if (scrollToBottom) messageScroll?.post { messageScroll?.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    private fun replyObject(message: JSONObject): JSONObject? {
+        val keys = arrayOf("messageReply", "replyToMessage", "repliedToMessage", "replyMessage", "reply_to_message", "message_reply")
+        for (key in keys) {
+            val value = message.opt(key)
+            if (value is JSONObject) {
+                val nested = value.optJSONObject("message") ?: value.optJSONObject("replyToMessage") ?: value
+                if (nested.length() > 0) return nested
+            }
+        }
+        return null
+    }
+
+    private fun setReplyTarget(message: JSONObject?) {
+        val targetId = message?.optString("messageID").orEmpty().takeIf { it.isNotBlank() && it != "null" }
+        replyToMessageId = targetId
+        val row = replyPreviewRow ?: return
+        row.removeAllViews()
+        if (message == null || targetId == null) {
+            row.visibility = View.GONE
+            composer?.hint = "Message"
+            return
+        }
+        val sender = message.optString("senderName").ifBlank { "Message" }
+        val body = message.optString("body").ifBlank { message.optString("snippet") }
+            .ifBlank { if ((message.optJSONArray("attachments")?.length() ?: 0) > 0) "Attachment" else " " }
+        val textColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        textColumn.addView(label("Replying to $sender", 11, Color.rgb(120, 180, 255), true))
+        textColumn.addView(label(body, 12, ink, false).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+        row.addView(textColumn, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(label("×", 24, muted, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(12), 0, dp(6), 0)
+            setOnClickListener { setReplyTarget(null) }
+        }, LinearLayout.LayoutParams(dp(38), dp(38)))
+        row.visibility = View.VISIBLE
+        composer?.hint = "Write a reply…"
+        composer?.requestFocus()
     }
 
     private fun updateMentionSuggestions() {
@@ -1384,6 +1470,15 @@ class MainActivity : Activity() {
             background = rounded(blue, 18)
         }
         val pendingText = body.ifBlank { attachmentName.ifBlank { "Attachment" } }
+        if (replyToMessageId != null) {
+            val target = (0 until currentMessages.length()).mapNotNull { currentMessages.optJSONObject(it) }
+                .firstOrNull { it.optString("messageID") == replyToMessageId }
+            if (target != null) {
+                val quote = target.optString("senderName").ifBlank { "Reply" } + ": " +
+                    target.optString("body").ifBlank { target.optString("snippet") }
+                pending.addView(label(quote, 11, Color.WHITE, false).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+            }
+        }
         pending.addView(label(pendingText, 15, Color.WHITE, false))
         pendingProgressLabel = label(
             if (attachmentUri != null) "Sending: 0 MB / 0 MB" else "Sending…",
@@ -1425,6 +1520,14 @@ class MainActivity : Activity() {
                 val payload = JSONObject().put("threadId", threadId).put("body", body)
                 if (mentionPayload.length() > 0) payload.put("mentions", mentionPayload)
                 replyToMessageId?.let { payload.put("replyToMessage", it) }
+                if (replyToMessageId != null) {
+                    val target = (0 until currentMessages.length()).mapNotNull { currentMessages.optJSONObject(it) }
+                        .firstOrNull { it.optString("messageID") == replyToMessageId }
+                    if (target != null) payload.put("replyPreview", JSONObject()
+                        .put("messageID", replyToMessageId)
+                        .put("senderName", target.optString("senderName"))
+                        .put("body", target.optString("body").ifBlank { target.optString("snippet") }))
+                }
                 if (attachmentUri != null) {
                     val originalName = contentResolver.query(
                         attachmentUri,
@@ -1473,7 +1576,7 @@ class MainActivity : Activity() {
                         sendOriginalImage = false
                         renderAttachmentPreview()
                     }
-                    replyToMessageId = null
+                    setReplyTarget(null)
                     composer?.isEnabled = true
                     sendButton?.isEnabled = true
                     sendButton?.text = "➤"
@@ -1563,10 +1666,8 @@ class MainActivity : Activity() {
                         toast("Copied")
                     }
                     "Reply" -> {
-                        replyToMessageId = messageId
-                        composer?.hint = "Replying to message…"
-                        composer?.requestFocus()
-                        toast("Reply selected. Type your message.")
+                        setReplyTarget(message)
+                        toast("Reply selected")
                     }
                     "Forward" -> showForwardDialog(messageId)
                     "React" -> showReactionDialog(messageId)
