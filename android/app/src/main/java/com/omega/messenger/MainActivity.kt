@@ -621,7 +621,9 @@ class MainActivity : Activity() {
         currentScreen = "conversation"
         selectedThreadId = threadId
         selectedThreadName = title
-        currentMessages = MessageCache.load(this, sessionUserId, threadId) ?: JSONArray()
+        currentMessages = normalizeMessageOrder(MessageCache.load(this, sessionUserId, threadId) ?: JSONArray())
+        loadingOlderMessages = false
+        hasMoreMessages = true
         messageRefreshRequestId++
         selectionMode = false
         selectedMessageIds.clear()
@@ -736,7 +738,13 @@ class MainActivity : Activity() {
                         try { MessageCache.save(this, sessionUserId, threadId, currentMessages) }
                         catch (error: Exception) { android.util.Log.w("OmegAMessages", "Message cache save failed", error) }
                     }
-                    renderMessages(currentMessages, scrollToBottom = true)
+                    if (currentMessages.length() == 0) {
+                        messageListContainer?.removeAllViews()
+                        messageListContainer?.addView(label("No messages yet", 13, muted, false).apply {
+                            gravity = Gravity.CENTER
+                            setPadding(dp(8), dp(24), dp(8), dp(24))
+                        })
+                    } else renderMessages(currentMessages, scrollToBottom = true)
                 }
             } catch (error: Exception) {
                 handler.post {
