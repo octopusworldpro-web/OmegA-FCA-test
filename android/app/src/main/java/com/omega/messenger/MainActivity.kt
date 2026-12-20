@@ -112,6 +112,7 @@ class MainActivity : Activity() {
     private var sendButton: Button? = null
     private var sendStatus: TextView? = null
     private var pendingProgressLabel: TextView? = null
+    private var pendingUploadProgressBar: ProgressBar? = null
     private var uploadProgressTask: Runnable? = null
     private var sendInFlight = false
     private var pendingSendView: View? = null
@@ -2123,6 +2124,15 @@ class MainActivity : Activity() {
             false
         ).apply { setPadding(0, dp(3), 0, 0) }
         pending.addView(pendingProgressLabel)
+        pendingUploadProgressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = 0
+            progressTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.argb(80, 255, 255, 255))
+        }
+        pending.addView(pendingUploadProgressBar, LinearLayout.LayoutParams(-1, dp(4)).apply {
+            topMargin = dp(5)
+        })
         val pendingRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.END
@@ -2258,7 +2268,10 @@ class MainActivity : Activity() {
                         val total = progress.optLong("total", totalBytes).coerceAtLeast(1)
                         val shownTotal = if (total > 0) total else totalBytes
                         handler.post {
-                            pendingProgressLabel?.text = "Sending: ${formatUploadSize(loaded.coerceAtMost(shownTotal))} / ${formatUploadSize(shownTotal)}"
+                            val safeLoaded = loaded.coerceAtMost(shownTotal)
+                            val percent = ((safeLoaded.toDouble() / shownTotal.toDouble()) * 100.0).toInt().coerceIn(0, 100)
+                            pendingProgressLabel?.text = "Sending: ${formatUploadSize(safeLoaded)} / ${formatUploadSize(shownTotal)} · $percent%"
+                            pendingUploadProgressBar?.progress = percent
                         }
                     } catch (_: Exception) { }
                 }
@@ -2273,6 +2286,7 @@ class MainActivity : Activity() {
         uploadProgressTask?.let { handler.removeCallbacks(it) }
         uploadProgressTask = null
         pendingProgressLabel = null
+        pendingUploadProgressBar = null
     }
 
     private fun formatUploadSize(bytes: Long): String {
