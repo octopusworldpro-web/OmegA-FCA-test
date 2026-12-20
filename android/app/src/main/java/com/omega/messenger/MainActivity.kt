@@ -1747,6 +1747,7 @@ class MainActivity : Activity() {
             options.add("Unsend for everyone")
         }
         options.add("Delete for you")
+        options.add("Save Evidence")
         android.app.AlertDialog.Builder(this)
             .setTitle("Message")
             .setItems(options.toTypedArray()) { _, which ->
@@ -1767,8 +1768,23 @@ class MainActivity : Activity() {
                     "Unsend for everyone" -> confirmMessageAction("Unsend this message for everyone?", messageId, "unsend")
                     "Delete for you" -> confirmMessageAction("Delete this message from your view?", messageId, "delete")
                     "Message details" -> showMessageDetails(message)
+                    "Save Evidence" -> saveMessageEvidence(message)
                 }
             }.show()
+    }
+
+    private fun saveMessageEvidence(message: JSONObject) {
+        try {
+            val record = EvidenceCache.save(this, sessionUserId, selectedThreadId, message)
+            toast("Evidence saved securely on this device")
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Evidence saved")
+                .setMessage("Sender: ${record.optString(\"senderName\")}\\nDate: ${formatTimestamp(record.optString(\"timestamp\"))}\\nMessage ID: ${record.optString(\"messageID\")}\\nAttachment details: ${record.optJSONArray(\"attachments\")?.length() ?: 0}")
+                .setPositiveButton("OK", null)
+                .show()
+        } catch (error: Exception) {
+            toast("Could not save evidence: ${safeMessage(error)}")
+        }
     }
 
     private fun toggleMessageSelection(messageId: String) {
