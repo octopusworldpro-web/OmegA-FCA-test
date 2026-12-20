@@ -141,16 +141,50 @@ function buildProxy(): ProxyWritable {
       }
     },
     writev(chunks, callback) {
-      if (ended || this.destroyed) return callback();
+      if (ended || this.destroyed) {
+        callback(new Error("MQTT WebSocket write stream is closed"));
+        return;
+      }
       const socket = target;
-      if (!socket || socket.readyState !== 1) return callback();
-      try {
-        for (const item of chunks) {
-          socket.send(Buffer.isBuffer(item.chunk) ? item.chunk : Buffer.from(item.chunk));
-        }
+      if (!socket || socket.readyState !== 1) {
+        callback(new Error("MQTT WebSocket is not open; refusing to drop buffered packet writes"));
+        return;
+      }
+      if (chunks.length === 0) {
         callback();
-      } catch (error) {
-        callback(error as Error);
+        return;
+      }
+
+      // ws.send() is asynchronous. Complete the Writable batch only after
+      // every frame has been handed to the socket successfully, and propagate
+      // the first socket error back into mqtt.js instead of acknowledging a
+      // batch while frames are still pending (or silently losing them).
+      let pending = chunks.length;
+      let settled = false;
+      const finish = (error?: Error | null) => {
+        if (settled) return;
+        if (error) {
+          settled = true;
+          callback(error);
+          return;
+        }
+        pending -= 1;
+        if (pending === 0) {
+          settled = true;
+          callback();
+        }
+      };
+
+      for (const item of chunks) {
+        try {
+          socket.send(
+            Buffer.isBuffer(item.chunk) ? item.chunk : Buffer.from(item.chunk),
+            (error) => finish(error)
+          );
+        } catch (error) {
+          finish(error as Error);
+          break;
+        }
       }
     },
     final(callback) {
