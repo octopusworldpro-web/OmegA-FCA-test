@@ -2960,7 +2960,6 @@ class MainActivity : Activity() {
             )
         }
         val items = listOf("Chats", "People", "Notifications", "Settings")
-        val icons = listOf("Chats", "People", "Notifications", "Settings")
         val active = when (currentScreen) {
             "people" -> 1
             "notifications" -> 2
@@ -3418,12 +3417,7 @@ class MainActivity : Activity() {
         root.removeAllViews()
         root.alpha = 0.94f
         root.animate().alpha(1f).setDuration(170).start()
-        root.addView(header(title, "‹") {
-            inAppWebView?.stopLoading()
-            inAppWebView?.destroy()
-            inAppWebView = null
-            showSettings()
-        })
+        root.addView(header(title, "‹") { showSettings() })
         val browserActions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
