@@ -234,6 +234,31 @@ async function handle(method, payload) {
       return { success: true };
     }
 
+    case 'threadAction': {
+      const api = requireContext().api;
+      const action = String(payload.action || '');
+      const threadId = String(payload.threadId || '').trim();
+      if (!threadId) throw new Error('threadId is required');
+      if (action === 'rename') await api.setTitle(String(payload.title || ''), threadId);
+      else if (action === 'mute') await api.muteThread(threadId, Number(payload.seconds) || 3600);
+      else if (action === 'archive') await api.changeArchivedStatus(threadId, Boolean(payload.enabled));
+      else if (action === 'delete') await api.deleteThread(threadId);
+      else if (action === 'color') await api.changeThreadColor(String(payload.color || ''), threadId);
+      else if (action === 'emoji') await api.changeThreadEmoji(String(payload.emoji || ''), threadId);
+      else if (action === 'addMembers') {
+        const ids = Array.isArray(payload.userIds) ? payload.userIds.map(String) : [];
+        if (!ids.length) throw new Error('At least one member ID is required');
+        await api.addUserToGroup(ids, threadId);
+      } else if (action === 'removeMember') await api.removeUserFromGroup(String(payload.userId || ''), threadId);
+      else if (action === 'admin') await api.changeAdminStatus(threadId, String(payload.userId || ''), Boolean(payload.enabled));
+      else if (action === 'poll') {
+        const options = Array.isArray(payload.options) ? payload.options.map((text) => ({ text: String(text) })) : [];
+        if (options.length < 2) throw new Error('A poll needs at least two options');
+        await api.createPoll(threadId, String(payload.question || ''), options);
+      } else throw new Error('Unsupported conversation action');
+      return { success: true };
+    }
+
     case 'markRead': {
       const api = requireContext().api;
       const threadId = String(payload.threadId || '').trim();
