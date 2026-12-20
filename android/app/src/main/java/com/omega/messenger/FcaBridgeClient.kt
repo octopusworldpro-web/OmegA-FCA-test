@@ -1,41 +1,50 @@
 package com.omega.messenger
 
-import android.net.LocalSocket
-import android.net.LocalSocketAddress
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.BufferedWriter
 import java.io.IOException
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.atomic.AtomicLong
 
 object FcaBridgeClient {
     private val requestIds = AtomicLong(0)
-    @Volatile private var socketPath: String? = null
+    @Volatile private var bridgePort: Int = 0
+    @Volatile private var bridgeToken: String = ""
 
-    fun setSocketPath(path: String?) {
-        socketPath = path
+    fun configure(port: Int, token: String) {
+        require(port in 1..65535) { "Invalid FCA bridge port" }
+        require(token.length >= 32) { "Invalid FCA bridge authentication token" }
+        bridgePort = port
+        bridgeToken = token
     }
 
     fun call(method: String, payload: JSONObject = JSONObject(), timeoutMillis: Int = 30_000): JSONObject {
-        val path = socketPath ?: throw IOException("FCA runtime socket is not ready")
-        val socket = LocalSocket()
+        val port = bridgePort
+        val token = bridgeToken
+        if (port == 0 || token.isBlank()) throw IOException("FCA runtime bridge is not ready")
+        val socket = Socket()
         try {
-            socket.setSoTimeout(timeoutMillis)
-            socket.connect(LocalSocketAddress(path, LocalSocketAddress.Namespace.FILESYSTEM))
-            val writer = BufferedWriter(OutputStreamWriter(socket.outputStream, StandardCharsets.UTF_8))
-            val reader = BufferedReader(InputStreamReader(socket.inputStream, StandardCharsets.UTF_8))
+            socket.tcpNoDelay = true
+            socket.connect(InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), 5_000)
+            socket.soTimeout = timeoutMillis
+            val writer = BufferedWriter(OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8))
+            val reader = BufferedReader(InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8))
             val request = JSONObject()
                 .put("id", requestIds.incrementAndGet())
+                .put("token", token)
                 .put("method", method)
                 .put("payload", payload)
             writer.write(request.toString())
             writer.newLine()
             writer.flush()
 
-            val line = reader.readLine() ?: throw IOException("FCA runtime closed the local socket")
+            val line = reader.readLine() ?: throw IOException("FCA runtime closed the bridge connection")
             val envelope = JSONObject(line)
             if (!envelope.optBoolean("ok", false)) {
                 throw IOException(envelope.optString("error", "FCA request failed"))
