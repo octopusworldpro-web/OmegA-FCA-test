@@ -1010,45 +1010,60 @@ class MainActivity : Activity() {
         val scroll = object : ScrollView(this) {
             private var pullStartY = 0f
             private var pullStartX = 0f
-            private var pullTriggered = false
+            private var trackingPull = false
 
             override fun onInterceptTouchEvent(event: android.view.MotionEvent): Boolean {
                 when (event.actionMasked) {
                     android.view.MotionEvent.ACTION_DOWN -> {
                         pullStartY = event.y
                         pullStartX = event.x
-                        pullTriggered = false
+                        trackingPull = false
                     }
                     android.view.MotionEvent.ACTION_MOVE -> {
                         val distance = event.y - pullStartY
-                        if (!conversationRefreshInProgress && !pullTriggered && scrollY <= 0 &&
-                            distance > dp(76) && distance > kotlin.math.abs(event.x - pullStartX) * 1.2f) {
-                            pullTriggered = true
+                        val horizontal = kotlin.math.abs(event.x - pullStartX)
+                        if (scrollY <= 0 && distance > dp(12) && distance > horizontal * 1.15f) {
+                            trackingPull = true
+                            return true
+                        }
+                    }
+                }
+                return if (trackingPull) true else super.onInterceptTouchEvent(event)
+            }
+
+            override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+                when (event.actionMasked) {
+                    android.view.MotionEvent.ACTION_MOVE -> {
+                        val distance = event.y - pullStartY
+                        if (trackingPull && distance > dp(12)) {
+                            conversationRefreshIndicator.text =
+                                if (distance >= dp(76)) "↑  Release to update messages" else "↓  Pull to update messages"
+                            conversationRefreshIndicator.visibility = View.VISIBLE
+                        }
+                    }
+                    android.view.MotionEvent.ACTION_UP -> {
+                        val distance = event.y - pullStartY
+                        if (trackingPull && distance >= dp(76) && !conversationRefreshInProgress) {
                             conversationRefreshInProgress = true
+                            conversationRefreshIndicator.text = "⟳  Updating messages…"
                             conversationRefreshIndicator.visibility = View.VISIBLE
                             refreshMessages(threadId) {
                                 conversationRefreshInProgress = false
                                 if (threadId == selectedThreadId) conversationRefreshIndicator.visibility = View.GONE
                             }
-                            return true
+                        } else if (!conversationRefreshInProgress) {
+                            conversationRefreshIndicator.visibility = View.GONE
                         }
-                    }
-                    android.view.MotionEvent.ACTION_UP,
-                    android.view.MotionEvent.ACTION_CANCEL -> {
+                        trackingPull = false
                         pullStartY = 0f
                         pullStartX = 0f
-                        pullTriggered = false
                     }
-                }
-                return super.onInterceptTouchEvent(event)
-            }
-
-            override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
-                if (event.actionMasked == android.view.MotionEvent.ACTION_UP ||
-                    event.actionMasked == android.view.MotionEvent.ACTION_CANCEL) {
-                    pullStartY = 0f
-                    pullStartX = 0f
-                    pullTriggered = false
+                    android.view.MotionEvent.ACTION_CANCEL -> {
+                        trackingPull = false
+                        pullStartY = 0f
+                        pullStartX = 0f
+                        if (!conversationRefreshInProgress) conversationRefreshIndicator.visibility = View.GONE
+                    }
                 }
                 return super.onTouchEvent(event)
             }
@@ -2117,7 +2132,7 @@ class MainActivity : Activity() {
         if ((message.optJSONArray("attachments")?.length() ?: 0) > 0) options.add("Download attachments")
         options.add("Save message + download media")
         options.add("Save Evidence")
-        android.app.AlertDialog.Builder(this)
+        dialogBuilder()
             .setTitle("Message")
             .setItems(options.toTypedArray()) { _, which ->
                 when (options[which]) {
@@ -2346,7 +2361,7 @@ class MainActivity : Activity() {
         try {
             val record = EvidenceCache.save(this, sessionUserId, selectedThreadId, message)
             toast("Evidence saved securely on this device")
-            android.app.AlertDialog.Builder(this)
+            dialogBuilder()
                 .setTitle("Evidence saved")
                 .setMessage("Sender: ${record.optString("senderName")}\nDate: ${formatTimestamp(record.optString("timestamp"))}\nMessage ID: ${record.optString("messageID")}\nAttachment details: ${record.optJSONArray("attachments")?.length() ?: 0}")
                 .setPositiveButton("OK", null)
@@ -2389,7 +2404,7 @@ class MainActivity : Activity() {
             toast("Selected messages copied")
         }
         delete.setOnClickListener {
-            android.app.AlertDialog.Builder(this).setMessage("Delete " + selectedMessageIds.size + " selected messages?")
+            dialogBuilder().setMessage("Delete " + selectedMessageIds.size + " selected messages?")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Delete") { _, _ -> deleteSelectedMessages() }.show()
         }
@@ -2417,7 +2432,7 @@ class MainActivity : Activity() {
 
     private fun showReactionDialog(messageId: String) {
         val reactions = arrayOf("👍", "❤️", "😂", "😮", "😢", "😡", "👎")
-        android.app.AlertDialog.Builder(this).setTitle("React to message")
+        dialogBuilder().setTitle("React to message")
             .setItems(reactions) { _, which ->
                 runMessageAction(messageId, "react", JSONObject().put("reaction", reactions[which]))
             }.show()
@@ -2425,7 +2440,7 @@ class MainActivity : Activity() {
 
     private fun showEditDialog(messageId: String, oldText: String) {
         val input = EditText(this).apply { setText(oldText); setSelection(text.length) }
-        android.app.AlertDialog.Builder(this).setTitle("Edit message").setView(input)
+        dialogBuilder().setTitle("Edit message").setView(input)
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Save") { _, _ ->
                 val value = input.text.toString()
@@ -2447,14 +2462,14 @@ class MainActivity : Activity() {
             toast("No other conversations available to forward to.")
             return
         }
-        android.app.AlertDialog.Builder(this).setTitle("Forward to…")
+        dialogBuilder().setTitle("Forward to…")
             .setItems(names.toTypedArray()) { _, index ->
                 runMessageAction(messageId, "forward", JSONObject().put("targetThreadId", ids[index]))
             }.show()
     }
 
     private fun confirmMessageAction(question: String, messageId: String, action: String) {
-        android.app.AlertDialog.Builder(this).setMessage(question)
+        dialogBuilder().setMessage(question)
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Confirm") { _, _ -> runMessageAction(messageId, action) }
             .show()
@@ -2498,7 +2513,7 @@ class MainActivity : Activity() {
             "Sender: ${message.optString("senderName")} (${message.optString("senderID")})\\n" +
             "Sent: ${formatTimestamp(message.optString("timestamp"))}\\n" +
             "Thread: ${message.optString("threadID")}"
-        android.app.AlertDialog.Builder(this).setTitle("Message details")
+        dialogBuilder().setTitle("Message details")
             .setMessage(details).setPositiveButton("Close", null).show()
     }
 
@@ -2886,7 +2901,7 @@ class MainActivity : Activity() {
 
     private fun showNewMessageDialog() {
         val query = EditText(this).apply { hint = "Facebook name or numeric user ID" }
-        android.app.AlertDialog.Builder(this).setTitle("New message").setView(query)
+        dialogBuilder().setTitle("New message").setView(query)
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Search") { _, _ ->
                 val value = query.text.toString().trim()
@@ -2907,7 +2922,7 @@ class MainActivity : Activity() {
                                 names.add(user.optString("name").ifBlank { id })
                             }
                             if (ids.isEmpty()) { toast("No usable Facebook user ID returned"); return@post }
-                            android.app.AlertDialog.Builder(this).setTitle("Choose person")
+                            dialogBuilder().setTitle("Choose person")
                                 .setItems(names.toTypedArray()) { _, index ->
                                     val id = ids[index]
                                     val name = names[index]
@@ -2929,7 +2944,7 @@ class MainActivity : Activity() {
             setPadding(dp(20), dp(8), dp(20), 0)
             addView(title); addView(members)
         }
-        android.app.AlertDialog.Builder(this).setTitle("Create group chat").setView(layout)
+        dialogBuilder().setTitle("Create group chat").setView(layout)
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Create") { _, _ ->
                 val ids = members.text.toString().split(",").map { it.trim() }.filter { it.isNotBlank() }.distinct()
@@ -2964,7 +2979,7 @@ class MainActivity : Activity() {
             "Create poll", "Add members", "Change member nickname",
             "Make/remove admin", "Remove member", "Delete conversation"
         )
-        android.app.AlertDialog.Builder(this).setTitle("Conversation options")
+        dialogBuilder().setTitle("Conversation options")
             .setItems(options) { _, which ->
                 when (options[which]) {
                     "View members & details" -> showConversationInfo(thread)
@@ -2986,7 +3001,7 @@ class MainActivity : Activity() {
                     "Change member nickname" -> showNicknameDialog(thread)
                     "Make/remove admin" -> showAdminDialog(thread)
                     "Remove member" -> showRemoveMemberDialog(thread)
-                    "Delete conversation" -> android.app.AlertDialog.Builder(this)
+                    "Delete conversation" -> dialogBuilder()
                         .setMessage("Delete this conversation from your inbox?")
                         .setNegativeButton("Cancel", null)
                         .setPositiveButton("Delete") { _, _ ->
@@ -3029,7 +3044,7 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(0, -2, 1f))
             memberRow.addView(label("Message", 12, blue, true))
             memberRow.setOnClickListener {
-                android.app.AlertDialog.Builder(this).setMessage("Open personal inbox with $name?")
+                dialogBuilder().setMessage("Open personal inbox with $name?")
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Open inbox") { _, _ -> openConversation(userId, name) }.show()
             }
@@ -3037,13 +3052,13 @@ class MainActivity : Activity() {
         }
         memberScroll.addView(memberList)
         content.addView(memberScroll, LinearLayout.LayoutParams(-1, dp(420)))
-        android.app.AlertDialog.Builder(this).setTitle(thread.optString("name", "Group members"))
+        dialogBuilder().setTitle(thread.optString("name", "Group members"))
             .setView(content).setPositiveButton("Close", null).show()
     }
 
     private fun inputDialog(title: String, hint: String, positive: String, onValue: (String) -> Unit) {
         val input = EditText(this).apply { setText(hint); setSelection(text.length) }
-        android.app.AlertDialog.Builder(this).setTitle(title).setView(input)
+        dialogBuilder().setTitle(title).setView(input)
             .setNegativeButton("Cancel", null)
             .setPositiveButton(positive) { _, _ -> onValue(input.text.toString().trim()) }.show()
     }
@@ -3052,7 +3067,7 @@ class MainActivity : Activity() {
         // IDs are taken from this FCA build's THREAD_COLORS map.
         val colors = arrayOf("Messenger Blue", "Viking", "Golden Poppy", "Radical Red", "Shocking", "Free Speech Green", "Pumpkin", "Light Coral", "Medium Slate Blue", "Deep Sky Blue", "Brilliant Rose")
         val ids = arrayOf("196241301102133", "1928399724138152", "174636906462322", "2129984390566328", "2058653964378557", "2136751179887052", "175615189761153", "980963458735625", "234137870477637", "2442142322678320", "169463077092846")
-        android.app.AlertDialog.Builder(this).setTitle("Chat color")
+        dialogBuilder().setTitle("Chat color")
             .setItems(colors) { _, index ->
                 runThreadAction("color", JSONObject().put("color", ids[index]))
             }.show()
@@ -3061,7 +3076,7 @@ class MainActivity : Activity() {
     private fun showMuteDialog() {
         val labels = arrayOf("1 hour", "8 hours", "24 hours", "Until I turn it back on")
         val seconds = intArrayOf(3600, 28800, 86400, 31536000)
-        android.app.AlertDialog.Builder(this).setTitle("Mute notifications")
+        dialogBuilder().setTitle("Mute notifications")
             .setItems(labels) { _, index ->
                 runThreadAction("mute", JSONObject().put("seconds", seconds[index]))
             }.show()
@@ -3076,7 +3091,7 @@ class MainActivity : Activity() {
             setPadding(dp(20), dp(8), dp(20), 0)
             addView(question); addView(first); addView(second)
         }
-        android.app.AlertDialog.Builder(this).setTitle("Create poll").setView(layout)
+        dialogBuilder().setTitle("Create poll").setView(layout)
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Create") { _, _ ->
                 val q = question.text.toString().trim()
@@ -3100,7 +3115,7 @@ class MainActivity : Activity() {
             }
         }
         if (ids.isEmpty()) return
-        android.app.AlertDialog.Builder(this).setTitle("Choose member").setItems(names.toTypedArray()) { _, index ->
+        dialogBuilder().setTitle("Choose member").setItems(names.toTypedArray()) { _, index ->
             inputDialog("Set nickname", names[index], "Save") { nickname ->
                 runThreadAction("nickname", JSONObject().put("userId", ids[index]).put("nickname", nickname))
             }
@@ -3119,10 +3134,10 @@ class MainActivity : Activity() {
             }
         }
         if (ids.isEmpty()) return
-        android.app.AlertDialog.Builder(this).setTitle("Choose member")
+        dialogBuilder().setTitle("Choose member")
             .setItems(names.toTypedArray()) { _, index ->
                 val choices = arrayOf("Make admin", "Remove admin")
-                android.app.AlertDialog.Builder(this).setItems(choices) { _, action ->
+                dialogBuilder().setItems(choices) { _, action ->
                     runThreadAction("admin", JSONObject().put("userId", ids[index]).put("enabled", action == 0))
                 }.show()
             }.show()
@@ -3140,9 +3155,9 @@ class MainActivity : Activity() {
             }
         }
         if (ids.isEmpty()) return
-        android.app.AlertDialog.Builder(this).setTitle("Remove member")
+        dialogBuilder().setTitle("Remove member")
             .setItems(names.toTypedArray()) { _, index ->
-                android.app.AlertDialog.Builder(this).setMessage("Remove ${names[index]} from this group?")
+                dialogBuilder().setMessage("Remove ${names[index]} from this group?")
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Remove") { _, _ ->
                         runThreadAction("removeMember", JSONObject().put("userId", ids[index]))
@@ -3374,6 +3389,15 @@ class MainActivity : Activity() {
     }
 
 
+    private fun dialogBuilder(): android.app.AlertDialog.Builder {
+        val style = if (themeMode == "LIGHT") {
+            android.R.style.Theme_Material_Light_Dialog_Alert
+        } else {
+            android.R.style.Theme_Material_Dialog_Alert
+        }
+        return android.app.AlertDialog.Builder(android.view.ContextThemeWrapper(this, style))
+    }
+
     private fun showDebugLogs() {
         currentScreen = "debug-logs"
         root.removeAllViews()
@@ -3428,7 +3452,7 @@ class MainActivity : Activity() {
         val clearButton = actionButton("Clear Logs")
         clearButton.textSize = 12f
         clearButton.setOnClickListener {
-            android.app.AlertDialog.Builder(this)
+            dialogBuilder()
                 .setTitle("Clear diagnostic logs?")
                 .setMessage("This only clears the local debug log. It does not delete messages or account data.")
                 .setNegativeButton("Cancel", null)
