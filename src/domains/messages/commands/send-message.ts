@@ -119,7 +119,7 @@ function buildMentionData(msg: SendMessageObjectPayload, baseBody: string) {
     ids.push(id);
     offsets.push(offset);
     lengths.push(displayName.length);
-    types.push("p");
+    types.push(mention.type === "t" ? "t" : "p");
     cursor = offset + displayName.length;
   }
 
