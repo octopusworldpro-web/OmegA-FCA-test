@@ -50,8 +50,16 @@ function requireContext() {
 }
 
 async function closeCurrentSession() {
-  if (mqttListener && typeof mqttListener.stop === 'function') {
-    try { await mqttListener.stop(); } catch { }
+  if (mqttListener) {
+    try {
+      if (typeof mqttListener.stopListeningAsync === 'function') {
+        await mqttListener.stopListeningAsync();
+      } else if (typeof mqttListener.stopListening === 'function') {
+        await new Promise((resolve) => mqttListener.stopListening(resolve));
+      } else if (typeof mqttListener.stop === 'function') {
+        await mqttListener.stop();
+      }
+    } catch { }
   }
   mqttListener = null;
   if (activeContext && activeContext.mqttClient && typeof activeContext.mqttClient.end === 'function') {
