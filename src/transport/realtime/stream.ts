@@ -128,16 +128,19 @@ function buildProxy(): ProxyWritable {
   const proxy = new Writable({
     autoDestroy: true,
     write(chunk, _enc, callback) {
-      if (ended || this.destroyed) return callback();
+      if (ended || this.destroyed) {
+        callback(new Error("MQTT WebSocket write stream is closed"));
+        return;
+      }
       const socket = target;
-      if (socket && socket.readyState === 1) {
-        try {
-          socket.send(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk), callback);
-        } catch (error) {
-          callback(error as Error);
-        }
-      } else {
-        callback();
+      if (!socket || socket.readyState !== 1) {
+        callback(new Error("MQTT WebSocket is not open; refusing to drop packet write"));
+        return;
+      }
+      try {
+        socket.send(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk), callback);
+      } catch (error) {
+        callback(error as Error);
       }
     },
     writev(chunks, callback) {
