@@ -240,6 +240,8 @@ class MainActivity : Activity() {
                 loginWebView?.stopLoading()
                 loginWebView?.destroy()
                 loginWebView = null
+                CookieManager.getInstance().removeAllCookies(null)
+                CookieManager.getInstance().flush()
                 showLogin(null)
             }
             currentScreen == "conversation" -> showChats(currentFolder)
@@ -517,11 +519,15 @@ class MainActivity : Activity() {
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
         webView.settings.loadsImagesAutomatically = true
+        webView.settings.allowFileAccess = false
+        webView.settings.allowContentAccess = false
+        webView.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
         val status = label("Open Facebook and complete sign-in, including any CAPTCHA or checkpoint.", 12, muted, false)
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
-                val host = Uri.parse(url).host?.lowercase().orEmpty()
-                return !(host == "facebook.com" || host.endsWith(".facebook.com"))
+                val uri = Uri.parse(url)
+                val host = uri.host?.lowercase().orEmpty()
+                return uri.scheme != "https" || !(host == "facebook.com" || host.endsWith(".facebook.com"))
             }
 
             override fun onPageFinished(view: WebView, url: String) {
@@ -567,6 +573,8 @@ class MainActivity : Activity() {
                         loginWebView?.stopLoading()
                         loginWebView?.destroy()
                         loginWebView = null
+                        CookieManager.getInstance().removeAllCookies(null)
+                        CookieManager.getInstance().flush()
                         sessionUserId = userId
                         latestEventId = 0L
                         notificationEvents.clear()
