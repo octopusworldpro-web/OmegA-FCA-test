@@ -81,6 +81,8 @@ class MainActivity : Activity() {
     private var currentFolder = "INBOX"
     private var currentMessages = JSONArray()
     private var messageRefreshRequestId = 0
+    private var loadingOlderMessages = false
+    private var hasMoreMessages = true
     private val selectedMessageIds = linkedSetOf<String>()
     private var selectionMode = false
     private var selectionBar: LinearLayout? = null
@@ -95,6 +97,7 @@ class MainActivity : Activity() {
     private var uploadProgressTask: Runnable? = null
     private var sendInFlight = false
     private var pendingSendView: View? = null
+    @Volatile private var uploadCancelRequested = false
     private val avatarCache = LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 1024 / 8).toInt())
     private var replyToMessageId: String? = null
     private var currentScreen = "loading"
@@ -653,9 +656,14 @@ class MainActivity : Activity() {
             setPadding(dp(12), dp(8), dp(12), dp(12))
         }
         scroll.addView(messageListContainer)
-        if (currentMessages.length() > 0) renderMessages(currentMessages)
+        if (currentMessages.length() > 0) renderMessages(currentMessages, scrollToBottom = true)
         else messageListContainer?.addView(label("Loading messages…", 13, muted, false).apply { setPadding(dp(8), dp(20), dp(8), dp(20)) })
         messageScroll = scroll
+        scroll.setOnScrollChangeListener { _, _, scrollY, _, _ ->
+            if (scrollY <= dp(72) && currentScreen == "conversation" && !loadingOlderMessages && hasMoreMessages) {
+                loadOlderMessages(threadId)
+            }
+        }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         attachmentPreviewRow = LinearLayout(this).apply {
@@ -717,28 +725,25 @@ class MainActivity : Activity() {
         val requestId = ++messageRefreshRequestId
         io.execute {
             try {
-                val result = FcaBridgeClient.call(
-                    "messages",
-                    JSONObject().put("threadId", threadId).put("limit", 50)
-                )
-                val messages = result.optJSONArray("messages") ?: JSONArray()
+                val result = FcaBridgeClient.call("messages", JSONObject().put("threadId", threadId).put("limit", 50))
+                val messages = normalizeMessageOrder(result.optJSONArray("messages") ?: JSONArray())
                 handler.post {
                     if (threadId != selectedThreadId || requestId != messageRefreshRequestId) return@post
-                    // Empty/transient history responses must never erase messages already on screen.
                     if (messages.length() == 0 && currentMessages.length() > 0) return@post
-                    currentMessages = JSONArray(messages.toString())
+                    currentMessages = mergeMessages(JSONArray(), messages)
+                    hasMoreMessages = messages.length() >= 50
                     if (messages.length() > 0) {
-                        try { MessageCache.save(this, sessionUserId, threadId, messages) }
+                        try { MessageCache.save(this, sessionUserId, threadId, currentMessages) }
                         catch (error: Exception) { android.util.Log.w("OmegAMessages", "Message cache save failed", error) }
                     }
-                    renderMessages(messages)
+                    renderMessages(currentMessages, scrollToBottom = true)
                 }
             } catch (error: Exception) {
                 handler.post {
                     if (threadId == selectedThreadId && currentMessages.length() == 0) {
                         messageListContainer?.removeAllViews()
-                        messageListContainer?.addView(label("Could not load messages. Pull to retry.", 13, muted, false)
-                            .apply { setPadding(dp(8), dp(20), dp(8), dp(20)) })
+                        messageListContainer?.addView(label("Could not load messages. Tap to retry.", 13, muted, false)
+                            .apply { setPadding(dp(8), dp(20), dp(8), dp(20)); setOnClickListener { refreshMessages(threadId) } })
                         toast("Could not load messages: ${safeMessage(error)}")
                     }
                 }
@@ -746,7 +751,75 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun renderMessages(messages: JSONArray) {
+    private fun loadOlderMessages(threadId: String) {
+        if (threadId != selectedThreadId || loadingOlderMessages || !hasMoreMessages || currentMessages.length() == 0) return
+        val oldest = currentMessages.optJSONObject(0) ?: return
+        val before = oldest.optLong("timestamp", 0L)
+        if (before <= 0L) { hasMoreMessages = false; return }
+        loadingOlderMessages = true
+        val container = messageListContainer ?: run { loadingOlderMessages = false; return }
+        val indicator = label("Loading older messages…", 11, muted, false).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, dp(8))
+        }
+        container.addView(indicator, 0)
+        val oldHeight = container.height
+        val oldScrollY = messageScroll?.scrollY ?: 0
+        io.execute {
+            try {
+                val result = FcaBridgeClient.call("messages", JSONObject().put("threadId", threadId).put("limit", 50).put("before", before))
+                val older = normalizeMessageOrder(result.optJSONArray("messages") ?: JSONArray())
+                handler.post {
+                    if (threadId != selectedThreadId) return@post
+                    loadingOlderMessages = false
+                    container.removeView(indicator)
+                    if (older.length() == 0) { hasMoreMessages = false; return@post }
+                    val merged = mergeMessages(older, currentMessages)
+                    hasMoreMessages = older.length() >= 50 && merged.length() > currentMessages.length()
+                    currentMessages = merged
+                    try { MessageCache.save(this, sessionUserId, threadId, merged) }
+                    catch (error: Exception) { android.util.Log.w("OmegAMessages", "Message cache save failed", error) }
+                    renderMessages(merged, scrollToBottom = false)
+                    messageScroll?.post {
+                        val delta = (container.height - oldHeight).coerceAtLeast(0)
+                        messageScroll?.scrollTo(0, oldScrollY + delta)
+                    }
+                }
+            } catch (error: Exception) {
+                handler.post {
+                    loadingOlderMessages = false
+                    container.removeView(indicator)
+                    if (threadId == selectedThreadId) toast("Older messages failed: ${safeMessage(error)}")
+                }
+            }
+        }
+    }
+
+    private fun normalizeMessageOrder(input: JSONArray): JSONArray {
+        val out = JSONArray()
+        (0 until input.length()).mapNotNull { input.optJSONObject(it) }
+            .sortedBy { it.optLong("timestamp", 0L) }
+            .forEach { out.put(it) }
+        return out
+    }
+
+    private fun mergeMessages(older: JSONArray, newer: JSONArray): JSONArray {
+        val byId = linkedMapOf<String, JSONObject>()
+        for (source in listOf(older, newer)) {
+            for (i in 0 until source.length()) {
+                val item = source.optJSONObject(i) ?: continue
+                val id = item.optString("messageID").ifBlank {
+                    "${item.optString("senderID")}:${item.optString("timestamp")}:${item.optString("body")}"
+                }
+                byId[id] = item
+            }
+        }
+        val out = JSONArray()
+        byId.values.sortedBy { it.optLong("timestamp", 0L) }.forEach { out.put(it) }
+        return out
+    }
+
+    private fun renderMessages(messages: JSONArray, scrollToBottom: Boolean = true) {
         currentMessages = messages
         val container = messageListContainer ?: return
         container.removeAllViews()
@@ -822,7 +895,7 @@ class MainActivity : Activity() {
             row.addView(bubble, LinearLayout.LayoutParams((resources.displayMetrics.widthPixels * 0.76f).toInt(), -2))
             container.addView(row)
         }
-        messageScroll?.post { messageScroll?.fullScroll(View.FOCUS_DOWN) }
+        if (scrollToBottom) messageScroll?.post { messageScroll?.fullScroll(View.FOCUS_DOWN) }
     }
 
     private fun startUploadForegroundService() {
