@@ -5,6 +5,7 @@ import type {
   UploadAttachmentInput,
   UploadAttachmentResult
 } from "../message.types";
+import type { UploadAttachmentOptions } from "../../../types/messaging";
 
 interface UploadAttachmentLogger {
   info?: (message: string) => void;
@@ -34,7 +35,8 @@ export function createUploadAttachmentCommand(deps: UploadAttachmentCommandDeps)
 
   return function uploadAttachment(
     attachments: UploadAttachmentInput | UploadAttachmentInput[],
-    callback?: NodeStyleCallback<UploadAttachmentResult>
+    callback?: NodeStyleCallback<UploadAttachmentResult>,
+    options: UploadAttachmentOptions = {}
   ) {
     const { callback: legacyCallback, promise } = createLegacyPromise<UploadAttachmentResult>(
       callback,
@@ -49,7 +51,7 @@ export function createUploadAttachmentCommand(deps: UploadAttachmentCommandDeps)
       return promise;
     }
 
-    uploadAttachments(inputs, { mode: "parallel" })
+    uploadAttachments(inputs, { mode: "parallel", ...options })
       .then((result) => legacyCallback(null, result.ids))
       .catch((error: Loose) => {
         logError?.("uploadAttachment", error);
