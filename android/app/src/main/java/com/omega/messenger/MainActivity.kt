@@ -154,6 +154,9 @@ class MainActivity : Activity() {
                                 val eventType = event.optString("type").lowercase()
                                 if (currentScreen == "conversation" && eventThread == selectedThreadId && isReactionEvent(event)) {
                                     applyReactionEvent(event)
+                                    // Refresh the canonical history as well; MQTT reaction
+                                    // payloads vary and may not contain the complete target shape.
+                                    refreshMessages(selectedThreadId)
                                     continue
                                 }
                                 val looksLikeMessage = eventType == "message" || eventType == "event" ||
@@ -1669,7 +1672,11 @@ class MainActivity : Activity() {
                 reactionCounts.forEach { (emoji, count) ->
                     reactionRow.addView(label("$emoji $count", 11, if (mine) Color.WHITE else ink, true).apply {
                         gravity = Gravity.CENTER
-                        background = rounded(if (mine) Color.rgb(0, 105, 205) else Color.rgb(37, 48, 68), 14)
+                        background = rounded(
+                            if (mine) Color.rgb(0, 105, 205)
+                            else if (themeMode == "LIGHT") Color.rgb(224, 230, 238)
+                            else Color.rgb(37, 48, 68), 14
+                        )
                         setPadding(dp(9), dp(4), dp(9), dp(4))
                     }, LinearLayout.LayoutParams(-2, -2).apply { setMargins(0, 0, dp(5), 0) })
                 }
@@ -1961,7 +1968,9 @@ class MainActivity : Activity() {
             if (explicitMentionRanges.contains(Pair(match.range.first, match.range.last + 1))) return@forEach
             // Messenger's native @everyone entity is a single THREAD mention whose
             // ID is the group thread ID, not one overlapping profile mention per member.
-            if (threadId.matches(Regex("^\\d+$"))) {
+            val activeThread = findThread(threadId)
+            val isGroupThread = activeThread?.optBoolean("isGroup", false) == true
+            if (isGroupThread && threadId.matches(Regex("^\\d+$"))) {
                 mentionPayload.put(JSONObject()
                     .put("id", threadId)
                     .put("tag", match.value)
@@ -2808,7 +2817,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(13), 0, dp(8), 0)
         }
-        textColumn.addView(label(name, 16, if (unread) Color.WHITE else ink, unread).apply { maxLines = 1 })
+        textColumn.addView(label(name, 16, ink, unread).apply { maxLines = 1 })
         textColumn.addView(label(preview, 14, if (unread) ink else muted, unread).apply {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
@@ -3380,25 +3389,37 @@ class MainActivity : Activity() {
         root.animate().alpha(1f).setDuration(170).start()
         root.addView(header("Settings", "‹") { showChats() })
         root.addView(runtimeStatus)
-        root.addView(label("Account", 18, ink, true).apply { setPadding(dp(18), dp(18), dp(18), dp(6)) })
-        root.addView(label("Facebook ID: $sessionUserId", 14, muted, false).apply {
+
+        val settingsScroll = ScrollView(this).apply {
+            isFillViewport = true
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+        }
+        val settingsContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, 0, dp(16))
+        }
+        settingsScroll.addView(settingsContent)
+        root.addView(settingsScroll, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        settingsContent.addView(label("Account", 18, ink, true).apply { setPadding(dp(18), dp(18), dp(18), dp(6)) })
+        settingsContent.addView(label("Facebook ID: $sessionUserId", 14, muted, false).apply {
             setPadding(dp(18), dp(4), dp(18), dp(18))
         })
-        root.addView(label("Session cookies are encrypted with Android Keystore. Passwords are not saved.", 13, muted, false).apply {
+        settingsContent.addView(label("Session cookies are encrypted with Android Keystore. Passwords are not saved.", 13, muted, false).apply {
             setPadding(dp(18), dp(4), dp(18), dp(18))
         })
-        root.addView(label("End-to-end encryption is not yet integrated into this Android build.", 13, muted, false).apply {
+        settingsContent.addView(label("End-to-end encryption is not yet integrated into this Android build.", 13, muted, false).apply {
             setPadding(dp(18), dp(4), dp(18), dp(18))
         })
-        root.addView(label("Diagnostics", 18, ink, true).apply {
+        settingsContent.addView(label("Diagnostics", 18, ink, true).apply {
             setPadding(dp(18), dp(10), dp(18), dp(8))
         })
         val logsButton = actionButton("Open Debug Logs")
-        root.addView(logsButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
+        settingsContent.addView(logsButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
             setMargins(dp(18), dp(2), dp(18), dp(14))
         })
         logsButton.setOnClickListener { showDebugLogs() }
-        root.addView(label("Appearance", 18, ink, true).apply {
+        settingsContent.addView(label("Appearance", 18, ink, true).apply {
             setPadding(dp(18), dp(10), dp(18), dp(8))
         })
         val themeChoices = LinearLayout(this).apply {
@@ -3420,34 +3441,33 @@ class MainActivity : Activity() {
                 setMargins(dp(4), 0, dp(4), 0)
             })
         }
-        root.addView(themeChoices)
-        root.addView(label("Facebook", 18, ink, true).apply {
+        settingsContent.addView(themeChoices)
+        settingsContent.addView(label("Facebook", 18, ink, true).apply {
             setPadding(dp(18), dp(8), dp(18), dp(8))
         })
         val facebookSettings = actionButton("Open Facebook Settings")
-        root.addView(facebookSettings, LinearLayout.LayoutParams(-1, dp(48)).apply {
+        settingsContent.addView(facebookSettings, LinearLayout.LayoutParams(-1, dp(48)).apply {
             setMargins(dp(18), dp(2), dp(18), dp(8))
         })
         facebookSettings.setOnClickListener {
             showInAppBrowser("https://www.facebook.com/settings/", "Facebook Settings")
         }
-        root.addView(label("Contact Developer", 18, ink, true).apply {
+        settingsContent.addView(label("Contact Developer", 18, ink, true).apply {
             setPadding(dp(18), dp(10), dp(18), dp(10))
         })
-        root.addView(contactButton("M", "Messenger Inbox", Color.rgb(0, 132, 255),
+        settingsContent.addView(contactButton("M", "Messenger Inbox", Color.rgb(0, 132, 255),
             "https://www.facebook.com/messages/t/61561645647195", openInApp = true))
-        root.addView(contactButton("f", "Facebook", Color.rgb(24, 119, 242),
+        settingsContent.addView(contactButton("f", "Facebook", Color.rgb(24, 119, 242),
             "https://www.facebook.com/61561645647195"))
-        root.addView(contactButton("➤", "Telegram", Color.rgb(34, 158, 217),
+        settingsContent.addView(contactButton("➤", "Telegram", Color.rgb(34, 158, 217),
             "https://t.me/dark_shades1"))
         val logoutButton = actionButton("Log out")
-        root.addView(logoutButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
+        settingsContent.addView(logoutButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
             setMargins(dp(18), dp(12), dp(18), dp(12))
         })
         logoutButton.setOnClickListener { logout() }
         root.addView(bottomBar())
     }
-
 
     private fun dialogBuilder(): android.app.AlertDialog.Builder {
         val style = if (themeMode == "LIGHT") {
