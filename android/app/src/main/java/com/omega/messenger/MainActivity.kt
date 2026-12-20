@@ -55,6 +55,7 @@ class MainActivity : Activity() {
     private val surface = Color.rgb(35, 35, 37)
     private val separator = Color.rgb(45, 45, 48)
     private val io = Executors.newSingleThreadExecutor()
+    private val progressIo = Executors.newSingleThreadExecutor()
     private val handler = Handler(Looper.getMainLooper())
     private val pollInFlight = AtomicBoolean(false)
 
@@ -86,6 +87,8 @@ class MainActivity : Activity() {
     private var composer: EditText? = null
     private var sendButton: Button? = null
     private var sendStatus: TextView? = null
+    private var pendingProgressLabel: TextView? = null
+    private var uploadProgressTask: Runnable? = null
     private var sendInFlight = false
     private var pendingSendView: View? = null
     private val avatarCache = LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 1024 / 8).toInt())
@@ -814,9 +817,13 @@ class MainActivity : Activity() {
         }
         val pendingText = body.ifBlank { pendingAttachmentName.ifBlank { "Attachment" } }
         pending.addView(label(pendingText, 15, Color.WHITE, false))
-        pending.addView(label("Sending…", 10, Color.rgb(220, 230, 255), false).apply {
-            setPadding(0, dp(3), 0, 0)
-        })
+        pendingProgressLabel = label(
+            if (attachmentUri != null) "Sending: 0 MB / 0 MB" else "Sending…",
+            10,
+            Color.rgb(220, 230, 255),
+            false
+        ).apply { setPadding(0, dp(3), 0, 0) }
+        pending.addView(pendingProgressLabel)
         val pendingRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.END
@@ -852,6 +859,7 @@ class MainActivity : Activity() {
                         if (cursor.moveToFirst()) cursor.getString(0) else null
                     } ?: "attachment.bin"
                     val attachmentType = contentResolver.getType(attachmentUri) ?: "application/octet-stream"
+                    handler.post { startUploadProgressPolling(bytes.size.toLong()) }
                     payload.put("attachmentBase64", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
                     payload.put("attachmentName", attachmentName)
                     payload.put("attachmentType", attachmentType)
@@ -859,6 +867,7 @@ class MainActivity : Activity() {
                 }
                 FcaBridgeClient.call("send", payload, 120_000)
                 handler.post {
+                    stopUploadProgressPolling()
                     pendingSendView?.let { messageListContainer?.removeView(it) }
                     pendingSendView = null
                     pendingAttachment = null
@@ -875,6 +884,7 @@ class MainActivity : Activity() {
                 }
             } catch (error: Exception) {
                 handler.post {
+                    stopUploadProgressPolling()
                     pendingSendView?.let { messageListContainer?.removeView(it) }
                     pendingSendView = null
                     if (composer?.text.isNullOrBlank()) composer?.setText(body)
@@ -888,6 +898,41 @@ class MainActivity : Activity() {
                 }
             }
         }
+    }
+
+    private fun startUploadProgressPolling(totalBytes: Long) {
+        stopUploadProgressPolling()
+        pendingProgressLabel?.text = "Sending: 0 MB / ${formatUploadMegabytes(totalBytes)} MB"
+        val task = object : Runnable {
+            override fun run() {
+                if (!sendInFlight || pendingAttachment == null) return
+                progressIo.execute {
+                    try {
+                        val progress = FcaBridgeClient.call("uploadProgress", JSONObject(), 5_000)
+                        val loaded = progress.optLong("loaded", 0).coerceAtLeast(0)
+                        val total = progress.optLong("total", totalBytes).coerceAtLeast(1)
+                        val shownTotal = if (total > 0) total else totalBytes
+                        handler.post {
+                            pendingProgressLabel?.text = "Sending: ${formatUploadMegabytes(loaded.coerceAtMost(shownTotal))} MB / ${formatUploadMegabytes(shownTotal)} MB"
+                        }
+                    } catch (_: Exception) { }
+                }
+                handler.postDelayed(this, 250)
+            }
+        }
+        uploadProgressTask = task
+        handler.post(task)
+    }
+
+    private fun stopUploadProgressPolling() {
+        uploadProgressTask?.let { handler.removeCallbacks(it) }
+        uploadProgressTask = null
+        pendingProgressLabel = null
+    }
+
+    private fun formatUploadMegabytes(bytes: Long): String {
+        val value = bytes.coerceAtLeast(0) / (1024.0 * 1024.0)
+        return String.format(java.util.Locale.US, "%.1f", value).trimEnd('0').trimEnd('.')
     }
 
     private fun showMessageActions(message: JSONObject, mine: Boolean, body: String) {
