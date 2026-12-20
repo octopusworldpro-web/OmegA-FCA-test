@@ -244,11 +244,31 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         foreground = true
+        if (sessionUserId.isNotBlank()) {
+            sendBackgroundServiceAction(BackgroundMessagingService.ACTION_FOREGROUND)
+            startPolling()
+        }
     }
 
     override fun onStop() {
         foreground = false
+        if (sessionUserId.isNotBlank()) {
+            polling = false
+            handler.removeCallbacks(eventPoll)
+            sendBackgroundServiceAction(BackgroundMessagingService.ACTION_BACKGROUND, latestEventId)
+        }
         super.onStop()
+    }
+
+    private fun sendBackgroundServiceAction(action: String, after: Long = latestEventId) {
+        val intent = Intent(this, BackgroundMessagingService::class.java)
+            .setAction(action)
+            .putExtra(BackgroundMessagingService.EXTRA_AFTER, after)
+        try {
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+        } catch (error: Exception) {
+            android.util.Log.e("OmegaBackground", "Could not start background messaging service", error)
+        }
     }
 
     override fun onDestroy() {
@@ -2011,7 +2031,8 @@ class MainActivity : Activity() {
     }
 
     private fun startPolling() {
-        if (polling) return
+        sendBackgroundServiceAction(BackgroundMessagingService.ACTION_START)
+        if (!foreground || polling) return
         polling = true
         handler.removeCallbacks(eventPoll)
         handler.post(eventPoll)
