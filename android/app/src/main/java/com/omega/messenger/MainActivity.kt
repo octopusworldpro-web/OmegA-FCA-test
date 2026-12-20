@@ -45,10 +45,12 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : Activity() {
-    private val ink = Color.rgb(20, 27, 45)
-    private val muted = Color.rgb(112, 121, 140)
-    private val blue = Color.rgb(0, 132, 255)
-    private val page = Color.WHITE
+    private val ink = Color.rgb(245, 245, 245)
+    private val muted = Color.rgb(170, 170, 175)
+    private val blue = Color.rgb(8, 102, 255)
+    private val page = Color.BLACK
+    private val surface = Color.rgb(35, 35, 37)
+    private val separator = Color.rgb(45, 45, 48)
     private val io = Executors.newSingleThreadExecutor()
     private val handler = Handler(Looper.getMainLooper())
     private val pollInFlight = AtomicBoolean(false)
@@ -365,28 +367,39 @@ class MainActivity : Activity() {
         currentFolder = folder
         selectedThreadId = ""
         root.removeAllViews()
-        val screenTitle = when (folder) { "ARCHIVED" -> "Archived chats"; "PENDING" -> "Message requests"; "OTHER" -> "Other"; else -> "Chats" }
-        root.addView(header(screenTitle, "↻") { refreshThreads() })
-        val createActions = LinearLayout(this).apply {
+
+        val top = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(16), dp(6), dp(16), dp(4))
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(20), dp(12), dp(16), dp(10))
         }
-        val newMessage = actionButton("+ New message").apply { textSize = 13f }
-        val createGroup = actionButton("+ New group").apply { textSize = 13f }
-        createActions.addView(newMessage, LinearLayout.LayoutParams(0, dp(44), 1f).apply { setMargins(0, 0, dp(5), 0) })
-        createActions.addView(createGroup, LinearLayout.LayoutParams(0, dp(44), 1f).apply { setMargins(dp(5), 0, 0, 0) })
-        root.addView(createActions)
-        newMessage.setOnClickListener { showNewMessageDialog() }
-        createGroup.setOnClickListener { showNewGroupDialog() }
-        root.addView(runtimeStatus)
+        top.addView(label("messenger", 30, ink, true), LinearLayout.LayoutParams(0, -2, 1f))
+        val compose = label("✎", 28, ink, true).apply {
+            gravity = Gravity.CENTER
+            background = rounded(surface, 22)
+            setOnClickListener { showNewMessageDialog() }
+            isClickable = true
+            isFocusable = true
+            contentDescription = "New message"
+        }
+        top.addView(compose, LinearLayout.LayoutParams(dp(46), dp(46)))
+        val group = label("＋", 25, ink, true).apply {
+            gravity = Gravity.CENTER
+            setOnClickListener { showNewGroupDialog() }
+            isClickable = true
+            contentDescription = "Create group"
+        }
+        top.addView(group, LinearLayout.LayoutParams(dp(44), dp(46)))
+        root.addView(top)
+
         val search = EditText(this).apply {
-            hint = "Search conversations"
-            textSize = 15f
+            hint = "⌕  Search"
+            textSize = 16f
             setSingleLine(true)
             setTextColor(ink)
             setHintTextColor(muted)
-            background = rounded(Color.rgb(242, 244, 248), 24)
-            setPadding(dp(16), 0, dp(16), 0)
+            background = rounded(surface, 28)
+            setPadding(dp(18), 0, dp(18), 0)
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
@@ -396,47 +409,61 @@ class MainActivity : Activity() {
                 override fun afterTextChanged(s: Editable?) = Unit
             })
         }
-        root.addView(search, LinearLayout.LayoutParams(-1, dp(46)).apply {
-            setMargins(dp(16), dp(8), dp(16), dp(8))
+        root.addView(search, LinearLayout.LayoutParams(-1, dp(48)).apply {
+            setMargins(dp(16), dp(8), dp(16), dp(14))
         })
+
         val folders = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(dp(10), dp(2), dp(10), dp(8))
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), 0, dp(12), dp(10))
         }
-        listOf("INBOX" to "Inbox", "ARCHIVED" to "Archived", "PENDING" to "Requests", "OTHER" to "Other").forEach { (key, title) ->
-            val button = Button(this).apply {
+        listOf("INBOX" to "Chats", "ARCHIVED" to "Archived", "PENDING" to "Requests", "OTHER" to "Other").forEach { (key, title) ->
+            val selected = currentFolder == key
+            val chip = TextView(this).apply {
                 text = title
-                textSize = 11f
-                isAllCaps = false
-                minHeight = dp(38)
-                setPadding(dp(5), 0, dp(5), 0)
-                setTextColor(if (currentFolder == key) Color.WHITE else ink)
-                background = rounded(if (currentFolder == key) blue else Color.rgb(242, 244, 248), 18)
+                textSize = 13f
+                gravity = Gravity.CENTER
+                setTextColor(if (selected) Color.WHITE else ink)
+                background = rounded(if (selected) blue else surface, 22)
+                setPadding(dp(14), dp(8), dp(14), dp(8))
                 setOnClickListener { showChats(key) }
+                isClickable = true
             }
-            folders.addView(button, LinearLayout.LayoutParams(0, dp(38), 1f).apply { setMargins(dp(2), 0, dp(2), 0) })
+            folders.addView(chip, LinearLayout.LayoutParams(-2, dp(38)).apply { setMargins(dp(4), 0, dp(4), 0) })
         }
         root.addView(folders)
-        val markAll = TextView(this).apply {
-            text = "Mark all as read"
-            textSize = 12f
-            setTextColor(blue)
-            gravity = Gravity.END
-            setPadding(dp(16), 0, dp(16), dp(6))
+
+        val listHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(4), dp(18), dp(8))
+        }
+        listHeader.addView(label(if (currentFolder == "PENDING") "Message requests" else "Chats", 19, ink, true),
+            LinearLayout.LayoutParams(0, -2, 1f))
+        val markAll = label("⋯", 25, muted, true).apply {
+            gravity = Gravity.CENTER
             setOnClickListener {
                 io.execute {
-                    try { FcaBridgeClient.call("markReadAll", JSONObject(), 60000); handler.post { toast("All conversations marked as read"); refreshThreads() } }
-                    catch (error: Exception) { handler.post { toast("Could not mark all as read: " + safeMessage(error)) } }
+                    try {
+                        FcaBridgeClient.call("markReadAll", JSONObject(), 60000)
+                        handler.post { toast("All conversations marked as read"); refreshThreads() }
+                    } catch (error: Exception) {
+                        handler.post { toast("Could not mark all as read: " + safeMessage(error)) }
+                    }
                 }
             }
         }
-        root.addView(markAll)
-        root.addView(sectionTitle(if (currentFolder == "PENDING") "Requests" else "Messages"))
-        val scroll = ScrollView(this).apply { isFillViewport = true }
+        listHeader.addView(markAll, LinearLayout.LayoutParams(dp(36), dp(34)))
+        root.addView(listHeader)
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            overScrollMode = View.OVER_SCROLL_NEVER
+        }
         threadListContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), 0, dp(16), dp(16))
+            setPadding(dp(14), 0, dp(14), dp(12))
         }
         scroll.addView(threadListContainer)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -1066,15 +1093,16 @@ class MainActivity : Activity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(18), dp(14), dp(18), dp(10))
+            setPadding(dp(16), dp(10), dp(14), dp(8))
+            setBackgroundColor(page)
         }
-        row.addView(label(title, 25, ink, true), LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(label(title, 22, ink, true), LinearLayout.LayoutParams(0, -2, 1f))
         if (action != null) {
-            val button = actionButton(action)
+            val button = label(action, 25, ink, true).apply { gravity = Gravity.CENTER; background = rounded(surface, 22) }
             row.addView(button, LinearLayout.LayoutParams(dp(44), dp(42)))
             button.setOnClickListener { onAction?.invoke() }
         } else if (sessionUserId.isNotBlank()) {
-            val button = actionButton("⋮")
+            val button = label("⋮", 25, ink, true).apply { gravity = Gravity.CENTER }
             row.addView(button, LinearLayout.LayoutParams(dp(44), dp(42)))
             button.setOnClickListener { logout() }
         }
@@ -1090,21 +1118,32 @@ class MainActivity : Activity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(10), 0, dp(10))
+            setPadding(dp(2), dp(11), dp(2), dp(11))
             isClickable = true
             isFocusable = true
-            setOnClickListener { onClick() }
+            background = android.util.TypedValue().let {
+                val out = android.util.TypedValue()
+                theme.resolveAttribute(android.R.attr.selectableItemBackground, out, true)
+                if (out.resourceId != 0) getDrawable(out.resourceId) else null
+            }
+            setOnClickListener {
+                animate().alpha(0.88f).setDuration(70).withEndAction { alpha = 1f; onClick() }.start()
+            }
         }
-        row.addView(avatarView(avatarUrl, name, 54), LinearLayout.LayoutParams(dp(54), dp(54)))
+        row.addView(avatarView(avatarUrl, name, 58), LinearLayout.LayoutParams(dp(58), dp(58)))
         val textColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), 0, dp(8), 0)
+            setPadding(dp(13), 0, dp(8), 0)
         }
-        textColumn.addView(label(name, 16, ink, true).apply { maxLines = 1 })
-        textColumn.addView(label(preview, 13, muted, false).apply { maxLines = 1 })
-        if (isGroup) textColumn.addView(label("Group conversation", 10, muted, false))
+        textColumn.addView(label(name, 16, if (unread) Color.WHITE else ink, unread).apply { maxLines = 1 })
+        textColumn.addView(label(preview, 14, if (unread) ink else muted, unread).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(0, dp(3), 0, 0)
+        })
+        if (isGroup) textColumn.addView(label("Group", 10, muted, false))
         row.addView(textColumn, LinearLayout.LayoutParams(0, -2, 1f))
-        if (unread) row.addView(label("●", 11, blue, true).apply { setPadding(dp(4), 0, dp(4), 0) })
+        if (unread) row.addView(circle("", blue, 9, 1))
         return row
     }
 
@@ -1122,25 +1161,30 @@ class MainActivity : Activity() {
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(0, dp(10), 0, dp(12))
-            elevation = dp(8).toFloat()
-            setBackgroundColor(Color.WHITE)
+            setPadding(0, dp(9), 0, dp(9))
+            elevation = dp(12).toFloat()
+            setBackgroundColor(Color.BLACK)
         }
-        listOf("Chats", "People", "Settings").forEachIndexed { index, item ->
+        listOf("Chats", "People", "Notifications", "Menu").forEachIndexed { index, item ->
             val col = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
+                isClickable = true
+                isFocusable = true
+                setPadding(0, dp(3), 0, dp(3))
                 setOnClickListener {
                     when (item) {
                         "Chats" -> showChats(currentFolder)
                         "People" -> showPeople()
-                        "Settings" -> showSettings()
+                        "Notifications" -> showSettings()
+                        "Menu" -> showSettings()
                     }
                 }
             }
-            col.addView(label(listOf("●", "◉", "⚙")[index], 19, if (index == 0) blue else muted, true))
-            col.addView(label(item, 11, if (index == 0) blue else muted, index == 0))
-            bar.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+            val glyphs = listOf("●", "●", "♟", "☰")
+            col.addView(label(glyphs[index], 22, if (index == 0) blue else muted, true))
+            col.addView(label(item, 10, if (index == 0) blue else muted, index == 0))
+            bar.addView(col, LinearLayout.LayoutParams(0, dp(52), 1f))
         }
         return bar
     }
