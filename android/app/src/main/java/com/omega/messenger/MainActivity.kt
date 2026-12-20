@@ -120,8 +120,7 @@ class MainActivity : Activity() {
         }
         window.statusBarColor = page
         window.navigationBarColor = page
-        window.decorView.systemUiVisibility =
-            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        window.decorView.systemUiVisibility = 0
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             window.setDecorFitsSystemWindows(false)
             window.decorView.setOnApplyWindowInsetsListener { view, insets ->
@@ -295,7 +294,7 @@ class MainActivity : Activity() {
             maxLines = 6
             setTextColor(ink)
             setHintTextColor(muted)
-            background = rounded(Color.rgb(242, 244, 248), 14)
+            background = rounded(surface, 14)
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
         content.addView(cookieInput, LinearLayout.LayoutParams(-1, dp(120)))
