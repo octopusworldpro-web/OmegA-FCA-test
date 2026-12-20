@@ -171,6 +171,20 @@ async function handle(method, payload) {
       return { userId, cookie: returnedCookie };
     }
 
+    case 'sessionStatus': {
+      if (!activeContext || !activeContext.api) return { userId: '', cookie: '' };
+      const api = activeContext.api;
+      const userId = String(
+        (typeof api.getCurrentUserID === 'function' ? api.getCurrentUserID() : '') ||
+        activeContext.userID || activeContext.fbid || ''
+      );
+      const cookie = String(
+        activeContext.cookieString ||
+        (typeof api.getCookies === 'function' ? api.getCookies() : '') || ''
+      );
+      return { userId, cookie };
+    }
+
     case 'threads': {
       const api = requireContext().api;
       const limit = Math.min(100, Math.max(1, Number(payload.limit) || 40));
