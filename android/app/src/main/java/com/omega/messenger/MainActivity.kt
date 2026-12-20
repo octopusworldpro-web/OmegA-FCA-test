@@ -64,6 +64,7 @@ class MainActivity : Activity() {
     private var messageListContainer: LinearLayout? = null
     private var messageScroll: ScrollView? = null
     private var searchQuery = ""
+    private var currentFolder = "INBOX"
     private var pendingAttachment: Uri? = null
     private var composer: EditText? = null
     private var replyToMessageId: String? = null
@@ -319,10 +320,12 @@ class MainActivity : Activity() {
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
     }
 
-    private fun showChats() {
+    private fun showChats(folder: String = "INBOX") {
+        currentFolder = folder
         selectedThreadId = ""
         root.removeAllViews()
-        root.addView(header("Chats", "↻") { refreshThreads() })
+        val screenTitle = when (folder) { "ARCHIVED" -> "Archived chats"; "PENDING" -> "Message requests"; "OTHER" -> "Spam"; else -> "Chats" }
+        root.addView(header(screenTitle, "↻") { refreshThreads() })
         val createGroup = actionButton("+ New group").apply { textSize = 14f }
         root.addView(createGroup, LinearLayout.LayoutParams(-1, dp(44)).apply {
             setMargins(dp(16), dp(6), dp(16), dp(4))
@@ -347,9 +350,42 @@ class MainActivity : Activity() {
             })
         }
         root.addView(search, LinearLayout.LayoutParams(-1, dp(46)).apply {
-            setMargins(dp(16), dp(8), dp(16), dp(10))
+            setMargins(dp(16), dp(8), dp(16), dp(8))
         })
-        root.addView(sectionTitle("Messages"))
+        val folders = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(10), dp(2), dp(10), dp(8))
+        }
+        listOf("INBOX" to "Inbox", "ARCHIVED" to "Archived", "PENDING" to "Requests", "OTHER" to "Spam").forEach { (key, title) ->
+            val button = Button(this).apply {
+                text = title
+                textSize = 11f
+                isAllCaps = false
+                minHeight = dp(38)
+                setPadding(dp(5), 0, dp(5), 0)
+                setTextColor(if (currentFolder == key) Color.WHITE else ink)
+                background = rounded(if (currentFolder == key) blue else Color.rgb(242, 244, 248), 18)
+                setOnClickListener { showChats(key) }
+            }
+            folders.addView(button, LinearLayout.LayoutParams(0, dp(38), 1f).apply { setMargins(dp(2), 0, dp(2), 0) })
+        }
+        root.addView(folders)
+        val markAll = TextView(this).apply {
+            text = "Mark all as read"
+            textSize = 12f
+            setTextColor(blue)
+            gravity = Gravity.END
+            setPadding(dp(16), 0, dp(16), dp(6))
+            setOnClickListener {
+                io.execute {
+                    try { FcaBridgeClient.call("markReadAll", JSONObject(), 60000); handler.post { toast("All conversations marked as read"); refreshThreads() } }
+                    catch (error: Exception) { handler.post { toast("Could not mark all as read: " + safeMessage(error)) } }
+                }
+            }
+        }
+        root.addView(markAll)
+        root.addView(sectionTitle(if (currentFolder == "PENDING") "Requests" else "Messages"))
         val scroll = ScrollView(this).apply { isFillViewport = true }
         threadListContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -365,7 +401,7 @@ class MainActivity : Activity() {
         if (sessionUserId.isBlank()) return
         io.execute {
             try {
-                val result = FcaBridgeClient.call("threads", JSONObject().put("limit", 60))
+                val result = FcaBridgeClient.call("threads", JSONObject().put("limit", 60).put("folder", currentFolder))
                 val items = result.optJSONArray("threads") ?: JSONArray()
                 handler.post {
                     threadItems = items
@@ -396,6 +432,16 @@ class MainActivity : Activity() {
             container.addView(chatRow(title, preview, thread.optInt("unreadCount", 0) > 0, avatarUrl, isGroup) {
                 openConversation(id, title)
             })
+            if (currentFolder == "PENDING" || currentFolder == "OTHER") {
+                val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END; setPadding(0, 0, 0, dp(8)) }
+                val accept = actionButton("Accept").apply { textSize = 12f }
+                val reject = actionButton("Delete request").apply { textSize = 12f; background = rounded(Color.rgb(190, 55, 55), 22) }
+                controls.addView(accept, LinearLayout.LayoutParams(0, dp(38), 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
+                controls.addView(reject, LinearLayout.LayoutParams(0, dp(38), 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
+                accept.setOnClickListener { handleRequest(id, true) }
+                reject.setOnClickListener { handleRequest(id, false) }
+                container.addView(controls)
+            }
             shown++
         }
         if (shown == 0) {
@@ -403,6 +449,17 @@ class MainActivity : Activity() {
                 if (query.isEmpty()) "No conversations were returned for this account." else "No matching conversations.",
                 14, muted, false
             ).apply { setPadding(dp(8), dp(24), dp(8), dp(24)) })
+        }
+    }
+
+    private fun handleRequest(threadId: String, accept: Boolean) {
+        io.execute {
+            try {
+                FcaBridgeClient.call("messageRequest", JSONObject().put("threadId", threadId).put("accept", accept), 60000)
+                handler.post { toast(if (accept) "Request accepted" else "Request declined"); refreshThreads() }
+            } catch (error: Exception) {
+                handler.post { toast("Request action failed: " + safeMessage(error)) }
+            }
         }
     }
 
@@ -635,7 +692,7 @@ class MainActivity : Activity() {
             toast("This message has no usable ID.")
             return
         }
-        val options = mutableListOf("Copy", "Reply", "Forward", "React", "Message details")
+        val options = mutableListOf("Copy", "Reply", "Forward", "React", "Pin message", "Message details")
         if (mine) {
             options.add("Edit")
             options.add("Unsend for everyone")
@@ -658,6 +715,7 @@ class MainActivity : Activity() {
                     }
                     "Forward" -> showForwardDialog(messageId)
                     "React" -> showReactionDialog(messageId)
+                    "Pin message" -> runMessageAction(messageId, "pin")
                     "Edit" -> showEditDialog(messageId, body)
                     "Unsend for everyone" -> confirmMessageAction("Unsend this message for everyone?", messageId, "unsend")
                     "Delete for you" -> confirmMessageAction("Delete this message from your view?", messageId, "delete")
@@ -1005,7 +1063,7 @@ class MainActivity : Activity() {
         if (thread == null) return
         val options = arrayOf(
             "View members & details", "Rename group", "Change chat emoji",
-            "Change chat color", "Mute notifications", "Archive conversation",
+            "Change chat color", "Mute notifications", if (currentFolder == "ARCHIVED") "Unarchive conversation" else "Archive conversation",
             "Create poll", "Add members", "Change member nickname",
             "Make/remove admin", "Remove member", "Delete conversation"
         )
@@ -1022,6 +1080,7 @@ class MainActivity : Activity() {
                     "Change chat color" -> showThreadColorDialog()
                     "Mute notifications" -> showMuteDialog()
                     "Archive conversation" -> runThreadAction("archive", JSONObject().put("enabled", true))
+                    "Unarchive conversation" -> runThreadAction("archive", JSONObject().put("enabled", false))
                     "Create poll" -> showPollDialog()
                     "Add members" -> inputDialog("Member Facebook IDs (comma separated)", "", "Add") { value ->
                         val ids = value.split(",").map { it.trim() }.filter { it.isNotBlank() }
