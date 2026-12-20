@@ -34,6 +34,7 @@ import android.view.inputmethod.EditorInfo
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -56,6 +57,7 @@ class MainActivity : Activity() {
     private val separator = Color.rgb(45, 45, 48)
     private val io = Executors.newSingleThreadExecutor()
     private val progressIo = Executors.newSingleThreadExecutor()
+    private val imageIo = Executors.newFixedThreadPool(3)
     private val handler = Handler(Looper.getMainLooper())
     private val pollInFlight = AtomicBoolean(false)
 
@@ -78,6 +80,7 @@ class MainActivity : Activity() {
     private var searchRunnable: Runnable? = null
     private var currentFolder = "INBOX"
     private var currentMessages = JSONArray()
+    private var messageRefreshRequestId = 0
     private val selectedMessageIds = linkedSetOf<String>()
     private var selectionMode = false
     private var selectionBar: LinearLayout? = null
@@ -115,7 +118,9 @@ class MainActivity : Activity() {
                                 }
                                 while (notificationEvents.size > 200) notificationEvents.removeAt(notificationEvents.lastIndex)
                                 refreshThreads()
-                                if (selectedThreadId.isNotBlank()) refreshMessages(selectedThreadId)
+                                if (selectedThreadId.isNotBlank() && (0 until incoming.length()).any { index ->
+                                    incoming.optJSONObject(index)?.optJSONObject("event")?.optString("threadID") == selectedThreadId
+                                }) refreshMessages(selectedThreadId)
                                 if (!foreground) showIncomingNotifications(incoming)
                                 if (currentScreen == "notifications") showNotifications()
                             }
@@ -219,6 +224,8 @@ class MainActivity : Activity() {
         polling = false
         handler.removeCallbacks(eventPoll)
         io.shutdown()
+        imageIo.shutdown()
+        progressIo.shutdown()
         super.onDestroy()
     }
 
@@ -611,6 +618,8 @@ class MainActivity : Activity() {
         currentScreen = "conversation"
         selectedThreadId = threadId
         selectedThreadName = title
+        currentMessages = MessageCache.load(this, sessionUserId, threadId) ?: JSONArray()
+        messageRefreshRequestId++
         selectionMode = false
         selectedMessageIds.clear()
         root.removeAllViews()
@@ -644,6 +653,8 @@ class MainActivity : Activity() {
             setPadding(dp(12), dp(8), dp(12), dp(12))
         }
         scroll.addView(messageListContainer)
+        if (currentMessages.length() > 0) renderMessages(currentMessages)
+        else messageListContainer?.addView(label("Loading messages…", 13, muted, false).apply { setPadding(dp(8), dp(20), dp(8), dp(20)) })
         messageScroll = scroll
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
@@ -703,6 +714,7 @@ class MainActivity : Activity() {
 
     private fun refreshMessages(threadId: String) {
         if (threadId != selectedThreadId) return
+        val requestId = ++messageRefreshRequestId
         io.execute {
             try {
                 val result = FcaBridgeClient.call(
@@ -711,10 +723,25 @@ class MainActivity : Activity() {
                 )
                 val messages = result.optJSONArray("messages") ?: JSONArray()
                 handler.post {
-                    if (threadId == selectedThreadId) renderMessages(messages)
+                    if (threadId != selectedThreadId || requestId != messageRefreshRequestId) return@post
+                    // Empty/transient history responses must never erase messages already on screen.
+                    if (messages.length() == 0 && currentMessages.length() > 0) return@post
+                    currentMessages = JSONArray(messages.toString())
+                    if (messages.length() > 0) {
+                        try { MessageCache.save(this, sessionUserId, threadId, messages) }
+                        catch (error: Exception) { android.util.Log.w("OmegAMessages", "Message cache save failed", error) }
+                    }
+                    renderMessages(messages)
                 }
             } catch (error: Exception) {
-                handler.post { toast("Could not load messages: ${safeMessage(error)}") }
+                handler.post {
+                    if (threadId == selectedThreadId && currentMessages.length() == 0) {
+                        messageListContainer?.removeAllViews()
+                        messageListContainer?.addView(label("Could not load messages. Pull to retry.", 13, muted, false)
+                            .apply { setPadding(dp(8), dp(20), dp(8), dp(20)) })
+                        toast("Could not load messages: ${safeMessage(error)}")
+                    }
+                }
             }
         }
     }
@@ -1843,7 +1870,7 @@ class MainActivity : Activity() {
             view.setImageBitmap(cached)
             return
         }
-        io.execute {
+        imageIo.execute {
             try {
                 val connection = URL(url).openConnection()
                 connection.connectTimeout = 10000
