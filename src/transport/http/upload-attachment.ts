@@ -50,6 +50,7 @@ interface NormalizedUploadInput {
   stream: NodeJS.ReadableStream;
   filename: string;
   contentType?: string;
+  size?: number;
 }
 
 export interface UploadAttachmentTransportDeps {
@@ -343,7 +344,8 @@ async function normalizeUploadInput(
     return {
       stream: fromBuffer(input),
       filename: `file-${Date.now()}.bin`,
-      contentType: "application/octet-stream"
+      contentType: "application/octet-stream",
+      size: input.length
     };
   }
 
@@ -375,14 +377,16 @@ async function normalizeUploadInput(
       return {
         stream: fromBuffer(parsed.data),
         filename: `file-${Date.now()}`,
-        contentType: parsed.mime
+        contentType: parsed.mime,
+        size: parsed.data.length
       };
     }
 
     if (fs.existsSync(input) && fs.statSync(input).isFile()) {
       return {
         stream: fs.createReadStream(input),
-        filename: path.basename(input)
+        filename: path.basename(input),
+        size: fs.statSync(input).size
       };
     }
 
@@ -403,7 +407,8 @@ async function normalizeUploadInput(
       return {
         stream: fromBuffer(descriptor.buffer),
         filename: descriptor.filename || `file-${Date.now()}.bin`,
-        contentType: descriptor.contentType || "application/octet-stream"
+        contentType: descriptor.contentType || "application/octet-stream",
+        size: descriptor.buffer.length
       };
     }
 
@@ -411,7 +416,8 @@ async function normalizeUploadInput(
       return {
         stream: fromBuffer(descriptor.data),
         filename: descriptor.filename || `file-${Date.now()}.bin`,
-        contentType: descriptor.contentType || "application/octet-stream"
+        contentType: descriptor.contentType || "application/octet-stream",
+        size: descriptor.data.length
       };
     }
 
@@ -435,7 +441,8 @@ async function normalizeUploadInput(
       return {
         stream: fs.createReadStream(descriptor.path),
         filename: descriptor.filename || path.basename(descriptor.path),
-        contentType: descriptor.contentType
+        contentType: descriptor.contentType,
+        size: fs.statSync(descriptor.path).size
       };
     }
   }
@@ -458,11 +465,17 @@ async function singleUpload(params: {
     const form = new FormData();
     form.append("farr", file.stream, {
       filename: file.filename,
-      contentType: file.contentType
+      contentType: file.contentType,
+      ...(file.size !== undefined ? { knownLength: file.size } : {})
+    });
+
+    const contentLength = await new Promise((resolve) => {
+      form.getLength((error, length) => resolve(error ? undefined : length));
     });
 
     const headers = {
       ...form.getHeaders(),
+      ...(contentLength !== undefined ? { "Content-Length": String(contentLength) } : {}),
       Accept: "*/*",
       "Accept-Language": "vi,en-US;q=0.9,en;q=0.8,fr-FR;q=0.7,fr;q=0.6",
       "Accept-Encoding": "gzip, deflate, br",
@@ -506,10 +519,15 @@ async function singleUpload(params: {
         maxContentLength: Infinity,
         maxBodyLength: Infinity,
         onUploadProgress: (event: { loaded?: number; total?: number }) => {
-          const total = Number(event.total || 0);
+          const total = Number(event.total || contentLength || 0);
           const loaded = Number(event.loaded || 0);
           if (total > 0 && Number.isFinite(loaded)) {
-            onProgress?.(Math.min(loaded, total), total);
+            const fraction = Math.max(0, Math.min(1, loaded / total));
+            if (file.size !== undefined) {
+              onProgress?.(Math.floor(file.size * fraction), file.size);
+            } else {
+              onProgress?.(Math.min(loaded, total), total);
+            }
           }
         }
       });
