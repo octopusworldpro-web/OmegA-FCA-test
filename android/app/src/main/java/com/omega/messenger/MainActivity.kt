@@ -1619,7 +1619,7 @@ class MainActivity : Activity() {
                 })
                 bubble.addView(quote, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, 0, 0, dp(6)) })
             }
-            if (text.isNotBlank()) bubble.addView(messageBodyView(text, message.optJSONObject("mentions"), mine, singleEmoji))
+            if (text.isNotBlank()) bubble.addView(messageBodyView(text, message.opt("mentions"), mine, singleEmoji))
             for (a in 0 until attachments.length()) {
                 val attachment = attachments.optJSONObject(a) ?: continue
                 val type = attachment.optString("type").lowercase()
@@ -1883,43 +1883,75 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun messageBodyView(body: String, mentions: JSONObject?, mine: Boolean, singleEmoji: Boolean = false): TextView {
+    private fun messageBodyView(body: String, mentionValue: Any?, mine: Boolean, singleEmoji: Boolean = false): TextView {
         val styled = SpannableStringBuilder(body)
-        if (mentions != null) {
-            val keys = mentions.keys()
-            while (keys.hasNext()) {
-                val userId = keys.next()
-                val value = mentions.optString(userId)
-                if (value.isBlank()) continue
+        val entries = mutableListOf<Pair<String, String>>()
+        fun addMention(idValue: String, tagValue: String) {
+            val id = idValue.trim()
+            val tag = tagValue.trim()
+            if (tag.isNotBlank()) entries.add(id to tag)
+        }
+        when (mentionValue) {
+            is JSONObject -> {
+                val keys = mentionValue.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    when (val value = mentionValue.opt(key)) {
+                        is JSONObject -> addMention(
+                            value.optString("userID").ifBlank { value.optString("id").ifBlank { key } },
+                            value.optString("tag").ifBlank { value.optString("name").ifBlank { value.optString("text") } }
+                        )
+                        else -> addMention(key, value?.toString().orEmpty())
+                    }
+                }
+            }
+            is JSONArray -> {
+                for (index in 0 until mentionValue.length()) {
+                    val item = mentionValue.optJSONObject(index)
+                    if (item != null) {
+                        addMention(
+                            item.optString("userID").ifBlank { item.optString("id").ifBlank { item.optString("recipientID") } },
+                            item.optString("tag").ifBlank { item.optString("name").ifBlank { item.optString("text").ifBlank { item.optString("mention") } } }
+                        )
+                    }
+                }
+            }
+        }
+        val appliedRanges = mutableSetOf<Pair<Int, Int>>()
+        entries.forEach { (userId, rawValue) ->
+            val clean = rawValue.removePrefix("@")
+            val variants = listOf(rawValue, "@$clean", clean).filter { it.isNotBlank() }.distinct()
+            var found = false
+            for (variant in variants) {
                 var from = 0
                 while (from < body.length) {
-                    val index = body.indexOf(value, from, ignoreCase = false)
+                    val index = body.indexOf(variant, from, ignoreCase = false)
                     if (index < 0) break
-                    val end = index + value.length
-                    styled.setSpan(
-                        ForegroundColorSpan(if (mine) Color.rgb(220, 240, 255) else blue),
-                        index, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
-                    )
-                    styled.setSpan(
-                        android.text.style.StyleSpan(Typeface.BOLD),
-                        index, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
-                    )
-                    styled.setSpan(object : android.text.style.ClickableSpan() {
-                        override fun onClick(widget: View) {
-                            if (userId == selectedThreadId) {
-                                showConversationInfo(findThread(selectedThreadId))
-                            } else if (userId.matches(Regex("^\\d+$"))) {
-                                openFacebookProfile(userId)
-                            }
+                    val end = index + variant.length
+                    if (appliedRanges.add(index to end)) {
+                        styled.setSpan(
+                            ForegroundColorSpan(if (mine) Color.rgb(220, 240, 255) else blue),
+                            index, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+                        )
+                        styled.setSpan(android.text.style.StyleSpan(Typeface.BOLD), index, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        if (userId.matches(Regex("^\\d+$"))) {
+                            styled.setSpan(object : android.text.style.ClickableSpan() {
+                                override fun onClick(widget: View) {
+                                    if (userId == selectedThreadId) showConversationInfo(findThread(selectedThreadId))
+                                    else openFacebookProfile(userId)
+                                }
+                                override fun updateDrawState(ds: android.text.TextPaint) {
+                                    ds.color = if (mine) Color.rgb(220, 240, 255) else blue
+                                    ds.isUnderlineText = false
+                                    ds.isFakeBoldText = true
+                                }
+                            }, index, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                         }
-                        override fun updateDrawState(ds: android.text.TextPaint) {
-                            ds.color = if (mine) Color.rgb(220, 240, 255) else blue
-                            ds.isUnderlineText = false
-                            ds.isFakeBoldText = true
-                        }
-                    }, index, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                    found = true
                     from = end
                 }
+                if (found) break
             }
         }
         return TextView(this).apply {
@@ -1933,7 +1965,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun startUploadForegroundService() {
+        private fun startUploadForegroundService() {
         val intent = Intent(this, UploadForegroundService::class.java)
             .setAction(UploadForegroundService.ACTION_START)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
