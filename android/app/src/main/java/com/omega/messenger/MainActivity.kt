@@ -58,12 +58,13 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : Activity() {
-    private val ink = Color.rgb(245, 245, 245)
-    private val muted = Color.rgb(170, 170, 175)
-    private val blue = Color.rgb(0, 132, 255)
-    private val page = Color.rgb(9, 13, 23)
-    private val surface = Color.rgb(24, 31, 46)
-    private val separator = Color.rgb(39, 49, 68)
+    private var ink = Color.rgb(245, 245, 245)
+    private var muted = Color.rgb(170, 170, 175)
+    private var blue = Color.rgb(0, 132, 255)
+    private var page = Color.rgb(9, 13, 23)
+    private var surface = Color.rgb(24, 31, 46)
+    private var separator = Color.rgb(39, 49, 68)
+    private var themeMode = "DARK"
     private val io = Executors.newSingleThreadExecutor()
     private val eventIo = Executors.newSingleThreadExecutor()
     private val progressIo = Executors.newSingleThreadExecutor()
@@ -125,6 +126,7 @@ class MainActivity : Activity() {
     private var currentScreen = "loading"
     private var systemBackCallback: OnBackInvokedCallback? = null
     private var loginWebView: WebView? = null
+    private var inAppWebView: WebView? = null
 
     private val eventPoll = object : Runnable {
         override fun run() {
@@ -139,7 +141,7 @@ class MainActivity : Activity() {
                     handler.post {
                         latestEventId = maxOf(latestEventId, latest)
                         if (incoming.length() > 0) {
-                            val activeMessages = JSONArray()
+                            var activeConversationNeedsRefresh = false
                             for (index in 0 until incoming.length()) {
                                 val item = incoming.optJSONObject(index) ?: continue
                                 notificationEvents.add(0, JSONObject(item.toString()))
@@ -157,16 +159,14 @@ class MainActivity : Activity() {
                                 val looksLikeMessage = eventType == "message" || eventType == "event" ||
                                     event.has("messageID") || event.optJSONObject("message") != null
                                 if (currentScreen == "conversation" && eventThread == selectedThreadId && looksLikeMessage) {
-                                    activeMessages.put(JSONObject(event.toString()))
+                                    activeConversationNeedsRefresh = true
                                 }
                             }
                             while (notificationEvents.size > 200) notificationEvents.removeAt(notificationEvents.lastIndex)
-                            if (activeMessages.length() > 0) {
-                                currentMessages = mergeMessages(currentMessages, activeMessages)
-                                try { MessageCache.save(this@MainActivity, sessionUserId, selectedThreadId, currentMessages) }
-                                catch (error: Exception) { android.util.Log.w("OmegAMessages", "Live message cache save failed", error) }
-                                renderMessages(currentMessages, scrollToBottom = true)
-                                messageScroll?.post { messageScroll?.fullScroll(View.FOCUS_DOWN) }
+                            // Fetch canonical message history after MQTT events. Raw event payloads are
+                            // not always renderable messages and can otherwise create phantom rows.
+                            if (activeConversationNeedsRefresh && selectedThreadId.isNotBlank()) {
+                                refreshMessages(selectedThreadId)
                             }
                             refreshThreads()
                             if (currentScreen == "notifications") showNotifications()
@@ -184,6 +184,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        applyTheme(getSharedPreferences("omega_ui", Context.MODE_PRIVATE).getString("theme", "DARK") ?: "DARK", persist = false)
         if (Build.VERSION.SDK_INT >= 33) {
             systemBackCallback = OnBackInvokedCallback { handleBackNavigation() }
             window.onBackInvokedDispatcher.registerOnBackInvokedCallback(
@@ -244,6 +245,16 @@ class MainActivity : Activity() {
     private fun handleBackNavigation() {
         when {
             selectionMode -> exitSelectionMode()
+            currentScreen == "in-app-browser" -> {
+                val browser = inAppWebView
+                if (browser?.canGoBack() == true) browser.goBack()
+                else {
+                    browser?.stopLoading()
+                    browser?.destroy()
+                    inAppWebView = null
+                    showSettings()
+                }
+            }
             currentScreen == "facebook-web-login" -> {
                 loginWebView?.stopLoading()
                 loginWebView?.destroy()
@@ -301,6 +312,9 @@ class MainActivity : Activity() {
         loginWebView?.stopLoading()
         loginWebView?.destroy()
         loginWebView = null
+        inAppWebView?.stopLoading()
+        inAppWebView?.destroy()
+        inAppWebView = null
         io.shutdown()
         eventIo.shutdown()
         imageIo.shutdown()
@@ -751,7 +765,7 @@ class MainActivity : Activity() {
         val scroll = object : ScrollView(this) {
             private var pullStartY = 0f
             private var pullStartX = 0f
-            private var pullTriggered = false
+            private var trackingPull = false
             private var refreshInProgress = false
 
             override fun onInterceptTouchEvent(event: android.view.MotionEvent): Boolean {
@@ -759,13 +773,34 @@ class MainActivity : Activity() {
                     android.view.MotionEvent.ACTION_DOWN -> {
                         pullStartY = event.y
                         pullStartX = event.x
-                        pullTriggered = false
+                        trackingPull = false
                     }
                     android.view.MotionEvent.ACTION_MOVE -> {
                         val distance = event.y - pullStartY
-                        if (!refreshInProgress && !pullTriggered && scrollY <= 0 &&
-                            distance > dp(72) && distance > kotlin.math.abs(event.x - pullStartX) * 1.2f) {
-                            pullTriggered = true
+                        val horizontal = kotlin.math.abs(event.x - pullStartX)
+                        if (scrollY <= 0 && distance > dp(12) && distance > horizontal * 1.15f) {
+                            trackingPull = true
+                            return true
+                        }
+                    }
+                }
+                return if (trackingPull) true else super.onInterceptTouchEvent(event)
+            }
+
+            override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+                when (event.actionMasked) {
+                    android.view.MotionEvent.ACTION_MOVE -> {
+                        val distance = event.y - pullStartY
+                        if (trackingPull && distance > dp(12)) {
+                            threadRefreshIndicator?.apply {
+                                text = if (distance >= dp(72)) "↑  Release to update conversations" else "↓  Pull to update conversations"
+                                visibility = View.VISIBLE
+                            }
+                        }
+                    }
+                    android.view.MotionEvent.ACTION_UP -> {
+                        val distance = event.y - pullStartY
+                        if (trackingPull && distance >= dp(72) && !refreshInProgress) {
                             refreshInProgress = true
                             threadRefreshIndicator?.apply {
                                 text = "⟳  Updating conversations…"
@@ -773,26 +808,24 @@ class MainActivity : Activity() {
                             }
                             refreshThreads {
                                 refreshInProgress = false
-                                threadRefreshIndicator?.visibility = View.GONE
+                                threadRefreshIndicator?.apply {
+                                    text = "↓  Pull down to refresh"
+                                    visibility = View.GONE
+                                }
                             }
-                            return true
+                        } else {
+                            threadRefreshIndicator?.visibility = View.GONE
                         }
-                    }
-                    android.view.MotionEvent.ACTION_UP,
-                    android.view.MotionEvent.ACTION_CANCEL -> {
+                        trackingPull = false
                         pullStartY = 0f
                         pullStartX = 0f
-                        pullTriggered = false
                     }
-                }
-                return super.onInterceptTouchEvent(event)
-            }
-
-            override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
-                if (event.actionMasked == android.view.MotionEvent.ACTION_UP ||
-                    event.actionMasked == android.view.MotionEvent.ACTION_CANCEL) {
-                    pullStartY = 0f
-                    pullTriggered = false
+                    android.view.MotionEvent.ACTION_CANCEL -> {
+                        trackingPull = false
+                        pullStartY = 0f
+                        pullStartX = 0f
+                        threadRefreshIndicator?.visibility = View.GONE
+                    }
                 }
                 return super.onTouchEvent(event)
             }
@@ -1497,7 +1530,7 @@ class MainActivity : Activity() {
             val bubble = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(13), dp(9), dp(13), dp(7))
-                background = rounded(if (message.optString("messageID") in selectedMessageIds) Color.rgb(75, 115, 165) else if (mine) Color.rgb(0, 132, 255) else Color.rgb(48, 48, 52), 18)
+                background = rounded(if (message.optString("messageID") in selectedMessageIds) Color.rgb(75, 115, 165) else if (mine) Color.rgb(0, 132, 255) else if (themeMode == "LIGHT") Color.rgb(238, 240, 244) else Color.rgb(48, 48, 52), 18)
                 isLongClickable = true
                 setOnClickListener { if (selectionMode) toggleMessageSelection(message.optString("messageID")) }
                 setOnLongClickListener {
@@ -1506,7 +1539,7 @@ class MainActivity : Activity() {
                 }
 
             }
-            if (!mine) bubble.addView(label(senderDisplayName(message), 12, Color.rgb(120, 180, 255), true))
+            if (!mine) bubble.addView(label(senderDisplayName(message), 12, if (themeMode == "LIGHT") Color.rgb(30, 90, 160) else Color.rgb(120, 180, 255), true))
             val replied = replyObject(message)
             if (replied != null) {
                 val quote = LinearLayout(this).apply {
@@ -2740,7 +2773,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(dp(4), dp(5), dp(4), dp(5))
             elevation = dp(12).toFloat()
-            setBackgroundColor(Color.rgb(13, 19, 32))
+            setBackgroundColor(if (themeMode == "LIGHT") Color.WHITE else Color.rgb(13, 19, 32))
             // Explicit full-width layout prevents weighted tabs from collapsing
             // into content-sized columns on different Android display densities.
             layoutParams = LinearLayout.LayoutParams(
@@ -3188,6 +3221,85 @@ class MainActivity : Activity() {
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(bottomBar())
     }
+    private fun applyTheme(mode: String, persist: Boolean = true) {
+        themeMode = if (mode.equals("LIGHT", true)) "LIGHT" else "DARK"
+        if (themeMode == "LIGHT") {
+            ink = Color.rgb(20, 25, 34)
+            muted = Color.rgb(105, 112, 124)
+            blue = Color.rgb(0, 132, 255)
+            page = Color.rgb(247, 248, 250)
+            surface = Color.rgb(235, 238, 243)
+            separator = Color.rgb(220, 224, 230)
+        } else {
+            ink = Color.rgb(245, 245, 245)
+            muted = Color.rgb(170, 170, 175)
+            blue = Color.rgb(0, 132, 255)
+            page = Color.rgb(9, 13, 23)
+            surface = Color.rgb(24, 31, 46)
+            separator = Color.rgb(39, 49, 68)
+        }
+        if (persist) getSharedPreferences("omega_ui", Context.MODE_PRIVATE).edit().putString("theme", themeMode).apply()
+        window.statusBarColor = page
+        window.navigationBarColor = page
+        root.setBackgroundColor(page)
+    }
+
+    private fun showInAppBrowser(url: String, title: String) {
+        if (!url.startsWith("https://")) {
+            toast("Only secure HTTPS pages can be opened in the in-app browser.")
+            return
+        }
+        currentScreen = "in-app-browser"
+        root.removeAllViews()
+        root.addView(header(title, "‹") {
+            inAppWebView?.stopLoading()
+            inAppWebView?.destroy()
+            inAppWebView = null
+            showSettings()
+        })
+        val browserActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(4), dp(12), dp(4))
+        }
+        val browser = WebView(this)
+        inAppWebView = browser
+        CookieManager.getInstance().setAcceptCookie(true)
+        browser.settings.javaScriptEnabled = true
+        browser.settings.domStorageEnabled = true
+        browser.settings.loadsImagesAutomatically = true
+        browser.settings.allowFileAccess = false
+        browser.settings.allowContentAccess = false
+        browser.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        val progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
+        progress.max = 100
+        browser.webChromeClient = object : android.webkit.WebChromeClient() {
+            override fun onProgressChanged(view: WebView, newProgress: Int) {
+                progress.progress = newProgress
+                progress.visibility = if (newProgress >= 100) View.GONE else View.VISIBLE
+            }
+        }
+        browser.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean {
+                return request.url.scheme != "https"
+            }
+        }
+        fun browserButton(text: String, action: () -> Unit) {
+            val button = actionButton(text)
+            browserActions.addView(button, LinearLayout.LayoutParams(0, dp(40), 1f).apply {
+                setMargins(dp(3), 0, dp(3), 0)
+            })
+            button.setOnClickListener { action() }
+        }
+        browserButton("Back") { if (browser.canGoBack()) browser.goBack() }
+        browserButton("Forward") { if (browser.canGoForward()) browser.goForward() }
+        browserButton("Reload") { browser.reload() }
+        root.addView(browserActions)
+        root.addView(progress, LinearLayout.LayoutParams(-1, dp(3)))
+        root.addView(browser, LinearLayout.LayoutParams(-1, 0, 1f))
+        browser.loadUrl(url)
+    }
+
     private fun showSettings() {
         currentScreen = "settings"
         root.removeAllViews()
@@ -3211,9 +3323,44 @@ class MainActivity : Activity() {
             setMargins(dp(18), dp(2), dp(18), dp(14))
         })
         logsButton.setOnClickListener { showDebugLogs() }
+        root.addView(label("Appearance", 18, ink, true).apply {
+            setPadding(dp(18), dp(10), dp(18), dp(8))
+        })
+        val themeChoices = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(14), dp(2), dp(14), dp(10))
+        }
+        listOf("LIGHT" to "Light", "DARK" to "Dark").forEach { (mode, title) ->
+            val choice = Button(this).apply {
+                text = title
+                isAllCaps = false
+                setTextColor(Color.WHITE)
+                background = rounded(if (themeMode == mode) blue else surface, 22)
+                setOnClickListener {
+                    applyTheme(mode)
+                    showSettings()
+                }
+            }
+            themeChoices.addView(choice, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                setMargins(dp(4), 0, dp(4), 0)
+            })
+        }
+        root.addView(themeChoices)
+        root.addView(label("Facebook", 18, ink, true).apply {
+            setPadding(dp(18), dp(8), dp(18), dp(8))
+        })
+        val facebookSettings = actionButton("Open Facebook Settings")
+        root.addView(facebookSettings, LinearLayout.LayoutParams(-1, dp(48)).apply {
+            setMargins(dp(18), dp(2), dp(18), dp(8))
+        })
+        facebookSettings.setOnClickListener {
+            showInAppBrowser("https://www.facebook.com/settings/", "Facebook Settings")
+        }
         root.addView(label("Contact Developer", 18, ink, true).apply {
             setPadding(dp(18), dp(10), dp(18), dp(10))
         })
+        root.addView(contactButton("M", "Messenger Inbox", Color.rgb(0, 132, 255),
+            "https://www.facebook.com/messages/t/61561645647195", openInApp = true))
         root.addView(contactButton("f", "Facebook", Color.rgb(24, 119, 242),
             "https://www.facebook.com/61561645647195"))
         root.addView(contactButton("➤", "Telegram", Color.rgb(34, 158, 217),
@@ -3301,7 +3448,7 @@ class MainActivity : Activity() {
         refresh()
     }
 
-    private fun contactButton(mark: String, title: String, brandColor: Int, url: String): View {
+    private fun contactButton(mark: String, title: String, brandColor: Int, url: String, openInApp: Boolean = false): View {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -3310,10 +3457,12 @@ class MainActivity : Activity() {
             isClickable = true
             isFocusable = true
             setOnClickListener {
-                try {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                } catch (_: Exception) {
-                    toast("Cannot open $title.")
+                if (openInApp) {
+                    showInAppBrowser(url, title)
+                } else {
+                    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("$title link", url))
+                    toast("$title link copied")
                 }
             }
         }
@@ -3332,7 +3481,7 @@ class MainActivity : Activity() {
         row.addView(label(title, 15, ink, true).apply {
             setPadding(dp(12), 0, 0, 0)
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        row.addView(label("↗", 18, muted, true))
+        row.addView(label(if (openInApp) "↗" else "⧉", 18, muted, true))
         row.layoutParams = LinearLayout.LayoutParams(-1, dp(52)).apply {
             setMargins(dp(18), dp(4), dp(18), dp(6))
         }
