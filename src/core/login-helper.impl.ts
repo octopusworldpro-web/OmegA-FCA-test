@@ -219,28 +219,25 @@ async function setJarCookies(j: Loose, appstate: Loose[]) {
     const cookiePath = c.path || "/";
     const dom = normalizedDomain;
 
-    // Handle expirationDate (can be in seconds or milliseconds)
-    let expiresStr = "";
-    if (c.expirationDate !== undefined) {
-      let expiresDate;
-      if (typeof c.expirationDate === "number") {
-        // If expirationDate is less than a year from now in seconds, treat as seconds
-        // Otherwise treat as milliseconds
-        const now = Date.now();
-        const oneYearInMs = 365 * 24 * 60 * 60 * 1000;
-        if (c.expirationDate < (now + oneYearInMs) / 1000) {
-          expiresDate = new Date(c.expirationDate * 1000);
-        } else {
-          expiresDate = new Date(c.expirationDate);
-        }
+    // Browser AppState exports use Unix seconds for expirationDate; some
+    // cookie exporters use milliseconds or an ISO date string. Detect by
+    // magnitude, not by whether the expiry is within the next year (which
+    // incorrectly turned long-lived cookies into dates in 1970).
+    const parseCookieExpiry = (value: Loose): Date | null => {
+      if (value === undefined || value === null || value === "") return null;
+      let date: Date;
+      if (typeof value === "number" || /^\\d+(?:\\.\\d+)?$/.test(String(value).trim())) {
+        const numeric = Number(value);
+        if (!Number.isFinite(numeric)) return null;
+        date = new Date(Math.abs(numeric) < 1e12 ? numeric * 1000 : numeric);
       } else {
-        expiresDate = new Date(c.expirationDate);
+        date = new Date(String(value));
       }
-      expiresStr = `; expires=${expiresDate.toUTCString()}`;
-    } else if (c.expires) {
-      const expiresDate = typeof c.expires === "number" ? new Date(c.expires) : new Date(c.expires);
-      expiresStr = `; expires=${expiresDate.toUTCString()}`;
-    }
+      return Number.isNaN(date.getTime()) ? null : date;
+    };
+    let expiresStr = "";
+    const expiresDate = parseCookieExpiry(c.expirationDate ?? c.expires);
+    if (expiresDate) expiresStr = `; expires=${expiresDate.toUTCString()}`;
 
     // Helper function to build cookie string
     const buildCookieString = (domainOverride = null) => {
