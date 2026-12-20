@@ -6,6 +6,8 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
+import android.content.ClipboardManager
+import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.Cursor
@@ -64,6 +66,7 @@ class MainActivity : Activity() {
     private var searchQuery = ""
     private var pendingAttachment: Uri? = null
     private var composer: EditText? = null
+    private var replyToMessageId: String? = null
 
     private val eventPoll = object : Runnable {
         override fun run() {
@@ -496,6 +499,17 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(13), dp(9), dp(13), dp(7))
                 background = rounded(if (mine) Color.rgb(0, 132, 255) else Color.rgb(240, 242, 245), 18)
+                isLongClickable = true
+                setOnLongClickListener {
+                    showMessageActions(message, mine, text)
+                    true
+                }
+                setOnClickListener {
+                    if (replyToMessageId != null) {
+                        composer?.setText(text)
+                        composer?.setSelection(composer?.text?.length ?: 0)
+                    }
+                }
             }
             if (!mine) bubble.addView(label(message.optString("senderName").ifBlank { "Facebook user" }, 12, Color.rgb(45, 100, 170), true))
             if (text.isNotBlank()) bubble.addView(label(text, 15, if (mine) Color.WHITE else ink, false))
@@ -554,6 +568,7 @@ class MainActivity : Activity() {
         io.execute {
             try {
                 val payload = JSONObject().put("threadId", threadId).put("body", body)
+                replyToMessageId?.let { payload.put("replyToMessage", it) }
                 if (attachmentUri != null) {
                     val bytes = contentResolver.openInputStream(attachmentUri)?.use { input ->
                         val buffer = ByteArray(8192)
@@ -585,6 +600,7 @@ class MainActivity : Activity() {
                 handler.post {
                     composer?.setText("")
                     pendingAttachment = null
+                    replyToMessageId = null
                     composer?.isEnabled = true
                     refreshMessages(threadId)
                     refreshThreads()
@@ -596,6 +612,115 @@ class MainActivity : Activity() {
                 }
             }
         }
+    }
+
+    private fun showMessageActions(message: JSONObject, mine: Boolean, body: String) {
+        val messageId = message.optString("messageID")
+        if (messageId.isBlank() || messageId == "null") {
+            toast("This message has no usable ID.")
+            return
+        }
+        val options = mutableListOf("Copy", "Reply", "Forward", "React", "Message details")
+        if (mine) {
+            options.add("Edit")
+            options.add("Unsend for everyone")
+        }
+        options.add("Delete for you")
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Message")
+            .setItems(options.toTypedArray()) { _, which ->
+                when (options[which]) {
+                    "Copy" -> {
+                        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("Message", body))
+                        toast("Copied")
+                    }
+                    "Reply" -> {
+                        replyToMessageId = messageId
+                        composer?.hint = "Replying to message…"
+                        composer?.requestFocus()
+                        toast("Reply selected. Type your message.")
+                    }
+                    "Forward" -> showForwardDialog(messageId)
+                    "React" -> showReactionDialog(messageId)
+                    "Edit" -> showEditDialog(messageId, body)
+                    "Unsend for everyone" -> confirmMessageAction("Unsend this message for everyone?", messageId, "unsend")
+                    "Delete for you" -> confirmMessageAction("Delete this message from your view?", messageId, "delete")
+                    "Message details" -> showMessageDetails(message)
+                }
+            }.show()
+    }
+
+    private fun showReactionDialog(messageId: String) {
+        val reactions = arrayOf("👍", "❤️", "😂", "😮", "😢", "😡", "👎")
+        android.app.AlertDialog.Builder(this).setTitle("React to message")
+            .setItems(reactions) { _, which ->
+                runMessageAction(messageId, "react", JSONObject().put("reaction", reactions[which]))
+            }.show()
+    }
+
+    private fun showEditDialog(messageId: String, oldText: String) {
+        val input = EditText(this).apply { setText(oldText); setSelection(text.length) }
+        android.app.AlertDialog.Builder(this).setTitle("Edit message").setView(input)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save") { _, _ ->
+                val value = input.text.toString()
+                if (value.isNotBlank()) runMessageAction(messageId, "edit", JSONObject().put("text", value))
+            }.show()
+    }
+
+    private fun showForwardDialog(messageId: String) {
+        val input = EditText(this).apply { hint = "Destination conversation ID" }
+        android.app.AlertDialog.Builder(this).setTitle("Forward message")
+            .setMessage("Enter the destination conversation ID.")
+            .setView(input).setNegativeButton("Cancel", null)
+            .setPositiveButton("Forward") { _, _ ->
+                val target = input.text.toString().trim()
+                if (target.isNotBlank()) runMessageAction(messageId, "forward", JSONObject().put("targetThreadId", target))
+            }.show()
+    }
+
+    private fun confirmMessageAction(question: String, messageId: String, action: String) {
+        android.app.AlertDialog.Builder(this).setMessage(question)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Confirm") { _, _ -> runMessageAction(messageId, action) }
+            .show()
+    }
+
+    private fun runMessageAction(messageId: String, action: String, extra: JSONObject = JSONObject()) {
+        val payload = JSONObject().put("action", action).put("messageId", messageId).put("threadId", selectedThreadId)
+        val keys = extra.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            payload.put(key, extra.opt(key))
+        }
+        io.execute {
+            try {
+                FcaBridgeClient.call("messageAction", payload, 60000)
+                handler.post {
+                    toast(when (action) {
+                        "unsend" -> "Message unsent"
+                        "delete" -> "Message deleted"
+                        "edit" -> "Message updated"
+                        "react" -> "Reaction sent"
+                        "forward" -> "Message forwarded"
+                        else -> "Done"
+                    })
+                    refreshMessages(selectedThreadId)
+                }
+            } catch (error: Exception) {
+                handler.post { toast("Action failed: ${safeMessage(error)}") }
+            }
+        }
+    }
+
+    private fun showMessageDetails(message: JSONObject) {
+        val details = "Message ID: ${message.optString("messageID")}\\n" +
+            "Sender: ${message.optString("senderName")} (${message.optString("senderID")})\\n" +
+            "Sent: ${formatTimestamp(message.optString("timestamp"))}\\n" +
+            "Thread: ${message.optString("threadID")}"
+        android.app.AlertDialog.Builder(this).setTitle("Message details")
+            .setMessage(details).setPositiveButton("Close", null).show()
     }
 
     private fun markRead(threadId: String) {
