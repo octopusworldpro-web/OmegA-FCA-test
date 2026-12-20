@@ -1357,8 +1357,11 @@ class MainActivity : Activity() {
                     existing?.optBoolean("isUnsent", false) == true ||
                     item.optBoolean("isDeleted", false) || item.optBoolean("isUnsent", false)) {
                     incoming.put("isDeleted", true)
-                    incoming.put("body", "This message was deleted")
-                    incoming.put("snippet", "This message was deleted")
+                    val unsent = existing?.optBoolean("isUnsent", false) == true || item.optBoolean("isUnsent", false)
+                    if (unsent) incoming.put("isUnsent", true)
+                    val deletedText = if (unsent) "This message was unsent" else "This message was deleted"
+                    incoming.put("body", deletedText)
+                    incoming.put("snippet", deletedText)
                     incoming.put("attachments", JSONArray())
                     incoming.remove("replyToMessage")
                 }
@@ -1487,8 +1490,7 @@ class MainActivity : Activity() {
         currentMessages = normalizeMessageOrder(updated)
         try { MessageCache.save(this, sessionUserId, selectedThreadId, currentMessages) }
         catch (error: Exception) { android.util.Log.w("OmegAMessages", "Deleted message cache save failed", error) }
-        renderMessages(currentMessages, scrollToBottom = true)
-        messageScroll?.post { messageScroll?.fullScroll(View.FOCUS_DOWN) }
+        renderMessages(currentMessages, scrollToBottom = false)
     }
 
     private fun systemEventText(message: JSONObject): String {
@@ -1915,9 +1917,14 @@ class MainActivity : Activity() {
     private fun messageBodyView(body: String, mentionValue: Any?, mine: Boolean, singleEmoji: Boolean = false): TextView {
         val styled = SpannableStringBuilder(body)
         val entries = mutableListOf<Pair<String, String>>()
-        fun addMention(idValue: String, tagValue: String) {
+        fun addMention(idValue: String, tagValue: String, offsetValue: Int = -1, lengthValue: Int = -1) {
             val id = idValue.trim()
-            val tag = tagValue.trim()
+            var tag = tagValue.trim()
+            if (tag.isBlank() && offsetValue >= 0 && lengthValue > 0) {
+                val start = if (offsetValue > 0 && offsetValue <= body.length && body[offsetValue - 1] == '@') offsetValue - 1 else offsetValue
+                val length = if (start < offsetValue) lengthValue + 1 else lengthValue
+                if (start >= 0 && start + length <= body.length) tag = body.substring(start, start + length)
+            }
             if (tag.isNotBlank()) entries.add(id to tag)
         }
         when (mentionValue) {
@@ -1927,8 +1934,10 @@ class MainActivity : Activity() {
                     val key = keys.next()
                     when (val value = mentionValue.opt(key)) {
                         is JSONObject -> addMention(
-                            value.optString("userID").ifBlank { value.optString("id").ifBlank { key } },
-                            value.optString("tag").ifBlank { value.optString("name").ifBlank { value.optString("text") } }
+                            value.optString("userID").ifBlank { value.optString("user_id").ifBlank { value.optString("id").ifBlank { key } } },
+                            value.optString("tag").ifBlank { value.optString("name").ifBlank { value.optString("text") } },
+                            value.optInt("offset", value.optInt("fromIndex", value.optInt("mentionOffset", -1))),
+                            value.optInt("length", value.optInt("mentionLength", -1))
                         )
                         else -> addMention(key, value?.toString().orEmpty())
                     }
@@ -1939,8 +1948,10 @@ class MainActivity : Activity() {
                     val item = mentionValue.optJSONObject(index)
                     if (item != null) {
                         addMention(
-                            item.optString("userID").ifBlank { item.optString("id").ifBlank { item.optString("recipientID") } },
-                            item.optString("tag").ifBlank { item.optString("name").ifBlank { item.optString("text").ifBlank { item.optString("mention") } } }
+                            item.optString("userID").ifBlank { item.optString("user_id").ifBlank { item.optString("id").ifBlank { item.optString("recipientID") } } },
+                            item.optString("tag").ifBlank { item.optString("name").ifBlank { item.optString("text").ifBlank { item.optString("mention") } } },
+                            item.optInt("offset", item.optInt("fromIndex", item.optInt("mentionOffset", -1))),
+                            item.optInt("length", item.optInt("mentionLength", -1))
                         )
                     }
                 }
