@@ -1407,29 +1407,39 @@ class MainActivity : Activity() {
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(0, dp(9), 0, dp(9))
+            setPadding(0, dp(7), 0, dp(7))
             elevation = dp(12).toFloat()
             setBackgroundColor(Color.BLACK)
         }
-        listOf("Chats", "People", "Notifications", "Menu").forEachIndexed { index, item ->
+        val items = listOf("Chats", "People", "Notifications", "Menu")
+        val icons = listOf("▣", "♙", "♢", "☰")
+        val active = when (currentScreen) {
+            "people" -> 1
+            "notifications" -> 2
+            "settings" -> 3
+            else -> 0
+        }
+        items.forEachIndexed { index, item ->
+            val selected = index == active
             val col = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 isClickable = true
                 isFocusable = true
+                contentDescription = item
                 setPadding(0, dp(3), 0, dp(3))
+                background = selectableBackground()
                 setOnClickListener {
                     when (item) {
-                        "Chats" -> showChats(currentFolder)
+                        "Chats" -> showChats("INBOX")
                         "People" -> showPeople()
                         "Notifications" -> showNotifications()
                         "Menu" -> showSettings()
                     }
                 }
             }
-            val glyphs = listOf("●", "●", "♟", "☰")
-            col.addView(label(glyphs[index], 22, if (index == 0) blue else muted, true))
-            col.addView(label(item, 10, if (index == 0) blue else muted, index == 0))
+            col.addView(label(icons[index], 22, if (selected) blue else muted, selected))
+            col.addView(label(item, 10, if (selected) blue else muted, selected))
             bar.addView(col, LinearLayout.LayoutParams(0, dp(52), 1f))
         }
         return bar
@@ -1449,6 +1459,7 @@ class MainActivity : Activity() {
         list.addView(label("Loading your Facebook friends…", 13, muted, false))
         scroll.addView(list)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(bottomBar())
         io.execute {
             try {
                 val response = FcaBridgeClient.call("friends", JSONObject(), 60000)
@@ -1849,6 +1860,7 @@ class MainActivity : Activity() {
             setMargins(dp(18), dp(12), dp(18), dp(12))
         })
         logoutButton.setOnClickListener { logout() }
+        root.addView(bottomBar())
     }
 
 
