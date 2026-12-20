@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.app.DownloadManager
 import android.content.Context
 import android.content.ClipboardManager
+import android.content.ContentValues
 import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -25,6 +26,7 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
+import android.provider.MediaStore
 import android.text.Editable
 import android.text.Spannable
 import android.text.SpannableStringBuilder
@@ -1974,25 +1976,70 @@ class MainActivity : Activity() {
             return
         }
         io.execute {
+            var completed = 0
             try {
                 val session = SessionVault.load(this)
                     ?: throw IOException("Your Facebook session is unavailable. Sign in again.")
-                val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-                var queued = 0
-                for ((url, filename) in downloadable) {
-                    val request = DownloadManager.Request(Uri.parse(url))
-                        .setTitle(filename)
-                        .setDescription("OmegA Messenger attachment")
-                        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                        .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "OmegA Messenger/$filename")
-                        .addRequestHeader("Cookie", session.cookie)
-                        .addRequestHeader("User-Agent", "Mozilla/5.0")
-                    manager.enqueue(request)
-                    queued++
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                    throw IOException("Saving to the public Downloads folder requires Android 10 or newer.")
                 }
-                handler.post { toast("$queued file(s) added to Downloads/OmegA Messenger") }
+                val resolver = contentResolver
+                for ((url, filename) in downloadable) {
+                    var savedUri: Uri? = null
+                    try {
+                        val mime = java.net.URLConnection.guessContentTypeFromName(filename) ?: "application/octet-stream"
+                        val values = ContentValues().apply {
+                            put(MediaStore.Downloads.DISPLAY_NAME, filename)
+                            put(MediaStore.Downloads.MIME_TYPE, mime)
+                            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/OmegA Messenger")
+                            put(MediaStore.Downloads.IS_PENDING, 1)
+                        }
+                        savedUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                            ?: throw IOException("Android could not create the download file")
+                        val connection = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+                            connectTimeout = 15_000
+                            readTimeout = 30_000
+                            instanceFollowRedirects = true
+                            setRequestProperty("Cookie", session.cookie)
+                            setRequestProperty("User-Agent", "Mozilla/5.0")
+                        }
+                        try {
+                            connection.connect()
+                            if (!connection.url.protocol.equals("https", true)) throw IOException("Media redirect was not HTTPS")
+                            val status = connection.responseCode
+                            if (status !in 200..299) throw IOException("Media server returned HTTP $status")
+                            val length = connection.contentLengthLong
+                            if (length > 1024L * 1024L * 1024L) throw IOException("File exceeds the 1 GB download limit")
+                            val output = resolver.openOutputStream(savedUri, "w")
+                                ?: throw IOException("Could not open the destination file")
+                            connection.inputStream.use { input ->
+                                output.use { out ->
+                                    val buffer = ByteArray(64 * 1024)
+                                    var total = 0L
+                                    while (true) {
+                                        val count = input.read(buffer)
+                                        if (count < 0) break
+                                        total += count
+                                        if (total > 1024L * 1024L * 1024L) throw IOException("File exceeds the 1 GB download limit")
+                                        out.write(buffer, 0, count)
+                                    }
+                                    out.flush()
+                                    buffer.fill(0)
+                                }
+                            }
+                            resolver.update(savedUri, ContentValues().apply {
+                                put(MediaStore.Downloads.IS_PENDING, 0)
+                            }, null, null)
+                            completed++
+                        } finally { connection.disconnect() }
+                    } catch (error: Exception) {
+                        savedUri?.let { try { resolver.delete(it, null, null) } catch (_: Exception) { } }
+                        throw error
+                    }
+                }
+                handler.post { toast("$completed file(s) saved to Downloads/OmegA Messenger") }
             } catch (error: Exception) {
-                handler.post { toast("Download failed: ${safeMessage(error)}") }
+                handler.post { toast(if (completed > 0) "$completed file(s) saved; download stopped: ${safeMessage(error)}" else "Download failed: ${safeMessage(error)}") }
             }
         }
     }
