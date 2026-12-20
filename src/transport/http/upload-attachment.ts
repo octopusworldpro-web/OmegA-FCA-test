@@ -458,10 +458,12 @@ async function singleUpload(params: {
   tokens: UploadTokens;
   retries?: number;
   onProgress?: (loaded: number, total: number) => void;
+  signal?: AbortSignal;
 }): Promise<Loose> {
-  const { http, urlBase, file, ua, tokens, retries = 2, onProgress } = params;
+  const { http, urlBase, file, ua, tokens, retries = 2, onProgress, signal } = params;
 
   for (let attempt = 0; attempt <= retries; attempt++) {
+    if (signal?.aborted) throw new Error("Attachment upload canceled");
     const form = new FormData();
     form.append("farr", file.stream, {
       filename: file.filename,
@@ -518,6 +520,7 @@ async function singleUpload(params: {
         timeout: 120000,
         maxContentLength: Infinity,
         maxBodyLength: Infinity,
+        signal,
         onUploadProgress: (event: { loaded?: number; total?: number }) => {
           const total = Number(event.total || contentLength || 0);
           const loaded = Number(event.loaded || 0);
@@ -552,7 +555,7 @@ async function singleUpload(params: {
     } catch (error) {
       const code = (error as Loose)?.code;
       const status = (error as Loose)?.response?.status;
-      const retryable = code === "ETIMEDOUT" || code === "ECONNRESET" || status >= 500;
+      const retryable = !signal?.aborted && code !== "ERR_CANCELED" && code !== "CanceledError" && (code === "ETIMEDOUT" || code === "ECONNRESET" || status >= 500);
 
       if (attempt === retries || !retryable) {
         throw error;
@@ -699,10 +702,13 @@ export function createAttachmentUploadTransport(deps: UploadAttachmentTransportD
     }
 
     try {
+      if (options.signal?.aborted) throw new Error("Attachment upload canceled");
       let tokens = await getTokens();
+      if (options.signal?.aborted) throw new Error("Attachment upload canceled");
       const normalizedInputs = await Promise.all(
         inputs.map((input) => normalizeUploadInput(input, http, ua))
       );
+      if (options.signal?.aborted) throw new Error("Attachment upload canceled");
       const concurrency = Math.max(1, Math.min(5, Number(options.concurrency || 3)));
       const mode = options.mode === "single" ? "single" : "parallel";
 
@@ -735,7 +741,8 @@ export function createAttachmentUploadTransport(deps: UploadAttachmentTransportD
           file: normalizedInputs[0],
           ua,
           tokens,
-          onProgress: options.onProgress
+          onProgress: options.onProgress,
+          signal: options.signal
         });
 
         const checkpointError = createCheckpointError(response);
@@ -775,7 +782,8 @@ export function createAttachmentUploadTransport(deps: UploadAttachmentTransportD
             file,
             ua,
             tokens,
-            onProgress: options.onProgress
+            onProgress: options.onProgress,
+            signal: options.signal
           })
         )
       );
