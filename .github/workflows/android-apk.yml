@@ -22,7 +22,7 @@ concurrency:
 jobs:
   android:
     name: Android debug APK
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - name: Checkout
@@ -114,10 +114,10 @@ jobs:
           arch: x86_64
           profile: pixel_2
           emulator-boot-timeout: 900
-          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
-          cores: 2
-          ram-size: 2048
-          heap-size: 512
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -gpu swiftshader_indirect
+          cores: 4
+          ram-size: 4096
+          heap-size: 1024
           script: |
             adb install -r android/app/build/outputs/apk/debug/app-x86_64-debug.apk
             adb logcat -c
