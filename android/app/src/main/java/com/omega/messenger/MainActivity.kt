@@ -972,7 +972,8 @@ class MainActivity : Activity() {
         sendInFlight = true
         uploadCancelRequested = false
         if (attachmentUri != null) startUploadForegroundService()
-        composer?.isEnabled = false
+        // Keep text entry available while the attachment is uploading.
+        composer?.isEnabled = true
         sendButton?.isEnabled = false
         sendButton?.text = "…"
         sendStatus?.text = "Sending message…"
