@@ -545,8 +545,8 @@ class MainActivity : Activity() {
         footer.addView(continueButton, LinearLayout.LayoutParams(-1, dp(50)))
         continueButton.setOnClickListener {
             val cookie = CookieManager.getInstance().getCookie("https://www.facebook.com").orEmpty()
-            val cookieUid = Regex("""(?:^|;\\s*)c_user=([^;]+)""").find(cookie)?.groupValues?.getOrNull(1).orEmpty()
-            val hasSession = cookieUid.isNotBlank() && Regex("""(?:^|;\\s*)xs=([^;]+)""").containsMatchIn(cookie)
+            val cookieUid = Regex("""(?:^|;\s*)c_user=([^;]+)""").find(cookie)?.groupValues?.getOrNull(1).orEmpty()
+            val hasSession = cookieUid.isNotBlank() && Regex("""(?:^|;\s*)xs=([^;]+)""").containsMatchIn(cookie)
             if (!hasSession) {
                 status.text = "Facebook session is not ready yet. Complete the login/checkpoint and try again."
                 return@setOnClickListener
