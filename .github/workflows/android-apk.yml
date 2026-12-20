@@ -119,7 +119,7 @@ jobs:
           echo "channel=beta" >> "$GITHUB_OUTPUT"
           echo "Building beta version $VERSION_NAME"
 
-      - name: Build APK with persistent signature
+      - name: Build APK with persistent signature and safe versionCode
         working-directory: android
         env:
           ANDROID_SIGNING_PASSWORD: ${{ secrets.ANDROID_SIGNING_PASSWORD }}
