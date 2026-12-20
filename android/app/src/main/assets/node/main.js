@@ -220,6 +220,21 @@ async function handle(method, payload) {
       if (!threadId) throw new Error('threadId is required');
       const message = { body: String(payload.body || '') };
       if (payload.replyToMessage) message.replyToMessage = String(payload.replyToMessage);
+      if (Array.isArray(payload.mentions)) {
+        const mentions = payload.mentions.slice(0, 50).map((mention) => ({
+          id: String(mention && mention.id || ''),
+          tag: String(mention && mention.tag || ''),
+          fromIndex: Number(mention && mention.fromIndex)
+        })).filter((mention) =>
+          /^\\d+$/.test(mention.id) &&
+          /^@[^\\s@][^\\r\\n]{0,99}$/.test(mention.tag) &&
+          Number.isSafeInteger(mention.fromIndex) &&
+          mention.fromIndex >= 0 &&
+          mention.fromIndex < message.body.length &&
+          message.body.startsWith(mention.tag, mention.fromIndex)
+        );
+        if (mentions.length) message.mentions = mentions;
+      }
       try {
         if (payload.attachmentBase64) {
           const bytes = Buffer.from(String(payload.attachmentBase64), 'base64');
