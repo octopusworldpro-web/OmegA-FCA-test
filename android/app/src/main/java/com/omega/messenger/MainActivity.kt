@@ -1017,10 +1017,22 @@ class MainActivity : Activity() {
             return ""
         }
         val data = message.optJSONObject("logMessageData")
-        val rawType = value(message, "logMessageType", "eventType").lowercase()
+        val rawType = value(message, "logMessageType", "eventType", "type").lowercase()
+            .replace('-', '_').replace(' ', '_')
+        val actor = value(message, "authorName", "senderName", "actorName").ifBlank { "Someone" }
+        // FCA uses distinct log types for message actions. Never render a URL/snippet
+        // from the underlying message as the text of an unsend/reaction system event.
+        when {
+            rawType.contains("unsend") || rawType.contains("message_removed") ||
+                rawType.contains("message_deleted") ->
+                return if (actor == "Someone") "A message was unsent" else "$actor unsent a message"
+            rawType.contains("reaction") ->
+                return if (actor == "Someone") "Reacted to a message" else "$actor reacted to a message"
+            rawType.contains("message_reply") || rawType.contains("reply_message") ->
+                return if (actor == "Someone") "Replied to a message" else "$actor replied to a message"
+        }
         val serverText = value(message, "logMessageBody", "adminText", "snippet")
         if (serverText.isNotBlank()) return serverText
-        val actor = value(message, "authorName", "senderName", "actorName").ifBlank { "Someone" }
         val name = value(data, "name", "threadName", "title", "nickname", "newNickname")
         val target = value(data, "participantName", "userName", "targetName", "leftParticipantName")
         val added = data?.optJSONArray("addedParticipants")
@@ -2384,15 +2396,16 @@ class MainActivity : Activity() {
                 val event = item.optJSONObject("event") ?: item
                 val threadId = event.optString("threadID")
                 val sender = event.optString("senderName").ifBlank { event.optString("senderID").ifBlank { "Messenger" } }
-                val body = event.optString("body").ifBlank {
-                    when (event.optString("type")) {
-                        "message_reaction" -> "Reacted to a message"
-                        "message_unsend" -> "Removed a message"
-                        "message_reply" -> "Replied to a message"
-                        "error" -> event.optString("message", "Realtime error")
+                val eventType = event.optString("type").lowercase()
+                val body = event.optString("body").takeIf { it.isNotBlank() && it != "null" }
+                    ?: if (eventType == "event" || event.has("logMessageType")) systemEventText(event)
+                    else when {
+                        eventType.contains("unsend") || eventType.contains("message_deleted") -> "Message unsent"
+                        eventType.contains("reaction") -> "Reacted to a message"
+                        eventType.contains("reply") -> "Replied to a message"
+                        eventType == "error" -> event.optString("message", "Realtime error")
                         else -> "New message activity"
                     }
-                }
                 val row = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     setPadding(dp(8), dp(12), dp(8), dp(12))
