@@ -15,6 +15,7 @@ import android.os.IBinder
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 
@@ -23,6 +24,8 @@ class BackgroundMessagingService : Service() {
         const val ACTION_START = "com.omega.messenger.action.BACKGROUND_START"
         const val ACTION_BACKGROUND = "com.omega.messenger.action.APP_BACKGROUND"
         const val ACTION_FOREGROUND = "com.omega.messenger.action.APP_FOREGROUND"
+        const val ACTION_REPLY = "com.omega.messenger.action.NOTIFICATION_REPLY"
+        const val EXTRA_REPLY_TEXT = "reply_text"
         const val EXTRA_AFTER = "after_event_id"
         private const val CHANNEL_ID = "omega_background_connection"
         private const val MESSAGE_CHANNEL_ID = "omega_background_messages"
@@ -37,6 +40,7 @@ class BackgroundMessagingService : Service() {
     @Volatile private var latestEventId = 0L
     @Volatile private var userId = ""
     private val notifiedEvents = LinkedHashSet<Long>()
+    private val pendingReplies = ConcurrentLinkedQueue<JSONObject>()
 
     override fun onCreate() {
         super.onCreate()
@@ -54,6 +58,18 @@ class BackgroundMessagingService : Service() {
             ACTION_FOREGROUND -> {
                 appVisible = true
                 pollGeneration.incrementAndGet()
+            }
+            ACTION_REPLY -> {
+                appVisible = false
+                val threadId = intent.getStringExtra(NotificationReplyReceiver.EXTRA_THREAD_ID).orEmpty()
+                val replyText = intent.getStringExtra(EXTRA_REPLY_TEXT).orEmpty().trim()
+                if (threadId.isNotBlank() && replyText.isNotBlank()) {
+                    pendingReplies.add(JSONObject()
+                        .put("threadId", threadId)
+                        .put("text", replyText)
+                        .put("notificationId", intent.getIntExtra(NotificationReplyReceiver.EXTRA_NOTIFICATION_ID, threadId.hashCode())))
+                    if (sessionReady) sendPendingReplies() else ensureRuntimeAndSession()
+                }
             }
             ACTION_START, null -> {
                 appVisible = true
@@ -84,6 +100,7 @@ class BackgroundMessagingService : Service() {
                     userId = restoredId
                     sessionReady = true
                     updateServiceNotification("Connected • waiting for messages")
+                    sendPendingReplies()
                     startPollingIfNeeded()
                 } catch (error: Exception) {
                     updateServiceNotification("Reconnect needed • open OmegA Messenger")
@@ -112,6 +129,27 @@ class BackgroundMessagingService : Service() {
                         android.util.Log.w("OmegaBackground", "Message event poll failed", error)
                         try { Thread.sleep(1_500) } catch (_: InterruptedException) { }
                     }
+                }
+            }
+        }
+    }
+
+    private fun sendPendingReplies() {
+        worker.execute {
+            while (true) {
+                val reply = pendingReplies.poll() ?: break
+                try {
+                    FcaBridgeClient.call(
+                        "send",
+                        JSONObject()
+                            .put("threadId", reply.getString("threadId"))
+                            .put("body", reply.getString("text")),
+                        60_000
+                    )
+                    val notificationId = reply.optInt("notificationId")
+                    (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(notificationId)
+                } catch (error: Exception) {
+                    android.util.Log.e("OmegaBackground", "Notification reply failed", error)
                 }
             }
         }
