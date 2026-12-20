@@ -1136,7 +1136,7 @@ class MainActivity : Activity() {
         conversationFrame.addView(scroll, FrameLayout.LayoutParams(-1, -1))
         val oldestButton = actionButton("↑").apply {
             contentDescription = "Go to oldest loaded messages"
-            setOnClickListener { scroll.smoothScrollTo(0, 0) }
+            setOnClickListener { loadAllOlderMessages(threadId) }
         }
         val latestButton = actionButton("↓").apply {
             contentDescription = "Go to latest message"
@@ -1297,13 +1297,38 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun loadOlderMessages(threadId: String) {
-        if (threadId != selectedThreadId || loadingOlderMessages || !hasMoreMessages || currentMessages.length() == 0) return
-        val oldest = currentMessages.optJSONObject(0) ?: return
+    private fun loadAllOlderMessages(threadId: String) {
+        if (threadId != selectedThreadId) return
+        if (loadingOlderMessages) {
+            handler.postDelayed({ loadAllOlderMessages(threadId) }, 180)
+            return
+        }
+        if (!hasMoreMessages) {
+            messageScroll?.smoothScrollTo(0, 0)
+            return
+        }
+        loadOlderMessages(threadId) {
+            if (threadId == selectedThreadId) {
+                if (hasMoreMessages) loadAllOlderMessages(threadId)
+                else messageScroll?.smoothScrollTo(0, 0)
+            }
+        }
+    }
+
+    private fun loadOlderMessages(threadId: String, onComplete: (() -> Unit)? = null) {
+        if (threadId != selectedThreadId || !hasMoreMessages || currentMessages.length() == 0) {
+            onComplete?.invoke()
+            return
+        }
+        if (loadingOlderMessages) {
+            handler.postDelayed({ loadOlderMessages(threadId, onComplete) }, 180)
+            return
+        }
+        val oldest = currentMessages.optJSONObject(0) ?: run { onComplete?.invoke(); return }
         val before = oldest.optLong("timestamp", 0L)
-        if (before <= 0L) { hasMoreMessages = false; return }
+        if (before <= 0L) { hasMoreMessages = false; onComplete?.invoke(); return }
         loadingOlderMessages = true
-        val container = messageListContainer ?: run { loadingOlderMessages = false; return }
+        val container = messageListContainer ?: run { loadingOlderMessages = false; onComplete?.invoke(); return }
         val indicator = messageLoadingRow("Loading older messages…")
         container.addView(indicator, 0)
         val oldHeight = container.height
@@ -1316,7 +1341,7 @@ class MainActivity : Activity() {
                     if (threadId != selectedThreadId) return@post
                     loadingOlderMessages = false
                     container.removeView(indicator)
-                    if (older.length() == 0) { hasMoreMessages = false; return@post }
+                    if (older.length() == 0) { hasMoreMessages = false; onComplete?.invoke(); return@post }
                     val merged = mergeMessages(older, currentMessages)
                     hasMoreMessages = older.length() >= 50 && merged.length() > currentMessages.length()
                     currentMessages = merged
@@ -1326,6 +1351,7 @@ class MainActivity : Activity() {
                     messageScroll?.post {
                         val delta = (container.height - oldHeight).coerceAtLeast(0)
                         messageScroll?.scrollTo(0, oldScrollY + delta)
+                        onComplete?.invoke()
                     }
                 }
             } catch (error: Exception) {
@@ -1638,17 +1664,26 @@ class MainActivity : Activity() {
             val replied = replyObject(message)
             if (replied != null) {
                 val quote = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(7), dp(5), dp(8), dp(5))
+                    background = rounded(if (mine) Color.rgb(0, 105, 205) else if (themeMode == "LIGHT") Color.rgb(220, 226, 235) else Color.rgb(52, 52, 56), 9)
+                }
+                quote.addView(View(this).apply {
+                    setBackgroundColor(if (mine) Color.WHITE else blue)
+                }, LinearLayout.LayoutParams(dp(3), dp(34)))
+                val quoteText = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
-                    setPadding(dp(8), dp(5), dp(8), dp(5))
-                    background = rounded(if (mine) Color.rgb(0, 105, 205) else Color.rgb(65, 65, 70), 8)
+                    setPadding(dp(8), 0, 0, 0)
                 }
                 val quotedSender = senderDisplayName(replied)
                 val quotedBody = replied.optString("body").ifBlank { replied.optString("snippet") }.ifBlank { "Attachment" }
-                quote.addView(label(quotedSender, 10, if (mine) Color.WHITE else Color.rgb(190, 210, 255), true))
-                quote.addView(label(quotedBody, 11, if (mine) Color.WHITE else Color.rgb(235, 235, 238), false).apply {
+                quoteText.addView(label("Replying to $quotedSender", 10, if (mine) Color.WHITE else blue, true))
+                quoteText.addView(label(quotedBody, 11, if (mine) Color.WHITE else ink, false).apply {
                     maxLines = 2
                     ellipsize = android.text.TextUtils.TruncateAt.END
                 })
+                quote.addView(quoteText, LinearLayout.LayoutParams(0, -2, 1f))
                 bubble.addView(quote, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, 0, 0, dp(6)) })
             }
             if (text.isNotBlank()) bubble.addView(messageBodyView(text, message.opt("mentions"), mine, singleEmoji))
@@ -1786,13 +1821,23 @@ class MainActivity : Activity() {
     }
 
     private fun replyObject(message: JSONObject): JSONObject? {
-        val keys = arrayOf("messageReply", "replyToMessage", "repliedToMessage", "replyMessage", "reply_to_message", "message_reply", "quotedMessage")
+        val keys = arrayOf("messageReply", "replyToMessage", "repliedToMessage", "replyMessage",
+            "reply_to_message", "message_reply", "quotedMessage", "reply_metadata", "replyMetadata")
         for (key in keys) {
             val value = message.opt(key)
             if (value is JSONObject) {
                 val nested = value.optJSONObject("message") ?: value.optJSONObject("replyToMessage")
                     ?: value.optJSONObject("reply_to_message") ?: value
-                if (nested.length() > 0) return nested
+                val replyId = nested.optString("messageID")
+                    .ifBlank { nested.optString("reply_source_id") }
+                    .ifBlank { nested.optString("reply_source_message_id") }
+                    .ifBlank { nested.optString("messageId") }
+                if (replyId.isNotBlank()) {
+                    val found = (0 until currentMessages.length()).mapNotNull { currentMessages.optJSONObject(it) }
+                        .firstOrNull { it.optString("messageID") == replyId }
+                    if (found != null) return found
+                }
+                if (nested.optString("body").isNotBlank() || nested.optString("snippet").isNotBlank()) return nested
             } else if (value is String && value.isNotBlank()) {
                 val found = (0 until currentMessages.length()).mapNotNull { currentMessages.optJSONObject(it) }
                     .firstOrNull { it.optString("messageID") == value }
@@ -1801,6 +1846,7 @@ class MainActivity : Activity() {
         }
         val id = message.optString("replyToMessageId").ifBlank { message.optString("reply_to_message_id") }
             .ifBlank { message.optString("repliedToMessageId") }
+            .ifBlank { message.optJSONObject("reply_metadata")?.optString("reply_source_id").orEmpty() }
         if (id.isNotBlank()) return (0 until currentMessages.length()).mapNotNull { currentMessages.optJSONObject(it) }
             .firstOrNull { it.optString("messageID") == id }
         return null
@@ -2709,10 +2755,35 @@ class MainActivity : Activity() {
 
     private fun showReactionDialog(messageId: String) {
         val reactions = arrayOf("👍", "❤️", "😂", "😮", "😢", "😡", "👎")
-        dialogBuilder().setTitle("React to message")
-            .setItems(reactions) { _, which ->
-                runMessageAction(messageId, "react", JSONObject().put("reaction", reactions[which]))
-            }.show()
+        val dialog = android.app.Dialog(this)
+        val picker = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = rounded(if (themeMode == "LIGHT") Color.WHITE else Color.rgb(35, 35, 38), 26)
+        }
+        reactions.forEach { emoji ->
+            picker.addView(TextView(this).apply {
+                text = emoji
+                textSize = 27f
+                gravity = Gravity.CENTER
+                background = selectableBackground()
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    dialog.dismiss()
+                    runMessageAction(messageId, "react", JSONObject().put("reaction", emoji))
+                }
+            }, LinearLayout.LayoutParams(dp(44), dp(52)))
+        }
+        dialog.setContentView(picker)
+        dialog.setCanceledOnTouchOutside(true)
+        dialog.show()
+        dialog.window?.apply {
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            setGravity(Gravity.CENTER)
+            setLayout(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
     }
 
     private fun showEditDialog(messageId: String, oldText: String) {
@@ -2786,16 +2857,37 @@ class MainActivity : Activity() {
     }
 
     private fun showReactionDetails(message: JSONObject) {
-        val reactions = message.optJSONArray("reactions") ?: message.optJSONArray("messageReactions") ?: JSONArray()
+        val messageId = message.optString("messageID")
+        if (messageId.isBlank()) {
+            showReactionDetailsContent(message)
+            return
+        }
+        io.execute {
+            val detailed = try {
+                FcaBridgeClient.call("messageAction", JSONObject()
+                    .put("action", "get")
+                    .put("messageId", messageId)
+                    .put("threadId", selectedThreadId), 15000).optJSONObject("message") ?: message
+            } catch (_: Exception) { message }
+            handler.post { showReactionDetailsContent(detailed) }
+        }
+    }
+
+    private fun showReactionDetailsContent(message: JSONObject) {
+        val source = message.opt("reactions") ?: message.opt("messageReactions")
+            ?: message.opt("reactionSummary") ?: message.opt("reactionsSummary")
         val participants = findThread(selectedThreadId)?.optJSONArray("participants") ?: JSONArray()
         val lines = mutableListOf<String>()
-        for (i in 0 until reactions.length()) {
-            val item = reactions.optJSONObject(i) ?: continue
+        fun addItem(item: JSONObject, fallbackEmoji: String = "") {
+            val user = item.optJSONObject("user") ?: item.optJSONObject("actor") ?: item.optJSONObject("participant")
             val emoji = item.optString("emoji").ifBlank { item.optString("reaction") }
-                .ifBlank { item.optString("reactionType") }
+                .ifBlank { item.optString("reactionType") }.ifBlank { fallbackEmoji }
             val actorId = item.optString("actorID").ifBlank { item.optString("userID") }
-                .ifBlank { item.optString("userId") }
-            var actorName = if (actorId == sessionUserId) "You" else "Facebook user"
+                .ifBlank { item.optString("userId") }.ifBlank { user?.optString("id").orEmpty() }
+                .ifBlank { user?.optString("userID").orEmpty() }
+            var actorName = item.optString("name").ifBlank { item.optString("userName") }
+                .ifBlank { user?.optString("name").orEmpty() }
+                .ifBlank { if (actorId == sessionUserId) "You" else "Facebook user" }
             for (j in 0 until participants.length()) {
                 val member = participants.optJSONObject(j) ?: continue
                 val id = member.optString("userID").ifBlank { member.optString("id") }.ifBlank { member.optString("userId") }
@@ -2804,10 +2896,31 @@ class MainActivity : Activity() {
                     break
                 }
             }
-            if (emoji.isNotBlank()) lines.add("$emoji  $actorName")
+            if (emoji.isNotBlank() && (actorId.isNotBlank() || actorName != "Facebook user")) lines.add("$emoji  $actorName")
+        }
+        when (source) {
+            is JSONArray -> for (i in 0 until source.length()) {
+                val item = source.optJSONObject(i) ?: continue
+                addItem(item)
+            }
+            is JSONObject -> {
+                val keys = source.keys()
+                while (keys.hasNext()) {
+                    val emoji = keys.next()
+                    when (val value = source.opt(emoji)) {
+                        is JSONObject -> {
+                            val users = value.optJSONArray("users") ?: value.optJSONArray("actors")
+                            if (users != null) {
+                                for (i in 0 until users.length()) users.optJSONObject(i)?.let { addItem(it, emoji) }
+                            } else addItem(value, emoji)
+                        }
+                        is JSONArray -> for (i in 0 until value.length()) value.optJSONObject(i)?.let { addItem(it, emoji) }
+                    }
+                }
+            }
         }
         dialogBuilder().setTitle("Reactions")
-            .setMessage(if (lines.isEmpty()) "Reaction details are not available in the current message history." else lines.joinToString("\n"))
+            .setMessage(if (lines.isEmpty()) "Reaction counts are available, but Facebook did not return the people who reacted." else lines.distinct().joinToString("\n"))
             .setPositiveButton("Close", null).show()
     }
 
