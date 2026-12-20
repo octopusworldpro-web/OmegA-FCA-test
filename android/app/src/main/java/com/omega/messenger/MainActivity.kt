@@ -111,7 +111,7 @@ class MainActivity : Activity() {
 
         NodeRuntime.start(this) { status ->
             runtimeStatus.text = status
-            if (status.contains("FCA bridge ready")) restoreOrShowLogin()
+            if (status.contains("FCA bridge connected")) restoreOrShowLogin()
             else if (status.contains("failed", ignoreCase = true) ||
                 status.contains("missing", ignoreCase = true) ||
                 status.contains("unavailable", ignoreCase = true) ||
