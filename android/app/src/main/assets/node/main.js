@@ -274,8 +274,8 @@ async function handle(method, payload) {
           tag: String(mention && mention.tag || ''),
           fromIndex: Number(mention && mention.fromIndex)
         })).filter((mention) =>
-          /^\\d+$/.test(mention.id) &&
-          /^@[^\\s@][^\\r\\n]{0,99}$/.test(mention.tag) &&
+          /^\d+$/.test(mention.id) &&
+          /^@[^\s@][^\r\n]{0,99}$/.test(mention.tag) &&
           Number.isSafeInteger(mention.fromIndex) &&
           mention.fromIndex >= 0 &&
           mention.fromIndex < message.body.length &&
