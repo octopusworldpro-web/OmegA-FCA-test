@@ -892,6 +892,25 @@ class MainActivity : Activity() {
             val body = message.optString("body").takeIf { it != "null" }.orEmpty()
             val text = if (body.isNotBlank()) body else message.optString("snippet").takeIf { it != "null" }.orEmpty()
             val attachments = message.optJSONArray("attachments") ?: JSONArray()
+            if (message.optString("type") == "event") {
+                if (text.isNotBlank()) {
+                    val eventRow = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER
+                        setPadding(dp(20), dp(9), dp(20), dp(9))
+                    }
+                    eventRow.addView(TextView(this).apply {
+                        this.text = text
+                        textSize = 12f
+                        setTextColor(Color.rgb(165, 165, 170))
+                        gravity = Gravity.CENTER
+                        setLineSpacing(dp(2).toFloat(), 1f)
+                        maxWidth = (resources.displayMetrics.widthPixels * 0.82f).toInt()
+                    })
+                    container.addView(eventRow)
+                }
+                continue
+            }
             if (text.isBlank() && attachments.length() == 0 && message.optString("type") != "message") continue
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
