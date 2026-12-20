@@ -765,3 +765,10 @@ This section supersedes the earlier E2EE group thread-ID normalization descripti
 - Added regression coverage for valid, empty, and header-injection region values.
 - This is a concrete connection-setup parity correction. Existing live logs prove MQTT CONNACK, `/t_ms` sync responses, normal group event receipt, and QoS 1 publish callbacks on Beta 13; they do not prove Facebook applied read state. The region-header difference is not yet confirmed as the sole cause of Messenger-visible Seen failure.
 - Node.js 20/22 CI and fresh live Seen acceptance remain pending. No GoatBot source, npm publication, tag/release, or Railway deployment is changed.
+
+## MQTT WebSocket write integrity
+
+- Batched MQTT writes are acknowledged only after every corresponding WebSocket send callback succeeds.
+- WebSocket send errors are propagated to mqtt.js instead of being swallowed.
+- A write attempted without an open WebSocket fails explicitly; it is never reported as successfully sent.
+- Regression coverage exercises successful batched writes, asynchronous send failures, and offline writes.
