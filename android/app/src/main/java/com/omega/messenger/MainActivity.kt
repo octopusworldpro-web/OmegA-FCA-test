@@ -1153,7 +1153,7 @@ class MainActivity : Activity() {
                 }
 
             }
-            if (!mine) bubble.addView(label(message.optString("senderName").ifBlank { "Facebook user" }, 12, Color.rgb(120, 180, 255), true))
+            if (!mine) bubble.addView(label(senderDisplayName(message), 12, Color.rgb(120, 180, 255), true))
             val replied = replyObject(message)
             if (replied != null) {
                 val quote = LinearLayout(this).apply {
@@ -1161,7 +1161,7 @@ class MainActivity : Activity() {
                     setPadding(dp(8), dp(5), dp(8), dp(5))
                     background = rounded(if (mine) Color.rgb(0, 105, 205) else Color.rgb(65, 65, 70), 8)
                 }
-                val quotedSender = replied.optString("senderName").ifBlank { replied.optString("authorName") }.ifBlank { "Replied message" }
+                val quotedSender = senderDisplayName(replied)
                 val quotedBody = replied.optString("body").ifBlank { replied.optString("snippet") }.ifBlank { "Attachment" }
                 quote.addView(label(quotedSender, 10, if (mine) Color.WHITE else Color.rgb(190, 210, 255), true))
                 quote.addView(label(quotedBody, 11, if (mine) Color.WHITE else Color.rgb(235, 235, 238), false).apply {
@@ -1236,15 +1236,38 @@ class MainActivity : Activity() {
         if (scrollToBottom) messageScroll?.post { messageScroll?.fullScroll(View.FOCUS_DOWN) }
     }
 
+    private fun senderDisplayName(message: JSONObject): String {
+        val direct = message.optString("senderName").ifBlank { message.optString("authorName") }
+        if (direct.isNotBlank() && direct != "null") return direct
+        val senderId = message.optString("senderID").ifBlank { message.optString("senderId") }
+        val thread = findThread(selectedThreadId)
+        val participants = thread?.optJSONArray("participants") ?: JSONArray()
+        for (i in 0 until participants.length()) {
+            val member = participants.optJSONObject(i) ?: continue
+            val id = member.optString("userID").ifBlank { member.optString("id") }.ifBlank { member.optString("userId") }
+            if (id == senderId) return member.optString("name").ifBlank { member.optString("fullName") }.ifBlank { member.optString("firstName") }.ifBlank { "Facebook user" }
+        }
+        return if (senderId == sessionUserId) "You" else "Facebook user"
+    }
+
     private fun replyObject(message: JSONObject): JSONObject? {
-        val keys = arrayOf("messageReply", "replyToMessage", "repliedToMessage", "replyMessage", "reply_to_message", "message_reply")
+        val keys = arrayOf("messageReply", "replyToMessage", "repliedToMessage", "replyMessage", "reply_to_message", "message_reply", "quotedMessage")
         for (key in keys) {
             val value = message.opt(key)
             if (value is JSONObject) {
-                val nested = value.optJSONObject("message") ?: value.optJSONObject("replyToMessage") ?: value
+                val nested = value.optJSONObject("message") ?: value.optJSONObject("replyToMessage")
+                    ?: value.optJSONObject("reply_to_message") ?: value
                 if (nested.length() > 0) return nested
+            } else if (value is String && value.isNotBlank()) {
+                val found = (0 until currentMessages.length()).mapNotNull { currentMessages.optJSONObject(it) }
+                    .firstOrNull { it.optString("messageID") == value }
+                if (found != null) return found
             }
         }
+        val id = message.optString("replyToMessageId").ifBlank { message.optString("reply_to_message_id") }
+            .ifBlank { message.optString("repliedToMessageId") }
+        if (id.isNotBlank()) return (0 until currentMessages.length()).mapNotNull { currentMessages.optJSONObject(it) }
+            .firstOrNull { it.optString("messageID") == id }
         return null
     }
 
@@ -1258,7 +1281,7 @@ class MainActivity : Activity() {
             composer?.hint = "Message"
             return
         }
-        val sender = message.optString("senderName").ifBlank { "Message" }
+        val sender = senderDisplayName(message)
         val body = message.optString("body").ifBlank { message.optString("snippet") }
             .ifBlank { if ((message.optJSONArray("attachments")?.length() ?: 0) > 0) "Attachment" else " " }
         val textColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
