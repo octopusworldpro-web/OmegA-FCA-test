@@ -90,12 +90,15 @@ function buildMentionData(msg: SendMessageObjectPayload, baseBody: string) {
   const offsets: number[] = [];
   const lengths: number[] = [];
   const types: string[] = [];
+  const seen = new Set<string>();
   let cursor = 0;
 
   for (const mention of msg.mentions) {
+    const id = String(mention.id || "").trim();
     const rawTag = String(mention.tag || "");
     const displayName = rawTag.replace(/^@+/, "");
-    const start = Number.isInteger(mention.fromIndex) ? mention.fromIndex! : cursor;
+    if (!/^\\d+$/.test(id) || !displayName) continue;
+    const start = Number.isInteger(mention.fromIndex) ? Math.max(0, mention.fromIndex!) : cursor;
 
     let index = baseBody.indexOf(rawTag, start);
     let adjustment = 0;
@@ -106,18 +109,21 @@ function buildMentionData(msg: SendMessageObjectPayload, baseBody: string) {
       adjustment = rawTag.length - displayName.length;
     }
 
-    if (index < 0) {
-      index = 0;
-      adjustment = 0;
-    }
+    // Never fabricate a mention at offset zero when the tag is not in the body.
+    if (index < 0) continue;
 
     const offset = index + adjustment;
-    ids.push(String(mention.id || 0));
+    const key = `${id}:${offset}:${displayName.length}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    ids.push(id);
     offsets.push(offset);
     lengths.push(displayName.length);
     types.push("p");
     cursor = offset + displayName.length;
   }
+
+  if (ids.length === 0) return null;
 
   return {
     mention_ids: ids.join(","),
@@ -227,11 +233,6 @@ export function createSendMessageCommand(deps: SendMessageCommandDeps) {
       metadata_dataclass: JSON.stringify({ media_accessibility_metadata: { alt_text: null } })
     };
 
-    const mentionData = buildMentionData(normalized, baseBody);
-    if (mentionData) {
-      payload0.mention_data = mentionData;
-    }
-
     if (stickerValue) {
       payload0.send_type = 2;
       payload0.sticker_id = stickerValue;
@@ -312,6 +313,11 @@ export function createSendMessageCommand(deps: SendMessageCommandDeps) {
         }
       }
     }
+
+    // Apply mentions after attachment normalization so text metadata is retained
+    // on the same SendMessageTask as attachment_fbids.
+    const mentionData = buildMentionData(normalized, baseBody);
+    if (mentionData) payload0.mention_data = mentionData;
 
     const content: Record<string, Loose> = {
       app_id: "2220391788200892",
