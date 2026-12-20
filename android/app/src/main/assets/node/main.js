@@ -239,6 +239,20 @@ async function handle(method, payload) {
       const action = String(payload.action || '');
       const threadId = String(payload.threadId || '').trim();
       if (action !== 'createGroup' && !threadId) throw new Error('threadId is required');
+      if (action === 'createGroup') {
+        if (typeof api.createNewGroup !== 'function') throw new Error('Group creation is not available');
+        const userIds = Array.isArray(payload.userIds)
+          ? [...new Set(payload.userIds.map((id) => String(id).trim()).filter(Boolean))]
+          : [];
+        if (userIds.length < 2) throw new Error('At least two member IDs are required');
+        const title = String(payload.title || '').trim();
+        const created = await api.createNewGroup(userIds, title);
+        const threadId = String(
+          (created && (created.threadID || created.threadId || created.thread_id)) ||
+          (typeof created === 'string' ? created : '')
+        );
+        return { success: true, threadId, result: safeValue(created || {}) };
+      }
       if (action === 'rename') await api.setTitle(String(payload.title || ''), threadId);
       else if (action === 'mute') await api.muteThread(threadId, Number(payload.seconds) || 3600);
       else if (action === 'archive') await api.changeArchivedStatus(threadId, Boolean(payload.enabled));
