@@ -88,7 +88,7 @@ function createListenMqtt(deps: Loose) {
     const connectionClientId = createMqttConnectionClientId();
     const username = {
       u: ctx.userID, s: sessionID, chat_on: chatOn, fg: false, d: connectionClientId,
-      ct: "websocket", aid: 219994525426954, aids: null, mqtt_sid: "",
+      ct: "websocket", aid: "219994525426954", aids: null, mqtt_sid: "",
       cp: 3, ecp: 10, st: [], pm: [], dc: "", no_auto_fg: true, gas: null, pack: [], p: null, php_override: ""
     };
 
