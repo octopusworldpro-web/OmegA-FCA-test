@@ -12,6 +12,10 @@ object AppDebugLog {
     private const val MAX_BYTES = 512 * 1024
     private const val MAX_LINES = 1200
     private val lock = Any()
+    @Volatile private var appContext: Context? = null
+
+    fun initialize(context: Context) { appContext = context.applicationContext }
+    fun record(level: String, tag: String, message: String) { appContext?.let { record(it, level, tag, message) } }
 
     private fun logFile(context: Context) = File(context.filesDir, FILE_NAME)
 
