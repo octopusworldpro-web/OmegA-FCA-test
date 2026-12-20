@@ -208,11 +208,16 @@ async function handle(method, payload) {
       const api = requireContext().api;
       const action = String(payload.action || '');
       const messageId = String(payload.messageId || '').trim();
+      const messageIds = Array.isArray(payload.messageIds)
+        ? [...new Set(payload.messageIds.map((id) => String(id).trim()).filter(Boolean))]
+        : [];
       const threadId = String(payload.threadId || '').trim();
-      if (!messageId || !threadId) throw new Error('messageId and threadId are required');
+      if ((!messageId && !(action === 'delete' && messageIds.length)) || !threadId) {
+        throw new Error('messageId and threadId are required');
+      }
       if (action === 'delete') {
         if (typeof api.deleteMessage !== 'function') throw new Error('Delete message is not available');
-        await api.deleteMessage(messageId);
+        await api.deleteMessage(messageIds.length ? messageIds : messageId);
       } else if (action === 'unsend') {
         if (typeof api.unsendMessageMqtt === 'function') await api.unsendMessageMqtt(messageId, threadId);
         else if (typeof api.unsendMessage === 'function') await api.unsendMessage(messageId);
