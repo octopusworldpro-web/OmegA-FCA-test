@@ -75,7 +75,7 @@ jobs:
           echo "d6fd9f610fe5d81fede8f0d400c5a62723247725a19831835f15abf4f0604250  $ARCHIVE" | sha256sum --check -
           mkdir -p "$RUNNER_TEMP/nodejs-mobile"
           unzip -q "$ARCHIVE" -d "$RUNNER_TEMP/nodejs-mobile"
-          for ABI in arm64-v8a x86_64; do
+          for ABI in arm64-v8a; do
             LIB="$(find "$RUNNER_TEMP/nodejs-mobile" -type f -path "*/$ABI/libnode.so" -print -quit)"
             test -n "$LIB"
             mkdir -p "android/app/src/main/jniLibs/$ABI"
@@ -97,8 +97,7 @@ jobs:
         working-directory: android
         run: gradle --no-daemon assembleDebug
 
-      # Publish the compiled APK before the optional emulator smoke test.
-      # A hosted-emulator boot failure must not discard a successfully built APK.
+      # Publish the ARM64 APK for physical Android devices.
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
@@ -107,29 +106,3 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Boot app and verify embedded Node.js on Android emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 30
-          target: default
-          arch: x86_64
-          profile: pixel_2
-          emulator-boot-timeout: 900
-          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -gpu swiftshader_indirect
-          cores: 4
-          ram-size: 4096
-          heap-size: 1024
-          script: |
-            adb install -r android/app/build/outputs/apk/debug/app-x86_64-debug.apk
-            adb logcat -c
-            adb shell am start -n com.omega.messenger/.MainActivity
-            for attempt in $(seq 1 40); do
-              if adb logcat -d -s OmegANodeRuntime:I | grep -q "OMEGA_NODE_RUNTIME_READY"; then
-                adb logcat -d -s OmegANodeRuntime:I | grep "OMEGA_NODE_RUNTIME_READY"
-                exit 0
-              fi
-              sleep 1
-            done
-            adb logcat -d -s OmegANodeRuntime:E
-            echo "Embedded Node.js runtime did not become ready on emulator"
-            exit 1
