@@ -16,7 +16,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 class BackgroundMessagingService : Service() {
     companion object {
@@ -31,7 +31,7 @@ class BackgroundMessagingService : Service() {
     }
 
     private val worker = Executors.newSingleThreadExecutor()
-    private val polling = AtomicBoolean(false)
+    private val pollGeneration = AtomicLong(0)
     @Volatile private var appVisible = true
     @Volatile private var sessionReady = false
     @Volatile private var latestEventId = 0L
@@ -53,7 +53,7 @@ class BackgroundMessagingService : Service() {
             }
             ACTION_FOREGROUND -> {
                 appVisible = true
-                polling.set(false)
+                pollGeneration.incrementAndGet()
             }
             ACTION_START, null -> {
                 appVisible = true
@@ -94,9 +94,10 @@ class BackgroundMessagingService : Service() {
     }
 
     private fun startPollingIfNeeded() {
-        if (appVisible || !sessionReady || !polling.compareAndSet(false, true)) return
+        if (appVisible || !sessionReady) return
+        val generation = pollGeneration.incrementAndGet()
         worker.execute {
-            while (polling.get() && !appVisible) {
+            while (pollGeneration.get() == generation && !appVisible) {
                 try {
                     val response = FcaBridgeClient.call(
                         "events",
@@ -107,13 +108,12 @@ class BackgroundMessagingService : Service() {
                     val items = response.optJSONArray("events") ?: JSONArray()
                     if (!appVisible && items.length() > 0) showIncomingNotifications(items)
                 } catch (error: Exception) {
-                    if (polling.get() && !appVisible) {
+                    if (pollGeneration.get() == generation && !appVisible) {
                         android.util.Log.w("OmegaBackground", "Message event poll failed", error)
                         try { Thread.sleep(1_500) } catch (_: InterruptedException) { }
                     }
                 }
             }
-            polling.set(false)
         }
     }
 
@@ -205,7 +205,7 @@ class BackgroundMessagingService : Service() {
     }
 
     override fun onDestroy() {
-        polling.set(false)
+        pollGeneration.incrementAndGet()
         worker.shutdownNow()
         super.onDestroy()
     }
