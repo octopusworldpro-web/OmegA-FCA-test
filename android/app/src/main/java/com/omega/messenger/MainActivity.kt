@@ -2,6 +2,7 @@ package com.omega.messenger
 
 import android.Manifest
 import android.app.Activity
+import androidx.activity.OnBackPressedCallback
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -72,6 +73,7 @@ class MainActivity : Activity() {
     private var pendingAttachment: Uri? = null
     private var composer: EditText? = null
     private var replyToMessageId: String? = null
+    private var currentScreen = "loading"
 
     private val eventPoll = object : Runnable {
         override fun run() {
@@ -132,6 +134,18 @@ class MainActivity : Activity() {
             setPadding(dp(18), dp(4), dp(18), dp(8))
         }
         setContentView(root)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                when {
+                    selectionMode -> exitSelectionMode()
+                    currentScreen == "conversation" -> showChats(currentFolder)
+                    currentScreen == "people" || currentScreen == "settings" -> showChats()
+                    currentScreen == "chats" && currentFolder != "INBOX" -> showChats("INBOX")
+                    currentScreen == "chats" -> moveTaskToBack(true)
+                    else -> moveTaskToBack(true)
+                }
+            }
+        })
         showLoading()
         createNotificationChannel()
         requestNotificationPermissionIfNeeded()
@@ -167,6 +181,7 @@ class MainActivity : Activity() {
     }
 
     private fun showLoading() {
+        currentScreen = "loading"
         root.removeAllViews()
         root.addView(header("OmegA Messenger", null))
         root.addView(runtimeStatus)
@@ -177,6 +192,7 @@ class MainActivity : Activity() {
     }
 
     private fun showRuntimeError(message: String) {
+        currentScreen = "runtime-error"
         polling = false
         root.removeAllViews()
         root.addView(header("OmegA Messenger", null))
@@ -222,6 +238,7 @@ class MainActivity : Activity() {
     }
 
     private fun showLogin(errorText: String?) {
+        currentScreen = "login"
         polling = false
         handler.removeCallbacks(eventPoll)
         selectedThreadId = ""
@@ -325,6 +342,7 @@ class MainActivity : Activity() {
     }
 
     private fun showChats(folder: String = "INBOX") {
+        currentScreen = "chats"
         currentFolder = folder
         selectedThreadId = ""
         root.removeAllViews()
@@ -474,6 +492,7 @@ class MainActivity : Activity() {
     }
 
     private fun openConversation(threadId: String, title: String) {
+        currentScreen = "conversation"
         selectedThreadId = threadId
         selectedThreadName = title
         selectionMode = false
@@ -488,7 +507,7 @@ class MainActivity : Activity() {
         }
         val back = actionButton("‹")
         headerRow.addView(back, LinearLayout.LayoutParams(dp(42), dp(42)))
-        back.setOnClickListener { showChats() }
+        back.setOnClickListener { showChats(currentFolder) }
         val photo = thread?.optString("imageSrc").orEmpty().ifBlank { participantAvatar(participants) }
         headerRow.addView(avatarView(photo, title, 42), LinearLayout.LayoutParams(dp(42), dp(42)).apply {
             setMargins(dp(8), 0, dp(10), 0)
@@ -1057,6 +1076,7 @@ class MainActivity : Activity() {
     }
 
     private fun showPeople() {
+        currentScreen = "people"
         root.removeAllViews()
         root.addView(header("People", "↻") { showPeople() })
         root.addView(runtimeStatus)
@@ -1371,6 +1391,7 @@ class MainActivity : Activity() {
     }
 
     private fun showSettings() {
+        currentScreen = "settings"
         root.removeAllViews()
         root.addView(header("Settings", "‹") { showChats() })
         root.addView(runtimeStatus)
