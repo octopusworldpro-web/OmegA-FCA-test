@@ -137,6 +137,10 @@ class MainActivity : Activity() {
                                 notificationEvents.add(0, JSONObject(item.toString()))
                                 val event = item.optJSONObject("event") ?: continue
                                 val eventThread = event.optString("threadID").ifBlank { event.optString("threadId") }
+                                if (currentScreen == "conversation" && eventThread == selectedThreadId && isUnsendEvent(event)) {
+                                    applyUnsendEvent(event)
+                                    continue
+                                }
                                 val eventType = event.optString("type").lowercase()
                                 val looksLikeMessage = eventType == "message" || eventType == "event" ||
                                     event.has("messageID") || event.optJSONObject("message") != null
@@ -1000,7 +1004,18 @@ class MainActivity : Activity() {
                 val id = item.optString("messageID").ifBlank {
                     "${item.optString("senderID")}:${item.optString("timestamp")}:${item.optString("body")}"
                 }
-                byId[id] = item
+                val existing = byId[id]
+                val incoming = JSONObject(item.toString())
+                if (existing?.optBoolean("isDeleted", false) == true ||
+                    existing?.optBoolean("isUnsent", false) == true ||
+                    item.optBoolean("isDeleted", false) || item.optBoolean("isUnsent", false)) {
+                    incoming.put("isDeleted", true)
+                    incoming.put("body", "This message was deleted")
+                    incoming.put("snippet", "This message was deleted")
+                    incoming.put("attachments", JSONArray())
+                    incoming.remove("replyToMessage")
+                }
+                byId[id] = incoming
             }
         }
         val out = JSONArray()
@@ -1021,6 +1036,59 @@ class MainActivity : Activity() {
                 setPadding(dp(10), 0, 0, 0)
             })
         }
+    }
+
+    private fun isUnsendEvent(event: JSONObject): Boolean {
+        val raw = listOf("logMessageType", "eventType", "type", "action")
+            .map { event.optString(it).lowercase().replace('-', '_').replace(' ', '_') }
+            .joinToString("_")
+        return raw.contains("unsend") || raw.contains("message_removed") ||
+            raw.contains("message_deleted") || raw.contains("message_unsent")
+    }
+
+    private fun applyUnsendEvent(event: JSONObject) {
+        val nested = event.optJSONObject("message") ?: event.optJSONObject("logMessageData")
+        val keys = arrayOf("targetMessageID", "targetMessageId", "unsentMessageID",
+            "unsentMessageId", "messageID", "messageId", "message_id", "mid")
+        var targetId = ""
+        for (key in keys) {
+            targetId = event.optString(key).takeIf { it.isNotBlank() && it != "null" }.orEmpty()
+            if (targetId.isBlank()) targetId = nested?.optString(key).takeIf { !it.isNullOrBlank() && it != "null" }.orEmpty()
+            if (targetId.isNotBlank()) break
+        }
+        if (targetId.isBlank()) return
+        val updated = JSONArray()
+        var found = false
+        for (i in 0 until currentMessages.length()) {
+            val item = currentMessages.optJSONObject(i) ?: continue
+            val copy = JSONObject(item.toString())
+            if (copy.optString("messageID") == targetId) {
+                copy.put("isDeleted", true)
+                copy.put("body", "This message was deleted")
+                copy.put("snippet", "This message was deleted")
+                copy.put("attachments", JSONArray())
+                found = true
+            }
+            updated.put(copy)
+        }
+        if (!found) {
+            val placeholder = JSONObject()
+                .put("messageID", targetId)
+                .put("threadID", selectedThreadId)
+                .put("timestamp", event.optLong("timestamp", System.currentTimeMillis() / 1000))
+                .put("senderID", event.optString("senderID"))
+                .put("senderName", event.optString("senderName").ifBlank { "Facebook user" })
+                .put("type", "message")
+                .put("isDeleted", true)
+                .put("body", "This message was deleted")
+                .put("attachments", JSONArray())
+            updated.put(placeholder)
+        }
+        currentMessages = normalizeMessageOrder(updated)
+        try { MessageCache.save(this, sessionUserId, selectedThreadId, currentMessages) }
+        catch (error: Exception) { android.util.Log.w("OmegAMessages", "Deleted message cache save failed", error) }
+        renderMessages(currentMessages, scrollToBottom = true)
+        messageScroll?.post { messageScroll?.fullScroll(View.FOCUS_DOWN) }
     }
 
     private fun systemEventText(message: JSONObject): String {
@@ -1112,9 +1180,10 @@ class MainActivity : Activity() {
             val message = messages.optJSONObject(index) ?: continue
             val sender = message.optString("senderID")
             val mine = sender.isNotBlank() && sender == sessionUserId
-            val body = message.optString("body").takeIf { it != "null" }.orEmpty()
-            val text = if (body.isNotBlank()) body else message.optString("snippet").takeIf { it != "null" }.orEmpty()
-            val attachments = message.optJSONArray("attachments") ?: JSONArray()
+            val deleted = message.optBoolean("isDeleted", false) || message.optBoolean("isUnsent", false)
+            val body = if (deleted) "This message was deleted" else message.optString("body").takeIf { it != "null" }.orEmpty()
+            val text = if (deleted) "This message was deleted" else if (body.isNotBlank()) body else message.optString("snippet").takeIf { it != "null" }.orEmpty()
+            val attachments = if (deleted) JSONArray() else message.optJSONArray("attachments") ?: JSONArray()
             if (message.optString("type") == "event") {
                 val eventText = systemEventText(message)
                 val eventRow = LinearLayout(this).apply {
@@ -1208,8 +1277,8 @@ class MainActivity : Activity() {
                     }
                 }
             }
-            val meta = label(formatTimestamp(message.optString("timestamp")) + "  ·  #" + message.optString("messageID").takeLast(7),
-                9, if (mine) Color.rgb(225, 240, 255) else muted, false)
+            val meta = label(if (deleted) "Deleted" else formatTimestamp(message.optString("timestamp")) + "  ·  #" + message.optString("messageID").takeLast(7),
+                9, if (deleted) muted else if (mine) Color.rgb(225, 240, 255) else muted, false)
             bubble.addView(meta.apply { gravity = Gravity.END; setPadding(0, dp(5), 0, 0) })
             row.addView(bubble, LinearLayout.LayoutParams((resources.displayMetrics.widthPixels * 0.76f).toInt(), -2))
             var downX = 0f
