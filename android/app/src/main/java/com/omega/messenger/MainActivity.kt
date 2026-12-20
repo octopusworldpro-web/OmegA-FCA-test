@@ -927,10 +927,11 @@ class MainActivity : Activity() {
         root.removeAllViews()
         val thread = findThread(threadId)
         val participants = thread?.optJSONArray("participants") ?: JSONArray()
+        val uniqueMentionIds = mutableSetOf<String>()
         mentionMembers = (0 until participants.length()).mapNotNull { participants.optJSONObject(it) }
             .filter { member ->
                 val id = member.optString("userID").ifBlank { member.optString("id") }.ifBlank { member.optString("userId") }
-                id.isNotBlank() && id != sessionUserId
+                id.isNotBlank() && id != sessionUserId && uniqueMentionIds.add(id)
             }.toMutableList()
         val headerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1134,6 +1135,19 @@ class MainActivity : Activity() {
             try {
                 val result = FcaBridgeClient.call("messages", JSONObject().put("threadId", threadId).put("limit", 50))
                 val messages = normalizeMessageOrder(result.optJSONArray("messages") ?: JSONArray())
+                for (messageIndex in 0 until messages.length()) {
+                    val item = messages.optJSONObject(messageIndex) ?: continue
+                    val attachments = item.optJSONArray("attachments") ?: JSONArray()
+                    if (item.optString("senderID") == sessionUserId && attachments.length() > 0) {
+                        val mentionValue = item.opt("mentions")
+                        val mentionCount = when (mentionValue) {
+                            is JSONObject -> mentionValue.length()
+                            is JSONArray -> mentionValue.length()
+                            else -> 0
+                        }
+                        AppDebugLog.record("INFO", "MENTION", "History echo: attachment=true, mentionCount=$mentionCount, everyoneText=${item.optString("body").contains("@everyone", true)}")
+                    }
+                }
                 handler.post {
                     if (threadId != selectedThreadId || requestId != messageRefreshRequestId) { onComplete?.invoke(); return@post }
                     if (messages.length() == 0 && currentMessages.length() > 0) { onComplete?.invoke(); return@post }
