@@ -970,8 +970,39 @@ class MainActivity : Activity() {
             name.isNotBlank() && (query.isBlank() || name.contains(query, ignoreCase = true))
         }.take(8)
         panel.removeAllViews()
-        if (matches.isEmpty()) { panel.visibility = View.GONE; return }
+        if (query.isNotBlank() && !("everyone".startsWith(query, ignoreCase = true))) {
+            if (matches.isEmpty()) { panel.visibility = View.GONE; return }
+        }
         panel.visibility = View.VISIBLE
+        if ("everyone".startsWith(query, ignoreCase = true)) {
+            val everyone = label("@everyone · Mention everyone", 14, blue, true).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    val editable = input.text
+                    val currentCursor = input.selectionStart.coerceIn(0, editable.length)
+                    val currentAt = editable.toString().substring(0, currentCursor).lastIndexOf('@')
+                    if (currentAt < 0) { panel.visibility = View.GONE; return@setOnClickListener }
+                    val insertion = "@everyone "
+                    editable.replace(currentAt, currentCursor, insertion)
+                    val spanEnd = currentAt + "@everyone".length
+                    mentionMembers.forEach { member ->
+                        val id = member.optString("userID").ifBlank { member.optString("id") }.ifBlank { member.optString("userId") }
+                        if (id.isNotBlank() && id != sessionUserId) {
+                            editable.setSpan(
+                                MentionSpan(blue, id, "@everyone"),
+                                currentAt, spanEnd, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+                            )
+                        }
+                    }
+                    input.setSelection(currentAt + insertion.length)
+                    panel.removeAllViews(); panel.visibility = View.GONE
+                }
+            }
+            panel.addView(everyone, LinearLayout.LayoutParams(-1, -2))
+        }
         matches.forEach { member ->
             val id = member.optString("userID").ifBlank { member.optString("id") }.ifBlank { member.optString("userId") }
             val name = member.optString("name").ifBlank { member.optString("fullName") }.ifBlank { member.optString("firstName") }
