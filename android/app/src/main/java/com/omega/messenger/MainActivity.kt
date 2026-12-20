@@ -2,7 +2,6 @@ package com.omega.messenger
 
 import android.Manifest
 import android.app.Activity
-import androidx.activity.OnBackPressedCallback
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -135,18 +134,6 @@ class MainActivity : Activity() {
             setPadding(dp(18), dp(4), dp(18), dp(8))
         }
         setContentView(root)
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                when {
-                    selectionMode -> exitSelectionMode()
-                    currentScreen == "conversation" -> showChats(currentFolder)
-                    currentScreen == "people" || currentScreen == "settings" -> showChats()
-                    currentScreen == "chats" && currentFolder != "INBOX" -> showChats("INBOX")
-                    currentScreen == "chats" -> moveTaskToBack(true)
-                    else -> moveTaskToBack(true)
-                }
-            }
-        })
         showLoading()
         createNotificationChannel()
         requestNotificationPermissionIfNeeded()
@@ -172,6 +159,18 @@ class MainActivity : Activity() {
             activeScreen == "PEOPLE" || activeScreen == "SETTINGS" -> showChats(currentFolder)
             activeScreen == "CHATS" && currentFolder != "INBOX" -> showChats("INBOX")
             else -> super.onBackPressed()
+        }
+    }
+
+    @Deprecated("Use system back navigation")
+    override fun onBackPressed() {
+        when {
+            selectionMode -> exitSelectionMode()
+            currentScreen == "conversation" -> showChats(currentFolder)
+            currentScreen == "people" || currentScreen == "settings" -> showChats()
+            currentScreen == "chats" && currentFolder != "INBOX" -> showChats("INBOX")
+            currentScreen == "chats" -> moveTaskToBack(true)
+            else -> moveTaskToBack(true)
         }
     }
 
