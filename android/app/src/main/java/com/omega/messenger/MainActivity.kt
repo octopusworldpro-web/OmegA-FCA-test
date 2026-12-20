@@ -63,6 +63,7 @@ class MainActivity : Activity() {
     private val imageIo = Executors.newFixedThreadPool(3)
     private val handler = Handler(Looper.getMainLooper())
     private val pollInFlight = AtomicBoolean(false)
+    private val sessionRestoreStarted = AtomicBoolean(false)
 
     private lateinit var root: LinearLayout
     private lateinit var runtimeStatus: TextView
@@ -279,35 +280,63 @@ class MainActivity : Activity() {
     }
 
     private fun restoreOrShowLogin() {
+        if (!sessionRestoreStarted.compareAndSet(false, true)) return
         io.execute {
-            try {
-                val stored = SessionVault.load(this)
-                if (stored == null) {
-                    handler.post { showLogin(null) }
-                    return@execute
-                }
-                // Reuse the already-authenticated FCA context when Android recreates
-                // the Activity but the embedded Node process is still alive.
-                val active = FcaBridgeClient.call("sessionStatus", JSONObject(), 5_000)
-                val response = if (active.optString("userId").trim() == stored.userId) {
-                    active
-                } else {
-                    FcaBridgeClient.call("login", JSONObject().put("cookie", stored.cookie), 90_000)
-                }
-                val userId = response.optString("userId").trim()
-                if (userId.isBlank()) throw IOException("FCA session validation returned no account ID")
-                if (userId != stored.userId) throw IOException("Stored session account does not match the validated Facebook account")
-                val refreshedCookie = response.optString("cookie").trim()
-                if (refreshedCookie.isNotBlank() && refreshedCookie != stored.cookie) {
-                    SessionVault.save(this, refreshedCookie, userId)
-                }
-                handler.post {
-                    sessionUserId = userId
-                    showChats()
-                    startPolling()
-                }
+            val stored = try {
+                SessionVault.load(this)
             } catch (error: Exception) {
-                handler.post { showLogin("Session restore failed: ${safeMessage(error)}") }
+                handler.post { showLogin("Saved session could not be read: ${safeMessage(error)}") }
+                return@execute
+            }
+            if (stored == null) {
+                handler.post { showLogin(null) }
+                return@execute
+            }
+
+            var lastError: Exception? = null
+            var restored: JSONObject? = null
+            // Retry only transport/startup failures. Invalid or expired Facebook
+            // cookies should fail promptly instead of making the user wait.
+            for (attempt in 0 until 4) {
+                try {
+                    val active = FcaBridgeClient.call("sessionStatus", JSONObject(), 5_000)
+                    val response = if (active.optString("userId").trim() == stored.userId) {
+                        active
+                    } else {
+                        FcaBridgeClient.call("login", JSONObject().put("cookie", stored.cookie), 90_000)
+                    }
+                    val userId = response.optString("userId").trim()
+                    if (userId.isBlank()) throw IOException("FCA session validation returned no account ID")
+                    if (userId != stored.userId) throw IOException("Stored session account does not match the validated Facebook account")
+                    val refreshedCookie = response.optString("cookie").trim()
+                    if (refreshedCookie.isNotBlank() && refreshedCookie != stored.cookie) {
+                        SessionVault.save(this, refreshedCookie, userId)
+                    }
+                    restored = response
+                    break
+                } catch (error: Exception) {
+                    lastError = error
+                    val message = (error.message ?: "").lowercase()
+                    val transient = listOf("timeout", "timed out", "connection", "bridge", "socket", "network", "closed", "reset", "temporar", "refused").any { message.contains(it) }
+                    if (!transient || attempt == 3) break
+                    try { Thread.sleep(1_000L * (attempt + 1)) } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                        break
+                    }
+                }
+            }
+
+            val response = restored
+            if (response == null) {
+                val reason = lastError?.let { safeMessage(it) } ?: "Unknown session restore error"
+                handler.post { showLogin("Session restore failed: $reason") }
+                return@execute
+            }
+            val userId = response.optString("userId").trim()
+            handler.post {
+                sessionUserId = userId
+                showChats()
+                startPolling()
             }
         }
     }
