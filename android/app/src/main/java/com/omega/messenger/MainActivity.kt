@@ -84,6 +84,7 @@ class MainActivity : Activity() {
     private var currentFolder = "INBOX"
     private var currentMessages = JSONArray()
     private var messageRefreshRequestId = 0
+    private var lastConversationRefreshAt = 0L
     private var loadingOlderMessages = false
     private var hasMoreMessages = true
     private val selectedMessageIds = linkedSetOf<String>()
@@ -121,6 +122,13 @@ class MainActivity : Activity() {
                         val latest = response.optLong("latestId", latestEventId)
                         handler.post {
                             latestEventId = maxOf(latestEventId, latest)
+                            if (selectedThreadId.isNotBlank() && currentScreen == "conversation") {
+                                val now = System.currentTimeMillis()
+                                if (now - lastConversationRefreshAt >= 10_000L) {
+                                    lastConversationRefreshAt = now
+                                    refreshMessages(selectedThreadId)
+                                }
+                            }
                             if (incoming.length() > 0) {
                                 for (index in 0 until incoming.length()) {
                                     val item = incoming.optJSONObject(index) ?: continue
@@ -635,6 +643,7 @@ class MainActivity : Activity() {
     private fun openConversation(threadId: String, title: String) {
         currentScreen = "conversation"
         selectedThreadId = threadId
+        lastConversationRefreshAt = System.currentTimeMillis()
         selectedThreadName = title
         currentMessages = normalizeMessageOrder(MessageCache.load(this, sessionUserId, threadId) ?: JSONArray())
         loadingOlderMessages = false
