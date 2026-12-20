@@ -72,6 +72,9 @@ class MainActivity : Activity() {
     private var messageListContainer: LinearLayout? = null
     private var messageScroll: ScrollView? = null
     private var searchQuery = ""
+    private var remoteSearchResults: JSONArray? = null
+    private var searchRequestId = 0
+    private var searchRunnable: Runnable? = null
     private var currentFolder = "INBOX"
     private var currentMessages = JSONArray()
     private val selectedMessageIds = linkedSetOf<String>()
@@ -418,7 +421,36 @@ class MainActivity : Activity() {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                     searchQuery = s?.toString()?.trim().orEmpty()
+                    searchRequestId++
+                    remoteSearchResults = null
                     renderThreadRows()
+                    searchRunnable?.let { handler.removeCallbacks(it) }
+                    val query = searchQuery
+                    if (query.length >= 2) {
+                        val requestId = searchRequestId
+                        val task = Runnable {
+                            io.execute {
+                                try {
+                                    val result = FcaBridgeClient.call("searchThreads", JSONObject().put("query", query), 60000)
+                                    val found = result.optJSONArray("threads") ?: JSONArray()
+                                    handler.post {
+                                        if (currentScreen == "chats" && searchQuery == query && searchRequestId == requestId) {
+                                            remoteSearchResults = found
+                                            renderThreadRows()
+                                        }
+                                    }
+                                } catch (error: Exception) {
+                                    handler.post {
+                                        if (currentScreen == "chats" && searchQuery == query && searchRequestId == requestId) {
+                                            toast("Search failed: ${safeMessage(error)}")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        searchRunnable = task
+                        handler.postDelayed(task, 450)
+                    }
                 }
                 override fun afterTextChanged(s: Editable?) = Unit
             })
@@ -525,8 +557,9 @@ class MainActivity : Activity() {
         container.removeAllViews()
         val query = searchQuery.lowercase()
         var shown = 0
-        for (index in 0 until threadItems.length()) {
-            val thread = threadItems.optJSONObject(index) ?: continue
+        val source = if (query.isNotEmpty() && remoteSearchResults != null) remoteSearchResults!! else threadItems
+        for (index in 0 until source.length()) {
+            val thread = source.optJSONObject(index) ?: continue
             val id = thread.optString("threadID")
             if (id.isBlank() || id == "null") continue
             val participants = thread.optJSONArray("participants") ?: JSONArray()
@@ -535,7 +568,7 @@ class MainActivity : Activity() {
             val preview = thread.optString("snippet").takeIf { it.isNotBlank() && it != "null" } ?: "No messages yet"
             val avatarUrl = thread.optString("imageSrc").takeIf { it.startsWith("http") } ?: participantAvatar(participants)
             val isGroup = thread.optBoolean("isGroup", participants.length() > 2)
-            if (query.isNotEmpty() && !title.lowercase().contains(query) && !preview.lowercase().contains(query)) continue
+            if (query.isNotEmpty() && remoteSearchResults == null && !title.lowercase().contains(query) && !preview.lowercase().contains(query)) continue
             container.addView(chatRow(title, preview, thread.optInt("unreadCount", 0) > 0, avatarUrl, isGroup) {
                 openConversation(id, title)
             })
