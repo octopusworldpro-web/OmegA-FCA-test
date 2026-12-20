@@ -745,26 +745,46 @@ class MainActivity : Activity() {
 
         val scroll = object : ScrollView(this) {
             private var pullStartY = 0f
-            private var pullArmed = false
-            override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+            private var pullTriggered = false
+            private var refreshInProgress = false
+
+            override fun onInterceptTouchEvent(event: android.view.MotionEvent): Boolean {
                 when (event.actionMasked) {
                     android.view.MotionEvent.ACTION_DOWN -> {
-                        pullStartY = event.rawY
-                        pullArmed = scrollY == 0
+                        pullStartY = event.y
+                        pullTriggered = false
                     }
-                    android.view.MotionEvent.ACTION_MOVE -> if (scrollY > 0) pullArmed = false
-                    android.view.MotionEvent.ACTION_UP -> {
-                        val distance = event.rawY - pullStartY
-                        if (pullArmed && scrollY == 0 && distance >= dp(64)) {
+                    android.view.MotionEvent.ACTION_MOVE -> {
+                        val distance = event.y - pullStartY
+                        if (!refreshInProgress && !pullTriggered && scrollY <= 0 &&
+                            distance > dp(72) && distance > kotlin.math.abs(event.x - (width / 2f)) * 1.2f) {
+                            pullTriggered = true
+                            refreshInProgress = true
                             threadRefreshIndicator?.apply {
-                                text = "⟳  Updating messages…"
+                                text = "⟳  Updating conversations…"
                                 visibility = View.VISIBLE
                             }
-                            refreshThreads { threadRefreshIndicator?.visibility = View.GONE }
+                            refreshThreads {
+                                refreshInProgress = false
+                                threadRefreshIndicator?.visibility = View.GONE
+                            }
+                            return true
                         }
-                        pullArmed = false
                     }
-                    android.view.MotionEvent.ACTION_CANCEL -> pullArmed = false
+                    android.view.MotionEvent.ACTION_UP,
+                    android.view.MotionEvent.ACTION_CANCEL -> {
+                        pullStartY = 0f
+                        pullTriggered = false
+                    }
+                }
+                return super.onInterceptTouchEvent(event)
+            }
+
+            override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+                if (event.actionMasked == android.view.MotionEvent.ACTION_UP ||
+                    event.actionMasked == android.view.MotionEvent.ACTION_CANCEL) {
+                    pullStartY = 0f
+                    pullTriggered = false
                 }
                 return super.onTouchEvent(event)
             }
