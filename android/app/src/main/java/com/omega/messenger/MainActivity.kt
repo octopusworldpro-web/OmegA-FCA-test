@@ -666,6 +666,18 @@ class MainActivity : Activity() {
         titleColumn.addView(label(title, 17, ink, true).apply { maxLines = 1 })
         titleColumn.addView(label(if (thread?.optBoolean("isGroup", false) == true) "${participants.length()} members" else "Active conversation", 11, muted, false))
         headerRow.addView(titleColumn, LinearLayout.LayoutParams(0, -2, 1f))
+        val refresh = actionButton("↻").apply { contentDescription = "Refresh messages" }
+        headerRow.addView(refresh, LinearLayout.LayoutParams(dp(42), dp(42)).apply { setMargins(0, 0, dp(6), 0) })
+        refresh.setOnClickListener {
+            refresh.isEnabled = false
+            refresh.text = "…"
+            refreshMessages(threadId) {
+                if (threadId == selectedThreadId) {
+                    refresh.isEnabled = true
+                    refresh.text = "↻"
+                }
+            }
+        }
         val details = actionButton("⋮")
         headerRow.addView(details, LinearLayout.LayoutParams(dp(42), dp(42)))
         details.setOnClickListener { showConversationMenu(thread) }
@@ -678,6 +690,12 @@ class MainActivity : Activity() {
             setPadding(dp(12), dp(8), dp(12), dp(12))
         }
         scroll.addView(messageListContainer)
+        val loadOlder = label("↑  Load older messages", 12, blue, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setOnClickListener { loadOlderMessages(threadId) }
+        }
+        messageListContainer?.addView(loadOlder)
         if (currentMessages.length() > 0) renderMessages(currentMessages, scrollToBottom = true)
         else messageListContainer?.addView(messageLoadingRow("Loading messages…"))
         messageScroll = scroll
@@ -764,16 +782,16 @@ class MainActivity : Activity() {
         refreshMessages(threadId)
     }
 
-    private fun refreshMessages(threadId: String) {
-        if (threadId != selectedThreadId) return
+    private fun refreshMessages(threadId: String, onComplete: (() -> Unit)? = null) {
+        if (threadId != selectedThreadId) { onComplete?.invoke(); return }
         val requestId = ++messageRefreshRequestId
         io.execute {
             try {
                 val result = FcaBridgeClient.call("messages", JSONObject().put("threadId", threadId).put("limit", 50))
                 val messages = normalizeMessageOrder(result.optJSONArray("messages") ?: JSONArray())
                 handler.post {
-                    if (threadId != selectedThreadId || requestId != messageRefreshRequestId) return@post
-                    if (messages.length() == 0 && currentMessages.length() > 0) return@post
+                    if (threadId != selectedThreadId || requestId != messageRefreshRequestId) { onComplete?.invoke(); return@post }
+                    if (messages.length() == 0 && currentMessages.length() > 0) { onComplete?.invoke(); return@post }
                     currentMessages = mergeMessages(currentMessages, messages)
                     hasMoreMessages = messages.length() >= 50 || currentMessages.length() > messages.length()
                     if (messages.length() > 0) {
@@ -787,9 +805,11 @@ class MainActivity : Activity() {
                             setPadding(dp(8), dp(24), dp(8), dp(24))
                         })
                     } else renderMessages(currentMessages, scrollToBottom = true)
+                    onComplete?.invoke()
                 }
             } catch (error: Exception) {
                 handler.post {
+                    onComplete?.invoke()
                     if (threadId == selectedThreadId && currentMessages.length() == 0) {
                         messageListContainer?.removeAllViews()
                         messageListContainer?.addView(label("Could not load messages. Tap to retry.", 13, muted, false)
