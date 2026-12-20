@@ -10,7 +10,7 @@ import java.util.Locale
 object AppDebugLog {
     private const val FILE_NAME = "omega-debug.log"
     private const val MAX_BYTES = 512 * 1024
-    private const val MAX_LINES = 1200
+    private const val MAX_LINES = 500
     private val lock = Any()
     @Volatile private var appContext: Context? = null
 
