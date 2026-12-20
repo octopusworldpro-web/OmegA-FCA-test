@@ -72,6 +72,8 @@ class MainActivity : Activity() {
     private var selectionMode = false
     private var selectionBar: LinearLayout? = null
     private var pendingAttachment: Uri? = null
+    private var pendingAttachmentName = ""
+    private var attachmentPreviewRow: LinearLayout? = null
     private var composer: EditText? = null
     private var replyToMessageId: String? = null
     private var currentScreen = "loading"
@@ -539,7 +541,6 @@ class MainActivity : Activity() {
         root.addView(headerRow)
         selectionBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(4), dp(10), dp(4)); visibility = View.GONE }
         root.addView(selectionBar)
-        root.addView(runtimeStatus)
         val scroll = ScrollView(this).apply { isFillViewport = true }
         messageListContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -548,6 +549,17 @@ class MainActivity : Activity() {
         scroll.addView(messageListContainer)
         messageScroll = scroll
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        attachmentPreviewRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            background = rounded(Color.rgb(242, 244, 248), 14)
+        }
+        root.addView(attachmentPreviewRow, LinearLayout.LayoutParams(-1, -2).apply {
+            setMargins(dp(12), dp(4), dp(12), dp(2))
+        })
 
         val composerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -724,6 +736,8 @@ class MainActivity : Activity() {
                 handler.post {
                     composer?.setText("")
                     pendingAttachment = null
+                    pendingAttachmentName = ""
+                    renderAttachmentPreview()
                     replyToMessageId = null
                     composer?.isEnabled = true
                     refreshMessages(threadId)
@@ -924,20 +938,59 @@ class MainActivity : Activity() {
     }
 
     private fun chooseAttachment() {
-        val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             type = "*/*"
             addCategory(Intent.CATEGORY_OPENABLE)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
         }
         startActivityForResult(Intent.createChooser(intent, "Choose a photo, video or file"), REQUEST_ATTACHMENT)
+    }
+
+    private fun renderAttachmentPreview() {
+        val row = attachmentPreviewRow ?: return
+        row.removeAllViews()
+        val uri = pendingAttachment
+        if (uri == null) {
+            row.visibility = View.GONE
+            return
+        }
+        row.visibility = View.VISIBLE
+        val details = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(label("Attachment ready", 12, blue, true))
+            addView(label(pendingAttachmentName.ifBlank { "Selected file" }, 13, ink, false).apply {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+            })
+        }
+        row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
+        val remove = actionButton("✕").apply {
+            textSize = 16f
+            setOnClickListener {
+                pendingAttachment = null
+                pendingAttachmentName = ""
+                renderAttachmentPreview()
+            }
+        }
+        row.addView(remove, LinearLayout.LayoutParams(dp(40), dp(40)))
     }
 
     @Deprecated("Legacy activity result retained for the minimum dependency footprint")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQUEST_ATTACHMENT && resultCode == RESULT_OK) {
-            pendingAttachment = data?.data
-            if (pendingAttachment != null) {
-                toast("Attachment selected. Press send to upload it.")
+            val uri = data?.data
+            if (uri != null) {
+                try {
+                    val granted = data.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    if (granted != 0) contentResolver.takePersistableUriPermission(uri, granted)
+                } catch (_: Exception) { }
+                pendingAttachment = uri
+                pendingAttachmentName = contentResolver.query(
+                    uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
+                )?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+                    ?: "Selected file"
+                renderAttachmentPreview()
             }
         }
     }
