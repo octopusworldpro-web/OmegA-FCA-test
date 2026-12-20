@@ -157,7 +157,6 @@ class MainActivity : Activity() {
                                 messageScroll?.post { messageScroll?.fullScroll(View.FOCUS_DOWN) }
                             }
                             refreshThreads()
-                            if (!foreground) showIncomingNotifications(incoming)
                             if (currentScreen == "notifications") showNotifications()
                         }
                     }
@@ -2133,6 +2132,7 @@ class MainActivity : Activity() {
     private fun logout() {
         polling = false
         handler.removeCallbacks(eventPoll)
+        stopService(Intent(this, BackgroundMessagingService::class.java))
         val oldUserId = sessionUserId
         io.execute {
             try { FcaBridgeClient.call("logout") } catch (_: Exception) { }
