@@ -714,7 +714,7 @@ class MainActivity : Activity() {
 
             }
             if (!mine) bubble.addView(label(message.optString("senderName").ifBlank { "Facebook user" }, 12, Color.rgb(45, 100, 170), true))
-            if (text.isNotBlank()) bubble.addView(label(text, 15, if (mine) Color.WHITE else ink, false))
+            if (text.isNotBlank()) bubble.addView(label(text, 15, if (mine) Color.WHITE else Color.rgb(28, 28, 32), false))
             for (a in 0 until attachments.length()) {
                 val attachment = attachments.optJSONObject(a) ?: continue
                 val type = attachment.optString("type").lowercase()
@@ -731,7 +731,7 @@ class MainActivity : Activity() {
                         val image = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setOnClickListener { openMedia(url) } }
                         bubble.addView(image, LinearLayout.LayoutParams(-1, dp(210)).apply { setMargins(0, dp(5), 0, dp(5)) })
                         loadImage(url, image)
-                    } else bubble.addView(label("Photo attachment", 13, if (mine) Color.WHITE else ink, false))
+                    } else bubble.addView(label("Photo attachment", 13, if (mine) Color.WHITE else Color.rgb(28, 28, 32), false))
                 } else {
                     val title = when {
                         type.contains("video") -> "▶ Video"
