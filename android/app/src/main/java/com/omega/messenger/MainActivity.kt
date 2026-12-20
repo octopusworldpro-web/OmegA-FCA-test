@@ -44,6 +44,9 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import android.webkit.CookieManager
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -117,6 +120,7 @@ class MainActivity : Activity() {
     private class MentionSpan(color: Int, val userId: String, val expectedTag: String) : ForegroundColorSpan(color)
     private var currentScreen = "loading"
     private var systemBackCallback: OnBackInvokedCallback? = null
+    private var loginWebView: WebView? = null
 
     private val eventPoll = object : Runnable {
         override fun run() {
@@ -232,6 +236,12 @@ class MainActivity : Activity() {
     private fun handleBackNavigation() {
         when {
             selectionMode -> exitSelectionMode()
+            currentScreen == "facebook-web-login" -> {
+                loginWebView?.stopLoading()
+                loginWebView?.destroy()
+                loginWebView = null
+                showLogin(null)
+            }
             currentScreen == "conversation" -> showChats(currentFolder)
             currentScreen == "people" || currentScreen == "settings" || currentScreen == "notifications" -> showChats(currentFolder)
             currentScreen == "chats" && currentFolder != "INBOX" -> showChats("INBOX")
@@ -277,6 +287,9 @@ class MainActivity : Activity() {
         }
         polling = false
         handler.removeCallbacks(eventPoll)
+        loginWebView?.stopLoading()
+        loginWebView?.destroy()
+        loginWebView = null
         io.shutdown()
         eventIo.shutdown()
         imageIo.shutdown()
@@ -398,11 +411,17 @@ class MainActivity : Activity() {
             setPadding(0, dp(18), 0, dp(8))
         })
         content.addView(label(
-            "Paste a Facebook session cookie from your own signed-in browser. This app does not ask for or store your Facebook password.",
+            "Sign in directly on Facebook inside the app, or import a session cookie from your own browser. Your password is not sent to a third-party login service.",
             14, muted, false
         ).apply {
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, dp(18))
+        })
+        val facebookSignIn = actionButton("Sign in with Facebook")
+        content.addView(facebookSignIn, LinearLayout.LayoutParams(-1, dp(50)))
+        facebookSignIn.setOnClickListener { showFacebookWebLogin() }
+        content.addView(label("Or import an existing AppState / session cookie", 12, muted, false).apply {
+            setPadding(0, dp(18), 0, dp(8))
         })
 
         val cookieInput = EditText(this).apply {
@@ -483,6 +502,87 @@ class MainActivity : Activity() {
         })
         val scroll = ScrollView(this).apply { addView(content) }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+    }
+
+    private fun showFacebookWebLogin() {
+        currentScreen = "facebook-web-login"
+        polling = false
+        handler.removeCallbacks(eventPoll)
+        root.removeAllViews()
+        root.addView(header("Facebook sign-in", null))
+
+        val webView = WebView(this)
+        loginWebView = webView
+        CookieManager.getInstance().setAcceptCookie(true)
+        webView.settings.javaScriptEnabled = true
+        webView.settings.domStorageEnabled = true
+        webView.settings.loadsImagesAutomatically = true
+        val status = label("Open Facebook and complete sign-in, including any CAPTCHA or checkpoint.", 12, muted, false)
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
+                val host = Uri.parse(url).host?.lowercase().orEmpty()
+                return !(host == "facebook.com" || host.endsWith(".facebook.com"))
+            }
+
+            override fun onPageFinished(view: WebView, url: String) {
+                status.text = if (url.contains("checkpoint", ignoreCase = true) || url.contains("two_factor", ignoreCase = true)) {
+                    "Facebook security check detected. Complete it manually, then tap Continue."
+                } else {
+                    "Finish signing in on Facebook. When your account is open, tap Continue."
+                }
+            }
+        }
+        webView.loadUrl("https://www.facebook.com/login/")
+        root.addView(webView, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        val footer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(10), dp(16), dp(16))
+            setBackgroundColor(page)
+        }
+        footer.addView(status, LinearLayout.LayoutParams(-1, -2))
+        val continueButton = actionButton("Continue to OmegA Messenger")
+        footer.addView(continueButton, LinearLayout.LayoutParams(-1, dp(50)))
+        continueButton.setOnClickListener {
+            val cookie = CookieManager.getInstance().getCookie("https://www.facebook.com").orEmpty()
+            val cookieUid = Regex("""(?:^|;\\s*)c_user=([^;]+)""").find(cookie)?.groupValues?.getOrNull(1).orEmpty()
+            val hasSession = cookieUid.isNotBlank() && Regex("""(?:^|;\\s*)xs=([^;]+)""").containsMatchIn(cookie)
+            if (!hasSession) {
+                status.text = "Facebook session is not ready yet. Complete the login/checkpoint and try again."
+                return@setOnClickListener
+            }
+            continueButton.isEnabled = false
+            continueButton.text = "Connecting…"
+            status.text = "Validating your Facebook session with the on-device FCA runtime…"
+            CookieManager.getInstance().flush()
+            io.execute {
+                try {
+                    val result = FcaBridgeClient.call("login", JSONObject().put("cookie", cookie), 90_000)
+                    val userId = result.optString("userId").trim()
+                    val savedCookie = result.optString("cookie").ifBlank { cookie }
+                    if (userId.isBlank()) throw IOException("Facebook login did not return a valid account ID")
+                    if (userId != cookieUid) throw IOException("Facebook session identity did not match the signed-in account")
+                    SessionVault.save(this, savedCookie, userId)
+                    handler.post {
+                        loginWebView?.stopLoading()
+                        loginWebView?.destroy()
+                        loginWebView = null
+                        sessionUserId = userId
+                        latestEventId = 0L
+                        notificationEvents.clear()
+                        showChats()
+                        startPolling()
+                    }
+                } catch (error: Exception) {
+                    handler.post {
+                        continueButton.isEnabled = true
+                        continueButton.text = "Continue to OmegA Messenger"
+                        status.text = safeMessage(error)
+                    }
+                }
+            }
+        }
+        root.addView(footer, LinearLayout.LayoutParams(-1, -2))
     }
 
     private fun showChats(folder: String = "INBOX") {
