@@ -1436,16 +1436,46 @@ class MainActivity : Activity() {
     private fun showConversationInfo(thread: JSONObject?) {
         if (thread == null) return
         val participants = thread.optJSONArray("participants") ?: JSONArray()
-        val details = StringBuilder()
-        details.append(thread.optString("name")).append("\\n")
-        details.append("Conversation ID: ").append(thread.optString("threadID")).append("\\n")
-        details.append("Members: ").append(participants.length()).append("\\n\\n")
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+        }
+        content.addView(label("Conversation ID: ${thread.optString("threadID")}", 11, muted, false))
+        content.addView(label("${participants.length()} members · Tap a person to open their inbox", 13, muted, false).apply {
+            setPadding(0, dp(6), 0, dp(10))
+        })
+        val memberScroll = ScrollView(this)
+        val memberList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         for (i in 0 until participants.length()) {
             val person = participants.optJSONObject(i) ?: continue
-            details.append(person.optString("name")).append(" · ").append(person.optString("userID")).append("\\n")
+            val userId = person.optString("userID").takeIf { it.isNotBlank() && it != "null" } ?: continue
+            val name = person.optString("name").takeIf { it.isNotBlank() && it != "null" } ?: "Facebook user"
+            val photoUrl = person.optString("profilePicture").takeIf { it.startsWith("http") }
+                ?: person.optString("thumbSrc").takeIf { it.startsWith("http") }.orEmpty()
+            val memberRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(4), dp(8), dp(4), dp(8))
+                isClickable = true
+                isFocusable = true
+                background = selectableBackground()
+            }
+            memberRow.addView(avatarView(photoUrl, name, 42), LinearLayout.LayoutParams(dp(42), dp(42)))
+            memberRow.addView(label(name, 15, ink, true).apply {
+                setPadding(dp(12), 0, 0, 0)
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            memberRow.addView(label("Message", 12, blue, true))
+            memberRow.setOnClickListener {
+                android.app.AlertDialog.Builder(this).setMessage("Open personal inbox with $name?")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Open inbox") { _, _ -> openConversation(userId, name) }.show()
+            }
+            memberList.addView(memberRow)
         }
-        android.app.AlertDialog.Builder(this).setTitle("Conversation details")
-            .setMessage(details.toString()).setPositiveButton("Close", null).show()
+        memberScroll.addView(memberList)
+        content.addView(memberScroll, LinearLayout.LayoutParams(-1, dp(420)))
+        android.app.AlertDialog.Builder(this).setTitle(thread.optString("name", "Group members"))
+            .setView(content).setPositiveButton("Close", null).show()
     }
 
     private fun inputDialog(title: String, hint: String, positive: String, onValue: (String) -> Unit) {
