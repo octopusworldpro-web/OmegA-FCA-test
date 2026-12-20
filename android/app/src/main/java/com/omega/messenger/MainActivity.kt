@@ -2003,7 +2003,9 @@ class MainActivity : Activity() {
             // Messenger's native @everyone entity is a single THREAD mention whose
             // ID is the group thread ID, not one overlapping profile mention per member.
             val activeThread = findThread(threadId)
-            val isGroupThread = activeThread?.optBoolean("isGroup", false) == true
+            val participantCount = activeThread?.optJSONArray("participants")?.length() ?: 0
+            val isGroupThread = activeThread != null &&
+                (activeThread.optBoolean("isGroup", false) || participantCount > 2)
             if (isGroupThread && threadId.matches(Regex("^\\d+$"))) {
                 mentionPayload.put(JSONObject()
                     .put("id", threadId)
