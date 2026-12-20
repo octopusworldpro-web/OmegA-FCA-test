@@ -110,7 +110,7 @@ function createListenMqtt(deps: Loose) {
         headers: {
           Cookie: cookies,
           Origin: "https://www.facebook.com",
-          "User-Agent": ctx.globalOptions.userAgent || "Mozilla/5.0",
+          "User-Agent": ctx.globalOptions.userAgent || "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.4 Safari/605.1.15",
           Referer: "https://www.facebook.com/",
           Host: getMqttWebSocketHost(host),
           Connection: "Upgrade",
@@ -119,7 +119,7 @@ function createListenMqtt(deps: Loose) {
           Upgrade: "websocket",
           "Sec-WebSocket-Version": "13",
           "Accept-Encoding": "gzip, deflate, br",
-          "Accept-Language": "vi,en;q=0.9",
+          "Accept-Language": "en-US,en;q=0.9",
           "Sec-WebSocket-Extensions": "permessage-deflate; client_max_window_bits"
         },
         origin: "https://www.facebook.com",
