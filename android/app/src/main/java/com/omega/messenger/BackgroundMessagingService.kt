@@ -252,6 +252,13 @@ class BackgroundMessagingService : Service() {
         manager.notify(SERVICE_NOTIFICATION_ID, serviceNotification(status))
     }
 
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        pollGeneration.incrementAndGet()
+        updateServiceNotification("Background connection paused by Android • open the app to reconnect")
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf(startId)
+    }
+
     override fun onDestroy() {
         pollGeneration.incrementAndGet()
         worker.shutdownNow()
