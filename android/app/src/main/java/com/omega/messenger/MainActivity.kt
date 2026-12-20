@@ -502,7 +502,12 @@ class MainActivity : Activity() {
             for (a in 0 until attachments.length()) {
                 val attachment = attachments.optJSONObject(a) ?: continue
                 val type = attachment.optString("type").lowercase()
-                val url = listOf("previewUrl", "thumbnailUrl", "url", "playableUrl").map { attachment.optString(it) }
+                val urlKeys = if (type.contains("video") || type.contains("audio")) {
+                    listOf("playableUrl", "url", "previewUrl", "thumbnailUrl")
+                } else {
+                    listOf("url", "previewUrl", "thumbnailUrl", "playableUrl")
+                }
+                val url = urlKeys.map { attachment.optString(it) }
                     .firstOrNull { it.startsWith("http") }.orEmpty()
                 val filename = attachment.optString("filename").ifBlank { attachment.optString("name") }
                 if (type.contains("photo") || type.contains("image") || type.contains("sticker") || type.contains("animated")) {
