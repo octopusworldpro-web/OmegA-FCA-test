@@ -935,7 +935,8 @@ class MainActivity : Activity() {
         val headerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            setBackgroundColor(page)
         }
         val back = actionButton("‹")
         headerRow.addView(back, LinearLayout.LayoutParams(dp(42), dp(42)))
@@ -1059,7 +1060,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             visibility = View.GONE
             setPadding(dp(12), dp(6), dp(12), dp(6))
-            background = rounded(Color.rgb(242, 244, 248), 14)
+            background = rounded(surface, 14)
         }
         root.addView(attachmentPreviewRow, LinearLayout.LayoutParams(-1, -2).apply {
             setMargins(dp(12), dp(4), dp(12), dp(2))
@@ -1070,7 +1071,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             visibility = View.GONE
             setPadding(dp(14), dp(7), dp(10), dp(7))
-            background = rounded(Color.rgb(32, 32, 36), 12)
+            background = rounded(surface, 12)
         }
         root.addView(replyPreviewRow, LinearLayout.LayoutParams(-1, -2).apply {
             setMargins(dp(10), dp(4), dp(10), 0)
@@ -1086,9 +1087,9 @@ class MainActivity : Activity() {
         composer = EditText(this).apply {
             hint = "Message"
             textSize = 16f
-            setTextColor(Color.rgb(35, 35, 37))
-            setHintTextColor(Color.rgb(125, 125, 132))
-            background = rounded(Color.rgb(242, 244, 248), 22)
+            setTextColor(ink)
+            setHintTextColor(muted)
+            background = rounded(surface, 22)
             setPadding(dp(14), dp(8), dp(14), dp(8))
             minLines = 1
             maxLines = 4
@@ -2681,7 +2682,7 @@ class MainActivity : Activity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(2), dp(11), dp(2), dp(11))
+            setPadding(dp(5), dp(12), dp(5), dp(12))
             isClickable = true
             isFocusable = true
             background = android.util.TypedValue().let {
@@ -2726,7 +2727,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(dp(4), dp(5), dp(4), dp(5))
             elevation = dp(12).toFloat()
-            setBackgroundColor(Color.BLACK)
+            setBackgroundColor(Color.rgb(13, 19, 32))
             // Explicit full-width layout prevents weighted tabs from collapsing
             // into content-sized columns on different Android display densities.
             layoutParams = LinearLayout.LayoutParams(
