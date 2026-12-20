@@ -106,7 +106,7 @@ class MainActivity : Activity() {
     private var mentionSuggestions: LinearLayout? = null
     private var mentionMembers = mutableListOf<JSONObject>()
 
-    private class MentionSpan(color: Int, val userId: String) : ForegroundColorSpan(color)
+    private class MentionSpan(color: Int, val userId: String, val expectedTag: String) : ForegroundColorSpan(color)
     private var currentScreen = "loading"
     private var systemBackCallback: OnBackInvokedCallback? = null
 
@@ -990,7 +990,7 @@ class MainActivity : Activity() {
                     val insertion = "@" + name + " "
                     editable.replace(currentAt, end, insertion)
                     val spanEnd = currentAt + insertion.trimEnd().length
-                    editable.setSpan(MentionSpan(blue, id), currentAt, spanEnd, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    editable.setSpan(MentionSpan(blue, id, insertion.trimEnd()), currentAt, spanEnd, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                     input.setSelection(currentAt + insertion.length)
                     panel.removeAllViews(); panel.visibility = View.GONE
                 }
