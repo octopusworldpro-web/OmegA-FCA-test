@@ -595,39 +595,41 @@ class MainActivity : Activity() {
         listHeader.addView(markAll, LinearLayout.LayoutParams(-2, dp(36)))
         root.addView(listHeader)
 
-        var pullStartY = 0f
-        var pullTriggered = false
-        val scroll = ScrollView(this).apply {
-            isFillViewport = true
-            overScrollMode = View.OVER_SCROLL_NEVER
-            setOnTouchListener { view, event ->
+        val scroll = object : ScrollView(this) {
+            private var pullStartY = 0f
+            private var pullArmed = false
+            override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
                 when (event.actionMasked) {
                     android.view.MotionEvent.ACTION_DOWN -> {
-                        pullStartY = event.y
-                        pullTriggered = false
+                        pullStartY = event.rawY
+                        pullArmed = scrollY == 0
                     }
+                    android.view.MotionEvent.ACTION_MOVE -> if (scrollY > 0) pullArmed = false
                     android.view.MotionEvent.ACTION_UP -> {
-                        val distance = event.y - pullStartY
-                        if (!pullTriggered && scrollY == 0 && distance > dp(76)) {
-                            pullTriggered = true
+                        val distance = event.rawY - pullStartY
+                        if (pullArmed && scrollY == 0 && distance >= dp(64)) {
                             threadRefreshIndicator?.apply {
                                 text = "⟳  Updating messages…"
                                 visibility = View.VISIBLE
                             }
-                            refreshThreads {
-                                threadRefreshIndicator?.visibility = View.GONE
-                            }
+                            refreshThreads { threadRefreshIndicator?.visibility = View.GONE }
                         }
+                        pullArmed = false
                     }
+                    android.view.MotionEvent.ACTION_CANCEL -> pullArmed = false
                 }
-                false
+                return super.onTouchEvent(event)
             }
+        }.apply {
+            isFillViewport = true
+            overScrollMode = View.OVER_SCROLL_NEVER
         }
         threadListContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), 0, dp(14), dp(12))
         }
         scroll.addView(threadListContainer)
+        threadListScroll = scroll
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(bottomBar())
 
