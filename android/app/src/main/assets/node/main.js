@@ -145,8 +145,11 @@ async function handle(method, payload) {
     case 'threads': {
       const api = requireContext().api;
       const limit = Math.min(100, Math.max(1, Number(payload.limit) || 40));
-      const threads = await api.getThreadList(limit, null, ['INBOX']);
-      return { threads: safeValue(threads || []) };
+      const folder = String(payload.folder || 'INBOX').toUpperCase();
+      const allowedFolders = new Set(['INBOX', 'ARCHIVED', 'PENDING', 'OTHER']);
+      if (!allowedFolders.has(folder)) throw new Error('Unsupported conversation folder');
+      const threads = await api.getThreadList(limit, null, [folder]);
+      return { folder, threads: safeValue(threads || []) };
     }
 
     case 'messages': {
@@ -211,8 +214,9 @@ async function handle(method, payload) {
         if (typeof api.deleteMessage !== 'function') throw new Error('Delete message is not available');
         await api.deleteMessage(messageId);
       } else if (action === 'unsend') {
-        if (typeof api.unsendMessage !== 'function') throw new Error('Unsend is not available');
-        await api.unsendMessage(messageId, threadId);
+        if (typeof api.unsendMessageMqtt === 'function') await api.unsendMessageMqtt(messageId, threadId);
+        else if (typeof api.unsendMessage === 'function') await api.unsendMessage(messageId);
+        else throw new Error('Unsend is not available');
       } else if (action === 'edit') {
         if (typeof api.editMessage !== 'function') throw new Error('Edit message is not available');
         await api.editMessage(String(payload.text || ''), messageId);
@@ -220,10 +224,13 @@ async function handle(method, payload) {
         if (typeof api.setMessageReaction !== 'function') throw new Error('Message reactions are not available');
         await api.setMessageReaction(String(payload.reaction || '👍'), messageId, threadId);
       } else if (action === 'forward') {
-        if (typeof api.forwardAttachment !== 'function') throw new Error('Forward is not available');
         const targetThreadId = String(payload.targetThreadId || '').trim();
         if (!targetThreadId) throw new Error('Choose a destination conversation');
-        await api.forwardAttachment(targetThreadId, messageId);
+        if (typeof api.forwardMessage !== 'function') throw new Error('Message forwarding is not available');
+        await api.forwardMessage(messageId, targetThreadId);
+      } else if (action === 'pin' || action === 'unpin') {
+        if (typeof api.pinMessage !== 'function') throw new Error('Message pinning is not available');
+        await api.pinMessage(action === 'pin', messageId, threadId);
       } else if (action === 'get') {
         if (typeof api.getMessage !== 'function') throw new Error('Message details are not available');
         const message = await api.getMessage(threadId, messageId);
@@ -279,6 +286,29 @@ async function handle(method, payload) {
       const threadId = String(payload.threadId || '').trim();
       if (!threadId) throw new Error('threadId is required');
       await api.markAsRead(threadId, true);
+      return { marked: true };
+    }
+
+    case 'messageRequest': {
+      const api = requireContext().api;
+      const threadId = String(payload.threadId || '').trim();
+      if (!threadId) throw new Error('threadId is required');
+      if (typeof api.handleMessageRequest !== 'function') throw new Error('Message requests are not available');
+      await api.handleMessageRequest(threadId, Boolean(payload.accept));
+      return { handled: true, accepted: Boolean(payload.accept) };
+    }
+
+    case 'friends': {
+      const api = requireContext().api;
+      if (typeof api.getFriendsList !== 'function') throw new Error('Friends list is not available');
+      const friends = await api.getFriendsList();
+      return { friends: safeValue(friends || []) };
+    }
+
+    case 'markReadAll': {
+      const api = requireContext().api;
+      if (typeof api.markAsReadAll !== 'function') throw new Error('Mark all as read is not available');
+      await api.markAsReadAll();
       return { marked: true };
     }
 
