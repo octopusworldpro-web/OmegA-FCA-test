@@ -1817,6 +1817,7 @@ class MainActivity : Activity() {
                     bytes.fill(0)
                 }
                 if (uploadCancelRequested) throw IOException("Attachment upload canceled")
+                AppDebugLog.record("INFO", "MENTION", "Outgoing send: mentionCount=${mentionPayload.length()}, attachment=${attachmentUri != null}, bodyLength=${body.length}")
                 FcaBridgeClient.call("send", payload, 120_000)
                 handler.post {
                     pendingProgressLabel?.text = "Sent"
