@@ -730,8 +730,8 @@ class MainActivity : Activity() {
                 handler.post {
                     if (threadId != selectedThreadId || requestId != messageRefreshRequestId) return@post
                     if (messages.length() == 0 && currentMessages.length() > 0) return@post
-                    currentMessages = mergeMessages(JSONArray(), messages)
-                    hasMoreMessages = messages.length() >= 50
+                    currentMessages = mergeMessages(currentMessages, messages)
+                    hasMoreMessages = messages.length() >= 50 || currentMessages.length() > messages.length()
                     if (messages.length() > 0) {
                         try { MessageCache.save(this, sessionUserId, threadId, currentMessages) }
                         catch (error: Exception) { android.util.Log.w("OmegAMessages", "Message cache save failed", error) }
@@ -943,6 +943,7 @@ class MainActivity : Activity() {
         val attachmentUri = pendingAttachment
         if ((body.isBlank() && attachmentUri == null) || sendInFlight) return
         sendInFlight = true
+        uploadCancelRequested = false
         if (attachmentUri != null) startUploadForegroundService()
         composer?.isEnabled = false
         sendButton?.isEnabled = false
@@ -971,6 +972,25 @@ class MainActivity : Activity() {
             setPadding(0, dp(4), 0, dp(4))
             addView(pending, LinearLayout.LayoutParams((resources.displayMetrics.widthPixels * 0.76f).toInt(), -2))
         }
+        val cancelUpload = actionButton("Cancel").apply {
+            textSize = 10f
+            minWidth = 0
+            setPadding(dp(5), 0, dp(5), 0)
+            setOnClickListener {
+                if (!sendInFlight || uploadCancelRequested) return@setOnClickListener
+                uploadCancelRequested = true
+                text = "Canceling…"
+                isEnabled = false
+                sendStatus?.text = "Canceling upload…"
+                Thread {
+                    try { FcaBridgeClient.call("cancelUpload", JSONObject(), 5000) }
+                    catch (_: Exception) { }
+                }.start()
+            }
+        }
+        if (attachmentUri != null) pendingRow.addView(cancelUpload, LinearLayout.LayoutParams(dp(62), dp(34)).apply {
+            setMargins(dp(6), 0, 0, 0)
+        })
         pendingSendView = pendingRow
         messageListContainer?.addView(pendingRow)
         messageScroll?.post { messageScroll?.fullScroll(View.FOCUS_DOWN) }
@@ -1005,13 +1025,14 @@ class MainActivity : Activity() {
                     val attachmentName = if (optimizedImage != null) {
                         originalName.substringBeforeLast('.', originalName) + ".webp"
                     } else originalName
-                    val attachmentType = optimizedImage?.second ?: originalType
+                    val attachmentType = optimizedImage?.second ?: if (originalName.endsWith(".wav", true)) "audio/wav" else originalType
                     handler.post { startUploadProgressPolling(bytes.size.toLong()) }
                     payload.put("attachmentBase64", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
                     payload.put("attachmentName", attachmentName)
                     payload.put("attachmentType", attachmentType)
                     bytes.fill(0)
                 }
+                if (uploadCancelRequested) throw IOException("Attachment upload canceled")
                 FcaBridgeClient.call("send", payload, 120_000)
                 handler.post {
                     stopUploadProgressPolling()
@@ -1040,10 +1061,11 @@ class MainActivity : Activity() {
                     composer?.isEnabled = true
                     sendButton?.isEnabled = true
                     sendButton?.text = "➤"
-                    sendStatus?.text = "Not sent"
+                    sendStatus?.text = if (uploadCancelRequested) "Canceled" else "Not sent"
                     sendStatus?.visibility = View.VISIBLE
                     sendInFlight = false
-                    toast("Message not sent: ${safeMessage(error)}")
+                    uploadCancelRequested = false
+                    toast(if (error.message?.contains("cancel", true) == true) "Upload canceled" else "Message not sent: ${safeMessage(error)}")
                 }
             }
         }
