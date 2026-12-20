@@ -1,4 +1,4 @@
-import type { MqttEvent } from "../../types/events";
+import type { MessageEvent, MqttEvent } from "../../types/events";
 
 export interface MessengerE2EEInboxMessage {
   id?: unknown;
@@ -17,7 +17,7 @@ function numericMessengerId(value: unknown): string | null {
 }
 
 /** Convert a decrypted native Messenger DM or group message into the legacy FCA callback shape. */
-export function normalizeMessengerE2EEInboxMessage(input: MessengerE2EEInboxMessage): MqttEvent | null {
+export function normalizeMessengerE2EEInboxMessage(input: MessengerE2EEInboxMessage): MessageEvent | null {
   if (!input || typeof input !== "object") return null;
   const messageID = typeof input.id === "string" ? input.id.trim() : "";
   const body = typeof input.text === "string" ? input.text : "";
@@ -40,7 +40,7 @@ export function normalizeMessengerE2EEInboxMessage(input: MessengerE2EEInboxMess
     timestamp,
     isGroup,
     isE2EE: true
-  } as MqttEvent;
+  } as MessageEvent;
 }
 
 /** Attach one lifecycle-owned E2EE message listener and return its disposer. */
