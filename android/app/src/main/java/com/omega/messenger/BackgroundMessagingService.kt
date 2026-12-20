@@ -34,8 +34,9 @@ class BackgroundMessagingService : Service() {
     }
 
     private val worker = Executors.newSingleThreadExecutor()
+    private val pollExecutor = Executors.newSingleThreadExecutor()
     private val pollGeneration = AtomicLong(0)
-    @Volatile private var appVisible = true
+    @Volatile private var appVisible = false
     @Volatile private var sessionReady = false
     @Volatile private var latestEventId = 0L
     @Volatile private var userId = ""
@@ -71,8 +72,12 @@ class BackgroundMessagingService : Service() {
                     if (sessionReady) sendPendingReplies() else ensureRuntimeAndSession()
                 }
             }
-            ACTION_START, null -> {
+            ACTION_START -> {
                 appVisible = true
+                ensureRuntimeAndSession()
+            }
+            null -> {
+                appVisible = false
                 ensureRuntimeAndSession()
             }
         }
@@ -113,7 +118,7 @@ class BackgroundMessagingService : Service() {
     private fun startPollingIfNeeded() {
         if (appVisible || !sessionReady) return
         val generation = pollGeneration.incrementAndGet()
-        worker.execute {
+        pollExecutor.execute {
             while (pollGeneration.get() == generation && !appVisible) {
                 try {
                     val response = FcaBridgeClient.call(
@@ -250,6 +255,7 @@ class BackgroundMessagingService : Service() {
     override fun onDestroy() {
         pollGeneration.incrementAndGet()
         worker.shutdownNow()
+        pollExecutor.shutdownNow()
         super.onDestroy()
     }
 
