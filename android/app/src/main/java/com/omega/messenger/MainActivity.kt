@@ -745,6 +745,7 @@ class MainActivity : Activity() {
 
         val scroll = object : ScrollView(this) {
             private var pullStartY = 0f
+            private var pullStartX = 0f
             private var pullTriggered = false
             private var refreshInProgress = false
 
@@ -752,12 +753,13 @@ class MainActivity : Activity() {
                 when (event.actionMasked) {
                     android.view.MotionEvent.ACTION_DOWN -> {
                         pullStartY = event.y
+                        pullStartX = event.x
                         pullTriggered = false
                     }
                     android.view.MotionEvent.ACTION_MOVE -> {
                         val distance = event.y - pullStartY
                         if (!refreshInProgress && !pullTriggered && scrollY <= 0 &&
-                            distance > dp(72) && distance > kotlin.math.abs(event.x - (width / 2f)) * 1.2f) {
+                            distance > dp(72) && distance > kotlin.math.abs(event.x - pullStartX) * 1.2f) {
                             pullTriggered = true
                             refreshInProgress = true
                             threadRefreshIndicator?.apply {
@@ -774,6 +776,7 @@ class MainActivity : Activity() {
                     android.view.MotionEvent.ACTION_UP,
                     android.view.MotionEvent.ACTION_CANCEL -> {
                         pullStartY = 0f
+                        pullStartX = 0f
                         pullTriggered = false
                     }
                 }
