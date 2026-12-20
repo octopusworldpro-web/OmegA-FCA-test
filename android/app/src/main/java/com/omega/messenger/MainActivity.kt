@@ -1917,11 +1917,14 @@ class MainActivity : Activity() {
         val everyoneRegex = Regex("(?<![\\w@])@everyone(?![\\w])", RegexOption.IGNORE_CASE)
         everyoneRegex.findAll(body).forEach { match ->
             if (explicitMentionRanges.contains(Pair(match.range.first, match.range.last + 1))) return@forEach
-            mentionMembers.forEach { member ->
-                val id = member.optString("userID").ifBlank { member.optString("id") }.ifBlank { member.optString("userId") }
-                if (id.isNotBlank() && id != sessionUserId) {
-                    mentionPayload.put(JSONObject().put("id", id).put("tag", match.value).put("fromIndex", match.range.first))
-                }
+            // Messenger's native @everyone entity is a single THREAD mention whose
+            // ID is the group thread ID, not one overlapping profile mention per member.
+            if (threadId.matches(Regex("^\\d+$"))) {
+                mentionPayload.put(JSONObject()
+                    .put("id", threadId)
+                    .put("tag", match.value)
+                    .put("fromIndex", match.range.first)
+                    .put("type", "t"))
             }
         }
         if ((body.isBlank() && attachmentUri == null) || sendInFlight) return
