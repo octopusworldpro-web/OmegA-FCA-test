@@ -24,7 +24,10 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
 import android.text.Editable
+import android.text.Spannable
+import android.text.SpannableStringBuilder
 import android.text.TextWatcher
+import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -100,6 +103,10 @@ class MainActivity : Activity() {
     @Volatile private var uploadCancelRequested = false
     private val avatarCache = LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 1024 / 8).toInt())
     private var replyToMessageId: String? = null
+    private var mentionSuggestions: LinearLayout? = null
+    private var mentionMembers = mutableListOf<JSONObject>()
+
+    private class MentionSpan(color: Int, val userId: String) : ForegroundColorSpan(color)
     private var currentScreen = "loading"
     private var systemBackCallback: OnBackInvokedCallback? = null
 
@@ -630,6 +637,11 @@ class MainActivity : Activity() {
         root.removeAllViews()
         val thread = findThread(threadId)
         val participants = thread?.optJSONArray("participants") ?: JSONArray()
+        mentionMembers = (0 until participants.length()).mapNotNull { participants.optJSONObject(it) }
+            .filter { member ->
+                val id = member.optString("userID").ifBlank { member.optString("id") }.ifBlank { member.optString("userId") }
+                id.isNotBlank() && id != sessionUserId
+            }.toMutableList()
         val headerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -673,6 +685,16 @@ class MainActivity : Activity() {
         }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
+        mentionSuggestions = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+            background = rounded(surface, 14)
+        }
+        root.addView(mentionSuggestions, LinearLayout.LayoutParams(-1, -2).apply {
+            setMargins(dp(10), dp(2), dp(10), dp(2))
+        })
+
         attachmentPreviewRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -715,6 +737,13 @@ class MainActivity : Activity() {
         composerRow.addView(send, LinearLayout.LayoutParams(dp(46), dp(46)))
         root.addView(composerRow)
 
+        composer?.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                updateMentionSuggestions()
+            }
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
         attach.setOnClickListener { chooseAttachment() }
         send.setOnClickListener { sendCurrentMessage() }
         composer?.setOnEditorActionListener { _, actionId, _ ->
@@ -876,7 +905,7 @@ class MainActivity : Activity() {
 
             }
             if (!mine) bubble.addView(label(message.optString("senderName").ifBlank { "Facebook user" }, 12, Color.rgb(45, 100, 170), true))
-            if (text.isNotBlank()) bubble.addView(label(text, 15, if (mine) Color.WHITE else Color.rgb(28, 28, 32), false))
+            if (text.isNotBlank()) bubble.addView(messageBodyView(text, message.optJSONObject("mentions"), mine))
             for (a in 0 until attachments.length()) {
                 val attachment = attachments.optJSONObject(a) ?: continue
                 val type = attachment.optString("type").lowercase()
@@ -921,6 +950,78 @@ class MainActivity : Activity() {
             container.addView(row)
         }
         if (scrollToBottom) messageScroll?.post { messageScroll?.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    private fun updateMentionSuggestions() {
+        val input = composer ?: return
+        val panel = mentionSuggestions ?: return
+        val cursor = input.selectionStart.coerceIn(0, input.text.length)
+        val value = input.text.toString().substring(0, cursor)
+        val at = value.lastIndexOf('@')
+        if (at < 0 || (at > 0 && !value[at - 1].isWhitespace())) {
+            panel.removeAllViews(); panel.visibility = View.GONE; return
+        }
+        val query = value.substring(at + 1)
+        if (query.any { it.isWhitespace() } || query.length > 40 || mentionMembers.isEmpty()) {
+            panel.removeAllViews(); panel.visibility = View.GONE; return
+        }
+        val matches = mentionMembers.filter { member ->
+            val name = member.optString("name").ifBlank { member.optString("fullName") }.ifBlank { member.optString("firstName") }
+            name.isNotBlank() && (query.isBlank() || name.contains(query, ignoreCase = true))
+        }.take(8)
+        panel.removeAllViews()
+        if (matches.isEmpty()) { panel.visibility = View.GONE; return }
+        panel.visibility = View.VISIBLE
+        matches.forEach { member ->
+            val id = member.optString("userID").ifBlank { member.optString("id") }.ifBlank { member.optString("userId") }
+            val name = member.optString("name").ifBlank { member.optString("fullName") }.ifBlank { member.optString("firstName") }
+            val item = label("@" + name, 14, ink, true).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    val editable = input.text
+                    val currentCursor = input.selectionStart.coerceIn(0, editable.length)
+                    val currentText = editable.toString()
+                    val currentAt = currentText.substring(0, currentCursor).lastIndexOf('@')
+                    if (currentAt < 0) { panel.visibility = View.GONE; return@setOnClickListener }
+                    val end = currentCursor
+                    val insertion = "@" + name + " "
+                    editable.replace(currentAt, end, insertion)
+                    val spanEnd = currentAt + insertion.trimEnd().length
+                    editable.setSpan(MentionSpan(blue, id), currentAt, spanEnd, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    input.setSelection(currentAt + insertion.length)
+                    panel.removeAllViews(); panel.visibility = View.GONE
+                }
+            }
+            panel.addView(item, LinearLayout.LayoutParams(-1, -2))
+        }
+    }
+
+    private fun messageBodyView(body: String, mentions: JSONObject?, mine: Boolean): TextView {
+        val styled = SpannableStringBuilder(body)
+        if (mentions != null) {
+            val keys = mentions.keys()
+            while (keys.hasNext()) {
+                val userId = keys.next()
+                val value = mentions.optString(userId)
+                if (value.isBlank()) continue
+                var from = 0
+                while (from < body.length) {
+                    val index = body.indexOf(value, from, ignoreCase = false)
+                    if (index < 0) break
+                    styled.setSpan(ForegroundColorSpan(if (mine) Color.rgb(220, 240, 255) else blue), index, index + value.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    from = index + value.length
+                }
+            }
+        }
+        return TextView(this).apply {
+            text = styled
+            textSize = 15f
+            setTextColor(if (mine) Color.WHITE else Color.rgb(28, 28, 32))
+            includeFontPadding = true
+        }
     }
 
     private fun startUploadForegroundService() {
@@ -1025,6 +1126,22 @@ class MainActivity : Activity() {
         io.execute {
             try {
                 val payload = JSONObject().put("threadId", threadId).put("body", body)
+                val mentionPayload = JSONArray()
+                val editable = composer?.text
+                if (editable is Spannable) {
+                    val spans = editable.getSpans(0, editable.length, MentionSpan::class.java)
+                    for (span in spans) {
+                        val start = editable.getSpanStart(span)
+                        val end = editable.getSpanEnd(span)
+                        if (start >= 0 && end > start && end <= body.length) {
+                            val tag = body.substring(start, end)
+                            if (tag.startsWith("@") && tag.length > 1) {
+                                mentionPayload.put(JSONObject().put("id", span.userId).put("tag", tag).put("fromIndex", start))
+                            }
+                        }
+                    }
+                }
+                if (mentionPayload.length() > 0) payload.put("mentions", mentionPayload)
                 replyToMessageId?.let { payload.put("replyToMessage", it) }
                 if (attachmentUri != null) {
                     val originalName = contentResolver.query(
