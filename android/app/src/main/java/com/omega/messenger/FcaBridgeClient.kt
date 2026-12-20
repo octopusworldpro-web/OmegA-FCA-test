@@ -11,6 +11,7 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.atomic.AtomicLong
+import android.os.SystemClock
 
 object FcaBridgeClient {
     private val requestIds = AtomicLong(0)
@@ -28,6 +29,8 @@ object FcaBridgeClient {
         val port = bridgePort
         val token = bridgeToken
         if (port == 0 || token.isBlank()) throw IOException("FCA runtime bridge is not ready")
+        val startedAt = SystemClock.elapsedRealtime()
+        AppDebugLog.record("INFO", "FCA", "Request started: $method")
         val socket = Socket()
         try {
             socket.tcpNoDelay = true
@@ -49,7 +52,11 @@ object FcaBridgeClient {
             if (!envelope.optBoolean("ok", false)) {
                 throw IOException(envelope.optString("error", "FCA request failed"))
             }
+            AppDebugLog.record("INFO", "FCA", "Request succeeded: $method (${SystemClock.elapsedRealtime() - startedAt} ms)")
             return envelope.optJSONObject("result") ?: JSONObject()
+        } catch (error: Exception) {
+            AppDebugLog.record("ERROR", "FCA", "Request failed: $method (${SystemClock.elapsedRealtime() - startedAt} ms): ${error.javaClass.simpleName}: ${error.message ?: "no details"}")
+            throw error
         } finally {
             try { socket.close() } catch (_: Exception) { }
         }
