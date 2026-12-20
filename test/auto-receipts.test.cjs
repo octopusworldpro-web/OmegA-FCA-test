@@ -522,6 +522,52 @@ async function main() {
       "bot AutoSeen ON must enable one normalized FCA E2EE direct read receipt");
     await toggleApi.stopListeningAsync();
 
+    // The same persisted GoatBot switch must also govern ordinary MQTT Inbox
+    // and Group messages, including message_reply (e.g. emoji/reply deltas),
+    // even when the FCA autoMarkRead option itself is false.
+    fs.writeFileSync(toggleFile, JSON.stringify({ status: false }));
+    let mqttToggleCallback;
+    const mqttToggleCalls = [];
+    const mqttToggleApi = { markAsRead: (...args) => { mqttToggleCalls.push(args); } };
+    const attachMqttToggleListener = createRealtimeListener({
+      EventEmitter, logger: () => undefined, emitAuth: () => undefined,
+      createMiddlewareSystem: () => ({
+        use: () => undefined, remove: () => false, clear: () => undefined,
+        list: () => [], setEnabled: () => false, wrapCallback: (fn) => fn, count: 0
+      }),
+      topics: [],
+      listenMqttCore: (_funcs, _api, _ctx, callback) => { mqttToggleCallback = callback; },
+      getSeqIDFactory: async () => undefined
+    });
+    const mqttToggleListen = attachMqttToggleListener({}, mqttToggleApi, {
+      globalOptions: { autoMarkRead: false, autoMarkDelivery: false },
+      firstListen: true, lastSeqId: "1", mqttClient: null
+    });
+    mqttToggleListen(undefined, { cycleMs: 0 });
+    mqttToggleCallback(null, {
+      type: "message", threadID: "normal-inbox-thread", messageID: "inbox-off"
+    });
+    await flush();
+    assert.deepEqual(mqttToggleCalls, [], "GoatBot AutoSeen OFF suppresses ordinary MQTT read receipts");
+
+    fs.writeFileSync(toggleFile, JSON.stringify({ status: true }));
+    mqttToggleCallback(null, {
+      type: "message", threadID: "normal-inbox-thread", messageID: "inbox-on"
+    });
+    mqttToggleCallback(null, {
+      type: "message_reply", threadID: "normal-inbox-thread", messageID: "reply-on"
+    });
+    mqttToggleCallback(null, {
+      type: "message", threadID: "normal-group-thread", messageID: "group-on", isGroup: true
+    });
+    await flush();
+    assert.deepEqual(mqttToggleCalls, [
+      ["normal-inbox-thread", true],
+      ["normal-inbox-thread", true],
+      ["normal-group-thread", true]
+    ], "GoatBot AutoSeen ON dispatches read receipts for Inbox, message_reply, and Group MQTT events");
+    await mqttToggleApi.stopListeningAsync();
+
     // Invalid, malformed and ambiguous persisted states must fail closed.
     for (const [label, invalidValue] of [
       ["null", "null"],

@@ -824,3 +824,12 @@ This section supersedes the earlier E2EE group thread-ID normalization descripti
 - Source/test head `fa1a96418944baad6cf76d1d7f6b2b5fa234016a` passed GitHub Actions run `50604179069` (#1957) on Node.js 20 and 22. The Beta.15 metadata commit requires a fresh exact-head CI run.
 - Live Messenger-visible Seen remains unverified; Inbox and Group acceptance must be tested after installing this candidate.
 - No GoatBot source/lockfile changes, npm publication, dist-tag update, Git tag/release, or Railway deployment is included.
+
+
+## GoatBot AutoSeen toggle parity — normal Inbox and Group — 2026-12-20
+
+- Runtime logs showed ordinary MQTT `message` and `message_reply` events reaching the listener while FCA's own AutoSeen decision remained disabled, because the persisted GoatBot `scripts/cmds/cache/autoseen.json` switch was read only for native E2EE events.
+- The listener now reads the existing GoatBot AutoSeen toggle for every incoming message event. When the file is present, its boolean status governs normal Inbox, Group, message_reply, and E2EE read-receipt dispatch; when absent, the existing FCA `autoMarkRead` option remains the fallback. Invalid or unreadable toggle data continues to fail closed.
+- No GoatBot source or queue behavior is changed. The existing delayed GoatBot queue may still issue its own read call; the FCA path now also handles each incoming event directly when the persisted toggle is ON, preventing normal Inbox/Group from relying solely on the delayed queue.
+- Added regression coverage for toggle OFF/ON across normal Inbox, message_reply, and Group events while the FCA option is false.
+- Validation boundary: this source correction requires exact-head Node.js 20/22 CI and a fresh deployed Messenger acceptance test. A resolved MQTT publish remains broker-level evidence, not proof of Messenger-visible Seen.

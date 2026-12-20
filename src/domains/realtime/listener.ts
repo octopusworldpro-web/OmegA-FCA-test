@@ -456,11 +456,12 @@ export function createRealtimeListener(deps: RealtimeListenerDeps) {
         if (!error && message && (message.type === "message" || message.type === "message_reply")) {
           const isE2EE = "isE2EE" in message && message.isE2EE === true;
           logger(`SEEN_DIAG stage=listener_callback_received source=${isE2EE ? "e2ee" : "mqtt"} kind=${message.isGroup ? "group" : "inbox"} threadID=${message.e2eeThreadID || message.threadID || "missing"}`, "info");
-          const botAutoSeen = isE2EE ? readBotAutoSeenToggle() : null;
-          const autoMarkRead = isE2EE
-            ? (botAutoSeen ?? !!ctx.globalOptions?.autoMarkRead)
-            : !!ctx.globalOptions?.autoMarkRead;
-          logger(`AUTOSEEN_DECISION event=${message.type} source=${isE2EE ? (botAutoSeen === null ? "fca_option" : "goatbot_toggle") : "fca_option"} botToggle=${isE2EE ? (botAutoSeen === null ? "not_found" : String(botAutoSeen)) : "not_applicable"} enabled=${autoMarkRead} transport=${isE2EE ? "e2ee_inbox" : "mqtt"} group=${Boolean(message.isGroup)} threadID=${isE2EE ? (message.e2eeThreadID || "missing") : (message.threadID || "missing")}`, "info");
+          // GoatBot's persisted AutoSeen toggle governs both ordinary MQTT
+          // Inbox/Group messages and native E2EE inbox events. Previously the
+          // standard path ignored this file and relied only on the bot's delayed queue.
+          const botAutoSeen = readBotAutoSeenToggle();
+          const autoMarkRead = botAutoSeen ?? !!ctx.globalOptions?.autoMarkRead;
+          logger(`AUTOSEEN_DECISION event=${message.type} source=${botAutoSeen === null ? "fca_option" : "goatbot_toggle"} botToggle=${botAutoSeen === null ? "not_found" : String(botAutoSeen)} enabled=${autoMarkRead} transport=${isE2EE ? "e2ee_inbox" : "mqtt"} group=${Boolean(message.isGroup)} threadID=${isE2EE ? (message.e2eeThreadID || "missing") : (message.threadID || "missing")}`, "info");
           dispatchAutomaticReceipts(
             api,
             {
