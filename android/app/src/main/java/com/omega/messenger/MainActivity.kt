@@ -143,7 +143,7 @@ class MainActivity : Activity() {
         root.removeAllViews()
         root.addView(header("OmegA Messenger", null))
         root.addView(runtimeStatus)
-        root.addView(label("Preparing your private Messenger runtime…", 15, muted, false).apply {
+        root.addView(label("Starting the embedded FCA runtime. Sign-in will appear when it is ready…", 15, muted, false).apply {
             gravity = Gravity.CENTER
             setPadding(dp(20), dp(40), dp(20), dp(40))
         }, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -180,7 +180,9 @@ class MainActivity : Activity() {
                     "login",
                     JSONObject().put("cookie", stored.cookie)
                 )
-                val userId = response.optString("userId")
+                val userId = response.optString("userId").trim()
+                if (userId.isBlank()) throw IOException("FCA session validation returned no account ID")
+                if (userId != stored.userId) throw IOException("Stored session account does not match the validated Facebook account")
                 handler.post {
                     sessionUserId = userId
                     showChats()
