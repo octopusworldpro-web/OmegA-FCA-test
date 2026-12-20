@@ -22,8 +22,8 @@ concurrency:
 jobs:
   android:
     name: Android debug APK
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    runs-on: ubuntu-22.04
+    timeout-minutes: 50
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -110,7 +110,8 @@ jobs:
       - name: Boot app and verify embedded Node.js on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: 30
+          target: default
           arch: x86_64
           profile: pixel_2
           emulator-boot-timeout: 900
