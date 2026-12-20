@@ -983,37 +983,52 @@ class MainActivity : Activity() {
 
     private fun showPeople() {
         root.removeAllViews()
-        root.addView(header("People", "‹") { showChats() })
+        root.addView(header("People", "↻") { showPeople() })
         root.addView(runtimeStatus)
         val scroll = ScrollView(this)
         val list = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(8), dp(16), dp(16))
         }
-        val seen = HashSet<String>()
-        for (i in 0 until threadItems.length()) {
-            val thread = threadItems.optJSONObject(i) ?: continue
-            val participants = thread.optJSONArray("participants") ?: continue
-            for (j in 0 until participants.length()) {
-                val person = participants.optJSONObject(j) ?: continue
-                val id = person.optString("userID")
-                val name = person.optString("name").ifBlank { "Facebook user" }
-                if (id.isBlank() || id == sessionUserId || !seen.add(id)) continue
-                val row = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(0, dp(8), 0, dp(8))
-                }
-                row.addView(avatarView(person.optString("profilePicture"), name, 44),
-                    LinearLayout.LayoutParams(dp(44), dp(44)))
-                row.addView(label("$name\n$id", 13, ink, true).apply { setPadding(dp(12), 0, 0, 0) },
-                    LinearLayout.LayoutParams(0, -2, 1f))
-                list.addView(row)
-            }
-        }
-        if (seen.isEmpty()) list.addView(label("No people found in loaded conversations.", 14, muted, false))
+        list.addView(label("Friends", 18, ink, true).apply { setPadding(0, dp(8), 0, dp(12)) })
+        list.addView(label("Loading your Facebook friends…", 13, muted, false))
         scroll.addView(list)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        io.execute {
+            try {
+                val response = FcaBridgeClient.call("friends", JSONObject(), 60000)
+                val friends = response.optJSONArray("friends") ?: JSONArray()
+                handler.post {
+                    list.removeAllViews()
+                    list.addView(label("Friends · " + friends.length(), 18, ink, true).apply { setPadding(0, dp(8), 0, dp(12)) })
+                    for (i in 0 until friends.length()) {
+                        val person = friends.optJSONObject(i) ?: continue
+                        val id = person.optString("userID").ifBlank { person.optString("id") }
+                        val name = person.optString("name").ifBlank { person.optString("fullName").ifBlank { "Facebook user" } }
+                        val photo = person.optString("profilePicture").ifBlank { person.optString("thumbSrc") }
+                        val row = LinearLayout(this).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            setPadding(0, dp(8), 0, dp(8))
+                            setOnClickListener {
+                                if (id.isNotBlank()) {
+                                    val known = findThread(id)
+                                    if (known != null) openConversation(known.optString("threadID"), name)
+                                    else toast("No existing conversation. Start a chat using the Facebook ID: " + id)
+                                }
+                            }
+                        }
+                        row.addView(avatarView(photo, name, 44), LinearLayout.LayoutParams(dp(44), dp(44)))
+                        row.addView(label(name + if (id.isNotBlank()) "\\n" + id else "", 14, ink, true).apply { setPadding(dp(12), 0, 0, 0) },
+                            LinearLayout.LayoutParams(0, -2, 1f))
+                        list.addView(row)
+                    }
+                    if (friends.length() == 0) list.addView(label("No friends were returned by FCA.", 13, muted, false))
+                }
+            } catch (error: Exception) {
+                handler.post { list.removeAllViews(); list.addView(label("Could not load friends: " + safeMessage(error), 13, Color.rgb(190, 55, 55), false)) }
+            }
+        }
     }
 
     private fun findThread(id: String): JSONObject? {
