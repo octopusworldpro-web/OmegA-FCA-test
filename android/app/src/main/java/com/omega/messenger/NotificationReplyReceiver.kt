@@ -1,6 +1,6 @@
 package com.omega.messenger
 
-import android.app.BroadcastReceiver
+import android.content.BroadcastReceiver
 import android.app.NotificationManager
 import android.app.RemoteInput
 import android.content.Context
