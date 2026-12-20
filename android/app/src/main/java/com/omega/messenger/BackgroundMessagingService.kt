@@ -137,11 +137,12 @@ class BackgroundMessagingService : Service() {
                 ?: event.optString("threadTitle").takeIf { it.isNotBlank() && it != "null" }
                 ?: "Messenger"
             val nested = event.optJSONObject("message")
+            val attachments = event.optJSONArray("attachments") ?: nested?.optJSONArray("attachments")
             val body = event.optString("body").takeIf { it.isNotBlank() && it != "null" }
                 ?: event.optString("text").takeIf { it.isNotBlank() && it != "null" }
                 ?: nested?.optString("body")?.takeIf { it.isNotBlank() && it != "null" }
                 ?: nested?.optString("text")?.takeIf { it.isNotBlank() && it != "null" }
-                ?: if ((event.optJSONArray("attachments") ?: nested?.optJSONArray("attachments"))?.length() ?: 0 > 0) "📎 Attachment" else "New message"
+                ?: if (attachments != null && attachments.length() > 0) "📎 Attachment" else "New message"
             val preview = if (!sender.isNullOrBlank()) "$sender: $body" else body
 
             val openIntent = PendingIntent.getActivity(
@@ -188,8 +189,12 @@ class BackgroundMessagingService : Service() {
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL_ID)
-        else @Suppress("DEPRECATION") Notification.Builder(this)
+        val builder = if (Build.VERSION.SDK_INT >= 26) {
+            Notification.Builder(this, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
         return builder.setSmallIcon(android.R.drawable.sym_action_chat)
             .setContentTitle("OmegA Messenger")
             .setContentText(status)
