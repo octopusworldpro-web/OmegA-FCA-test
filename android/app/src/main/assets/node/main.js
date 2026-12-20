@@ -15,6 +15,7 @@ const events = [];
 let eventSequence = 0;
 let activeContext = null;
 let uploadProgress = null;
+let uploadAbortController = null;
 let mqttListener = null;
 
 function safeValue(value) {
@@ -225,18 +226,22 @@ async function handle(method, payload) {
           if (!bytes.length || bytes.length > 20 * 1024 * 1024) throw new Error('Attachment must be between 1 byte and 20 MB');
           const filename = String(payload.attachmentName || 'attachment.bin').replace(/[\\/\\r\\n]/g, '_').slice(0, 180);
           const contentType = String(payload.attachmentType || 'application/octet-stream').slice(0, 120);
-          uploadProgress = { active: true, loaded: 0, total: bytes.length };
+          uploadProgress = { active: true, loaded: 0, total: bytes.length, cancelable: true };
+          const controller = new AbortController();
+          uploadAbortController = controller;
           try {
             const uploaded = await api.uploadAttachment(
               { buffer: bytes, filename, contentType },
               undefined,
               {
+                signal: controller.signal,
                 onProgress: (loaded, total) => {
                   const fraction = total > 0 ? Math.max(0, Math.min(1, loaded / total)) : 0;
-                  uploadProgress = { active: true, loaded: Math.min(bytes.length, Math.floor(bytes.length * fraction)), total: bytes.length };
+                  uploadProgress = { active: true, loaded: Math.min(bytes.length, Math.floor(bytes.length * fraction)), total: bytes.length, cancelable: true };
                 }
               }
             );
+            if (controller.signal.aborted) throw new Error('Attachment upload canceled');
             if (!Array.isArray(uploaded) || uploaded.length === 0) throw new Error('FCA attachment upload returned no media IDs');
             const attachment = uploaded.map((item) => {
               const key = item && Object.keys(item).find((name) => /^(?:image_id|video_id|audio_id|file_id|gif_id|fbid|id)$/.test(name));
@@ -246,8 +251,10 @@ async function handle(method, payload) {
             message.attachment = attachment.length === 1 ? attachment[0] : attachment;
           } finally {
             bytes.fill(0);
+            if (uploadAbortController === controller) uploadAbortController = null;
           }
         }
+        if (uploadAbortController?.signal.aborted) throw new Error('Attachment upload canceled');
         const result = await api.sendMessage(message, threadId);
         return { sent: true, result: safeValue(result || {}) };
       } finally {
@@ -258,6 +265,15 @@ async function handle(method, payload) {
     case 'uploadProgress': {
       requireContext();
       return uploadProgress ? { ...uploadProgress } : { active: false, loaded: 0, total: 0 };
+    }
+
+    case 'cancelUpload': {
+      requireContext();
+      if (uploadAbortController && !uploadAbortController.signal.aborted) {
+        uploadAbortController.abort();
+        return { canceled: true };
+      }
+      return { canceled: false };
     }
 
     case 'messageAction': {
