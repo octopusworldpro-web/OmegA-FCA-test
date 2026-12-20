@@ -330,10 +330,16 @@ class MainActivity : Activity() {
         root.removeAllViews()
         val screenTitle = when (folder) { "ARCHIVED" -> "Archived chats"; "PENDING" -> "Message requests"; "OTHER" -> "Other"; else -> "Chats" }
         root.addView(header(screenTitle, "↻") { refreshThreads() })
-        val createGroup = actionButton("+ New group").apply { textSize = 14f }
-        root.addView(createGroup, LinearLayout.LayoutParams(-1, dp(44)).apply {
-            setMargins(dp(16), dp(6), dp(16), dp(4))
-        })
+        val createActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(16), dp(6), dp(16), dp(4))
+        }
+        val newMessage = actionButton("+ New message").apply { textSize = 13f }
+        val createGroup = actionButton("+ New group").apply { textSize = 13f }
+        createActions.addView(newMessage, LinearLayout.LayoutParams(0, dp(44), 1f).apply { setMargins(0, 0, dp(5), 0) })
+        createActions.addView(createGroup, LinearLayout.LayoutParams(0, dp(44), 1f).apply { setMargins(dp(5), 0, 0, 0) })
+        root.addView(createActions)
+        newMessage.setOnClickListener { showNewMessageDialog() }
         createGroup.setOnClickListener { showNewGroupDialog() }
         root.addView(runtimeStatus)
         val search = EditText(this).apply {
@@ -1107,6 +1113,43 @@ class MainActivity : Activity() {
             if (item.optString("threadID") == id) return item
         }
         return null
+    }
+
+    private fun showNewMessageDialog() {
+        val query = EditText(this).apply { hint = "Facebook name or numeric user ID" }
+        android.app.AlertDialog.Builder(this).setTitle("New message").setView(query)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Search") { _, _ ->
+                val value = query.text.toString().trim()
+                if (value.isBlank()) return@setPositiveButton
+                io.execute {
+                    try {
+                        val result = FcaBridgeClient.call("resolveUser", JSONObject().put("query", value), 60000)
+                        val users = result.optJSONArray("users") ?: JSONArray()
+                        handler.post {
+                            if (users.length() == 0) { toast("No matching Facebook user found"); return@post }
+                            val ids = mutableListOf<String>()
+                            val names = mutableListOf<String>()
+                            for (i in 0 until users.length()) {
+                                val user = users.optJSONObject(i) ?: continue
+                                val id = user.optString("userID")
+                                if (id.isBlank()) continue
+                                ids.add(id)
+                                names.add(user.optString("name").ifBlank { id })
+                            }
+                            if (ids.isEmpty()) { toast("No usable Facebook user ID returned"); return@post }
+                            android.app.AlertDialog.Builder(this).setTitle("Choose person")
+                                .setItems(names.toTypedArray()) { _, index ->
+                                    val id = ids[index]
+                                    val name = names[index]
+                                    openConversation(id, name)
+                                }.show()
+                        }
+                    } catch (error: Exception) {
+                        handler.post { toast("User search failed: " + safeMessage(error)) }
+                    }
+                }
+            }.show()
     }
 
     private fun showNewGroupDialog() {
