@@ -2360,6 +2360,13 @@ class MainActivity : Activity() {
         root.addView(label("End-to-end encryption is not yet integrated into this Android build.", 13, muted, false).apply {
             setPadding(dp(18), dp(4), dp(18), dp(18))
         })
+        root.addView(label("Contact Developer", 18, ink, true).apply {
+            setPadding(dp(18), dp(10), dp(18), dp(10))
+        })
+        root.addView(contactButton("f", "Facebook", Color.rgb(24, 119, 242),
+            "https://www.facebook.com/61561645647195"))
+        root.addView(contactButton("➤", "Telegram", Color.rgb(34, 158, 217),
+            "https://t.me/dark_shades1"))
         val logoutButton = actionButton("Log out")
         root.addView(logoutButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
             setMargins(dp(18), dp(12), dp(18), dp(12))
@@ -2368,6 +2375,44 @@ class MainActivity : Activity() {
         root.addView(bottomBar())
     }
 
+
+    private fun contactButton(mark: String, title: String, brandColor: Int, url: String): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), 0, dp(14), 0)
+            background = rounded(surface, 14)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                } catch (_: Exception) {
+                    toast("Cannot open $title.")
+                }
+            }
+        }
+        val logo = TextView(this).apply {
+            text = mark
+            textSize = if (mark == "f") 25f else 20f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(brandColor)
+            }
+        }
+        row.addView(logo, LinearLayout.LayoutParams(dp(36), dp(36)))
+        row.addView(label(title, 15, ink, true).apply {
+            setPadding(dp(12), 0, 0, 0)
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(label("↗", 18, muted, true))
+        row.layoutParams = LinearLayout.LayoutParams(-1, dp(52)).apply {
+            setMargins(dp(18), dp(4), dp(18), dp(6))
+        }
+        return row
+    }
 
     private fun avatarView(url: String, name: String, size: Int): FrameLayout {
         val frame = FrameLayout(this)
