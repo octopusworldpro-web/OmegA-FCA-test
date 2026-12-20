@@ -179,6 +179,14 @@ async function handle(method, payload) {
       return { folder, threads: safeValue(threads || []) };
     }
 
+    case 'searchThreads': {
+      const api = requireContext().api;
+      const query = String(payload.query || '').trim();
+      if (!query) return { threads: [] };
+      if (typeof api.searchForThread !== 'function') throw new Error('Conversation search is not available');
+      const threads = await api.searchForThread(query);
+      return { threads: safeValue(Array.isArray(threads) ? threads : []) };
+    }
     case 'messages': {
       const api = requireContext().api;
       const threadId = String(payload.threadId || '').trim();
