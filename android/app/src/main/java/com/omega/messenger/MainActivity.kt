@@ -1920,7 +1920,7 @@ class MainActivity : Activity() {
         val appliedRanges = mutableSetOf<Pair<Int, Int>>()
         entries.forEach { (userId, rawValue) ->
             val clean = rawValue.removePrefix("@")
-            val variants = listOf(rawValue, "@$clean", clean).filter { it.isNotBlank() }.distinct()
+            val variants = listOf("@$clean", rawValue, clean).filter { it.isNotBlank() }.distinct()
             var found = false
             for (variant in variants) {
                 var from = 0
