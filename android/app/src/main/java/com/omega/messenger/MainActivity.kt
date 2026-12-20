@@ -1438,8 +1438,9 @@ class MainActivity : Activity() {
             val copy = JSONObject(item.toString())
             if (copy.optString("messageID") == targetId) {
                 copy.put("isDeleted", true)
-                copy.put("body", "This message was deleted")
-                copy.put("snippet", "This message was deleted")
+                copy.put("isUnsent", true)
+                copy.put("body", "This message was unsent")
+                copy.put("snippet", "This message was unsent")
                 copy.put("attachments", JSONArray())
                 found = true
             }
@@ -1454,7 +1455,8 @@ class MainActivity : Activity() {
                 .put("senderName", event.optString("senderName").ifBlank { "Facebook user" })
                 .put("type", "message")
                 .put("isDeleted", true)
-                .put("body", "This message was deleted")
+                .put("isUnsent", true)
+                .put("body", "This message was unsent")
                 .put("attachments", JSONArray())
             updated.put(placeholder)
         }
@@ -1555,8 +1557,9 @@ class MainActivity : Activity() {
             val sender = message.optString("senderID")
             val mine = sender.isNotBlank() && sender == sessionUserId
             val deleted = message.optBoolean("isDeleted", false) || message.optBoolean("isUnsent", false)
-            val body = if (deleted) "This message was deleted" else message.optString("body").takeIf { it != "null" }.orEmpty()
-            val text = if (deleted) "This message was deleted" else if (body.isNotBlank()) body else message.optString("snippet").takeIf { it != "null" }.orEmpty()
+            val deletedText = if (message.optBoolean("isUnsent", false)) "This message was unsent" else "This message was deleted"
+            val body = if (deleted) deletedText else message.optString("body").takeIf { it != "null" }.orEmpty()
+            val text = if (deleted) deletedText else if (body.isNotBlank()) body else message.optString("snippet").takeIf { it != "null" }.orEmpty()
             val attachments = if (deleted) JSONArray() else message.optJSONArray("attachments") ?: JSONArray()
             if (message.optString("type") == "event") {
                 val eventText = systemEventText(message)
@@ -1579,7 +1582,7 @@ class MainActivity : Activity() {
             if (text.isBlank() && attachments.length() == 0 && message.optString("type") != "message") continue
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                gravity = if (mine) Gravity.END else Gravity.START
+                gravity = if (singleEmoji) Gravity.CENTER else if (mine) Gravity.END else Gravity.START
                 setPadding(0, dp(4), 0, dp(4))
             }
             if (!mine) row.addView(avatarView(message.optString("senderPhoto"), message.optString("senderName"), 30).apply {
@@ -1712,7 +1715,7 @@ class MainActivity : Activity() {
             val meta = label(if (deleted) "Deleted" else formatTimestamp(message.optString("timestamp")) + "  ·  #" + message.optString("messageID").takeLast(7),
                 9, if (deleted) muted else if (mine) Color.rgb(225, 240, 255) else muted, false)
             bubble.addView(meta.apply { gravity = Gravity.END; setPadding(0, dp(5), 0, 0) })
-            row.addView(bubble, LinearLayout.LayoutParams((resources.displayMetrics.widthPixels * 0.76f).toInt(), -2))
+            row.addView(bubble, LinearLayout.LayoutParams(if (singleEmoji) -2 else (resources.displayMetrics.widthPixels * 0.76f).toInt(), -2))
             var downX = 0f
             var downY = 0f
             bubble.setOnTouchListener { _, event ->
@@ -2205,7 +2208,7 @@ class MainActivity : Activity() {
 
     private fun startUploadProgressPolling(totalBytes: Long) {
         stopUploadProgressPolling()
-        pendingProgressLabel?.text = "Sending: 0 MB / ${formatUploadMegabytes(totalBytes)} MB"
+        pendingProgressLabel?.text = "Sending: 0 KB / ${formatUploadSize(totalBytes)}"
         val task = object : Runnable {
             override fun run() {
                 if (!sendInFlight || pendingAttachment == null) return
@@ -2216,7 +2219,7 @@ class MainActivity : Activity() {
                         val total = progress.optLong("total", totalBytes).coerceAtLeast(1)
                         val shownTotal = if (total > 0) total else totalBytes
                         handler.post {
-                            pendingProgressLabel?.text = "Sending: ${formatUploadMegabytes(loaded.coerceAtMost(shownTotal))} MB / ${formatUploadMegabytes(shownTotal)} MB"
+                            pendingProgressLabel?.text = "Sending: ${formatUploadSize(loaded.coerceAtMost(shownTotal))} / ${formatUploadSize(shownTotal)}"
                         }
                     } catch (_: Exception) { }
                 }
@@ -2233,9 +2236,15 @@ class MainActivity : Activity() {
         pendingProgressLabel = null
     }
 
-    private fun formatUploadMegabytes(bytes: Long): String {
-        val value = bytes.coerceAtLeast(0) / (1024.0 * 1024.0)
-        return String.format(java.util.Locale.US, "%.1f", value).trimEnd('0').trimEnd('.')
+    private fun formatUploadSize(bytes: Long): String {
+        val safeBytes = bytes.coerceAtLeast(0)
+        return if (safeBytes < 1024L * 1024L) {
+            val kb = safeBytes / 1024.0
+            String.format(java.util.Locale.US, "%.1f KB", kb).replace(".0 KB", " KB")
+        } else {
+            val mb = safeBytes / (1024.0 * 1024.0)
+            String.format(java.util.Locale.US, "%.1f MB", mb).replace(".0 MB", " MB")
+        }
     }
 
     private fun showMessengerSheet(title: String, options: List<Triple<String, String, () -> Unit>>) {
@@ -3532,6 +3541,19 @@ class MainActivity : Activity() {
         browserButton("Back") { if (browser.canGoBack()) browser.goBack() }
         browserButton("Forward") { if (browser.canGoForward()) browser.goForward() }
         browserButton("Reload") { browser.reload() }
+        browserButton("Copy Link") {
+            val currentUrl = browser.url.orEmpty()
+            if (currentUrl.startsWith("https://")) {
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("Facebook page link", currentUrl))
+                toast("Page link copied")
+            } else toast("No secure page link to copy")
+        }
+        browserButton("Open in Browser") {
+            val currentUrl = browser.url.orEmpty()
+            if (currentUrl.startsWith("https://")) openExternalInChrome(currentUrl)
+            else toast("No secure page link to open")
+        }
         root.addView(browserActions)
         root.addView(progress, LinearLayout.LayoutParams(-1, dp(3)))
         root.addView(browser, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -3552,9 +3574,7 @@ class MainActivity : Activity() {
 
     private fun openFacebookProfile(userId: String) {
         if (!userId.matches(Regex("^\\d+$"))) { toast("Invalid Facebook profile ID"); return }
-        val appIntent = Intent(Intent.ACTION_VIEW, Uri.parse("fb://profile/$userId")).setPackage("com.facebook.katana")
-        try { startActivity(appIntent) }
-        catch (_: Exception) { openExternalInChrome("https://www.facebook.com/profile.php?id=$userId") }
+        showInAppBrowser("https://www.facebook.com/profile.php?id=$userId", "Facebook Profile")
     }
 
     private fun openExternalInChrome(url: String) {
