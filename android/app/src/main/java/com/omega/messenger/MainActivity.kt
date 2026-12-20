@@ -1297,9 +1297,8 @@ class MainActivity : Activity() {
         }
         val reactionObject = event.optJSONObject("reaction")
         val emoji = event.optString("reactionEmoji").ifBlank { event.optString("emoji") }
-            .ifBlank { event.optString("reaction") }.ifBlank {
-                reactionObject?.optString("emoji").orEmpty().ifBlank { reactionObject?.optString("reaction").orEmpty() }
-            }
+            .ifBlank { reactionObject?.optString("emoji").orEmpty().ifBlank { reactionObject?.optString("reaction").orEmpty() } }
+            .ifBlank { event.optString("reaction").takeIf { !it.startsWith("{") }.orEmpty() }
         if (targetId.isBlank() || emoji.isBlank()) return
         val actorId = event.optString("actorID").ifBlank { event.optString("userID") }
             .ifBlank { event.optString("senderID") }
