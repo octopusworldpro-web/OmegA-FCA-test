@@ -450,8 +450,9 @@ async function singleUpload(params: {
   ua: string;
   tokens: UploadTokens;
   retries?: number;
+  onProgress?: (loaded: number, total: number) => void;
 }): Promise<Loose> {
-  const { http, urlBase, file, ua, tokens, retries = 2 } = params;
+  const { http, urlBase, file, ua, tokens, retries = 2, onProgress } = params;
 
   for (let attempt = 0; attempt <= retries; attempt++) {
     const form = new FormData();
@@ -503,7 +504,14 @@ async function singleUpload(params: {
         headers,
         timeout: 120000,
         maxContentLength: Infinity,
-        maxBodyLength: Infinity
+        maxBodyLength: Infinity,
+        onUploadProgress: (event: { loaded?: number; total?: number }) => {
+          const total = Number(event.total || 0);
+          const loaded = Number(event.loaded || 0);
+          if (total > 0 && Number.isFinite(loaded)) {
+            onProgress?.(Math.min(loaded, total), total);
+          }
+        }
       });
 
       if (response?.status >= 500) {
@@ -708,7 +716,8 @@ export function createAttachmentUploadTransport(deps: UploadAttachmentTransportD
           urlBase: baseUrl,
           file: normalizedInputs[0],
           ua,
-          tokens
+          tokens,
+          onProgress: options.onProgress
         });
 
         const checkpointError = createCheckpointError(response);
@@ -747,7 +756,8 @@ export function createAttachmentUploadTransport(deps: UploadAttachmentTransportD
             urlBase: baseUrl,
             file,
             ua,
-            tokens
+            tokens,
+            onProgress: options.onProgress
           })
         )
       );
