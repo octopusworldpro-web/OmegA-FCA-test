@@ -29,6 +29,8 @@ import android.widget.ImageView
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -73,6 +75,7 @@ class MainActivity : Activity() {
     private var composer: EditText? = null
     private var replyToMessageId: String? = null
     private var currentScreen = "loading"
+    private var systemBackCallback: OnBackInvokedCallback? = null
 
     private val eventPoll = object : Runnable {
         override fun run() {
@@ -104,6 +107,13 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= 33) {
+            systemBackCallback = OnBackInvokedCallback { handleBackNavigation() }
+            window.onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                systemBackCallback!!
+            )
+        }
         window.statusBarColor = page
         window.navigationBarColor = page
         window.decorView.systemUiVisibility =
@@ -152,13 +162,17 @@ class MainActivity : Activity() {
 
     @Deprecated("Use system back navigation")
     override fun onBackPressed() {
+        handleBackNavigation()
+    }
+
+    private fun handleBackNavigation() {
         when {
             selectionMode -> exitSelectionMode()
             currentScreen == "conversation" -> showChats(currentFolder)
             currentScreen == "people" || currentScreen == "settings" -> showChats(currentFolder)
             currentScreen == "chats" && currentFolder != "INBOX" -> showChats("INBOX")
             currentScreen == "chats" -> moveTaskToBack(true)
-            else -> super.onBackPressed()
+            else -> finish()
         }
     }
 
@@ -173,6 +187,10 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            systemBackCallback?.let { window.onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
+            systemBackCallback = null
+        }
         polling = false
         handler.removeCallbacks(eventPoll)
         io.shutdown()
