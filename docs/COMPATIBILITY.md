@@ -756,3 +756,12 @@ This section supersedes the earlier E2EE group thread-ID normalization descripti
 - This version/lockfile/changelog/documentation metadata commit requires its own exact-head CI run before release validation.
 - Live Messenger-visible Seen remains unverified. Acceptance must cover normal DM, regular group, E2EE DM, and E2EE group; local transport resolution alone is not proof of Seen.
 - GoatBot source and lockfile remain unchanged. No npm publish, dist-tag update, Git tag/GitHub release, or Railway deployment is included.
+
+
+### Serial investigation — MQTT region header parity — 2026-12-20
+
+- Compared OmegA-FCA `connect-mqtt.ts` with AL-FCA `src/mqtt/listenMqtt.js`. AL-FCA sends the session region in the WebSocket `X-MSGR-Region` request header when present; OmegA-FCA previously included region in the MQTT URL but omitted this matching header.
+- Added safe, validated region-header extraction and forwards `X-MSGR-Region` only for non-empty alphanumeric/hyphen region values. No cookies, session tokens, or message content are logged or changed.
+- Added regression coverage for valid, empty, and header-injection region values.
+- This is a concrete connection-setup parity correction. Existing live logs prove MQTT CONNACK, `/t_ms` sync responses, normal group event receipt, and QoS 1 publish callbacks on Beta 13; they do not prove Facebook applied read state. The region-header difference is not yet confirmed as the sole cause of Messenger-visible Seen failure.
+- Node.js 20/22 CI and fresh live Seen acceptance remain pending. No GoatBot source, npm publication, tag/release, or Railway deployment is changed.
