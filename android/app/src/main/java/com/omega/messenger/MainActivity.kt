@@ -59,10 +59,12 @@ class MainActivity : Activity() {
     private val surface = Color.rgb(35, 35, 37)
     private val separator = Color.rgb(45, 45, 48)
     private val io = Executors.newSingleThreadExecutor()
+    private val eventIo = Executors.newSingleThreadExecutor()
     private val progressIo = Executors.newSingleThreadExecutor()
     private val imageIo = Executors.newFixedThreadPool(3)
     private val handler = Handler(Looper.getMainLooper())
     private val pollInFlight = AtomicBoolean(false)
+    private val threadRefreshInFlight = AtomicBoolean(false)
     private val sessionRestoreStarted = AtomicBoolean(false)
 
     private lateinit var root: LinearLayout
@@ -76,6 +78,7 @@ class MainActivity : Activity() {
     private var threadItems = JSONArray()
     private val notificationEvents = mutableListOf<JSONObject>()
     private var threadListContainer: LinearLayout? = null
+    private var threadRefreshIndicator: TextView? = null
     private var messageListContainer: LinearLayout? = null
     private var messageScroll: ScrollView? = null
     private var searchQuery = ""
@@ -114,44 +117,47 @@ class MainActivity : Activity() {
 
     private val eventPoll = object : Runnable {
         override fun run() {
-            if (!polling) return
-            if (pollInFlight.compareAndSet(false, true)) {
-                io.execute {
-                    try {
-                        val response = FcaBridgeClient.call("events", JSONObject().put("after", latestEventId))
-                        val incoming = response.optJSONArray("events") ?: JSONArray()
-                        val latest = response.optLong("latestId", latestEventId)
-                        handler.post {
-                            latestEventId = maxOf(latestEventId, latest)
-                            if (selectedThreadId.isNotBlank() && currentScreen == "conversation") {
-                                val now = System.currentTimeMillis()
-                                if (now - lastConversationRefreshAt >= 10_000L) {
-                                    lastConversationRefreshAt = now
-                                    refreshMessages(selectedThreadId)
+            if (!polling || !pollInFlight.compareAndSet(false, true)) return
+            eventIo.execute {
+                try {
+                    // Node keeps this request open until MQTT delivers an event. This avoids
+                    // repeatedly fetching message history just to discover new messages.
+                    val response = FcaBridgeClient.call("events", JSONObject().put("after", latestEventId), 25_000)
+                    val incoming = response.optJSONArray("events") ?: JSONArray()
+                    val latest = response.optLong("latestId", latestEventId)
+                    handler.post {
+                        latestEventId = maxOf(latestEventId, latest)
+                        if (incoming.length() > 0) {
+                            val activeMessages = JSONArray()
+                            for (index in 0 until incoming.length()) {
+                                val item = incoming.optJSONObject(index) ?: continue
+                                notificationEvents.add(0, JSONObject(item.toString()))
+                                val event = item.optJSONObject("event") ?: continue
+                                val eventThread = event.optString("threadID").ifBlank { event.optString("threadId") }
+                                if (currentScreen == "conversation" && eventThread == selectedThreadId &&
+                                    (event.optString("type") == "message" || event.optString("type") == "event")) {
+                                    activeMessages.put(JSONObject(event.toString()))
                                 }
                             }
-                            if (incoming.length() > 0) {
-                                for (index in 0 until incoming.length()) {
-                                    val item = incoming.optJSONObject(index) ?: continue
-                                    notificationEvents.add(0, JSONObject(item.toString()))
-                                }
-                                while (notificationEvents.size > 200) notificationEvents.removeAt(notificationEvents.lastIndex)
-                                refreshThreads()
-                                if (selectedThreadId.isNotBlank() && (0 until incoming.length()).any { index ->
-                                    incoming.optJSONObject(index)?.optJSONObject("event")?.optString("threadID") == selectedThreadId
-                                }) refreshMessages(selectedThreadId)
-                                if (!foreground) showIncomingNotifications(incoming)
-                                if (currentScreen == "notifications") showNotifications()
+                            while (notificationEvents.size > 200) notificationEvents.removeAt(notificationEvents.lastIndex)
+                            if (activeMessages.length() > 0) {
+                                currentMessages = mergeMessages(currentMessages, activeMessages)
+                                try { MessageCache.save(this@MainActivity, sessionUserId, selectedThreadId, currentMessages) }
+                                catch (error: Exception) { android.util.Log.w("OmegAMessages", "Live message cache save failed", error) }
+                                renderMessages(currentMessages, scrollToBottom = true)
                             }
+                            refreshThreads()
+                            if (!foreground) showIncomingNotifications(incoming)
+                            if (currentScreen == "notifications") showNotifications()
                         }
-                    } catch (_: Exception) {
-                        // A temporary local bridge interruption is retried on the next poll.
-                    } finally {
-                        pollInFlight.set(false)
                     }
+                } catch (_: Exception) {
+                    // Reconnect immediately; the next long-poll waits for the next MQTT event.
+                } finally {
+                    pollInFlight.set(false)
+                    if (polling) handler.post(this)
                 }
             }
-            handler.postDelayed(this, 2500)
         }
     }
 
@@ -243,6 +249,7 @@ class MainActivity : Activity() {
         polling = false
         handler.removeCallbacks(eventPoll)
         io.shutdown()
+        eventIo.shutdown()
         imageIo.shutdown()
         progressIo.shutdown()
         super.onDestroy()
@@ -546,6 +553,13 @@ class MainActivity : Activity() {
         }
         root.addView(folders)
 
+        threadRefreshIndicator = label("↓  Pull down to refresh", 11, muted, false).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(4), 0, dp(4))
+            visibility = View.GONE
+        }
+        root.addView(threadRefreshIndicator)
+
         val listHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -576,9 +590,33 @@ class MainActivity : Activity() {
         listHeader.addView(markAll, LinearLayout.LayoutParams(-2, dp(36)))
         root.addView(listHeader)
 
+        var pullStartY = 0f
+        var pullTriggered = false
         val scroll = ScrollView(this).apply {
             isFillViewport = true
             overScrollMode = View.OVER_SCROLL_NEVER
+            setOnTouchListener { view, event ->
+                when (event.actionMasked) {
+                    android.view.MotionEvent.ACTION_DOWN -> {
+                        pullStartY = event.y
+                        pullTriggered = false
+                    }
+                    android.view.MotionEvent.ACTION_UP -> {
+                        val distance = event.y - pullStartY
+                        if (!pullTriggered && scrollY == 0 && distance > dp(76)) {
+                            pullTriggered = true
+                            threadRefreshIndicator?.apply {
+                                text = "⟳  Updating messages…"
+                                visibility = View.VISIBLE
+                            }
+                            refreshThreads {
+                                threadRefreshIndicator?.visibility = View.GONE
+                            }
+                        }
+                    }
+                }
+                false
+            }
         }
         threadListContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -594,8 +632,11 @@ class MainActivity : Activity() {
         refreshThreads()
     }
 
-    private fun refreshThreads() {
-        if (sessionUserId.isBlank()) return
+    private fun refreshThreads(onComplete: (() -> Unit)? = null) {
+        if (sessionUserId.isBlank() || !threadRefreshInFlight.compareAndSet(false, true)) {
+            onComplete?.invoke()
+            return
+        }
         val requestedFolder = currentFolder
         val requestedUser = sessionUserId
         io.execute {
@@ -604,15 +645,20 @@ class MainActivity : Activity() {
                 val items = result.optJSONArray("threads") ?: JSONArray()
                 ThreadCache.save(this, requestedUser, requestedFolder, items)
                 handler.post {
-                    if (sessionUserId != requestedUser || currentScreen != "chats" || currentFolder != requestedFolder) return@post
-                    threadItems = items
-                    renderThreadRows()
+                    if (sessionUserId == requestedUser && currentScreen == "chats" && currentFolder == requestedFolder) {
+                        threadItems = items
+                        renderThreadRows()
+                    }
+                    threadRefreshInFlight.set(false)
+                    onComplete?.invoke()
                 }
             } catch (error: Exception) {
                 handler.post {
                     if (currentScreen == "chats" && currentFolder == requestedFolder && threadItems.length() == 0) {
                         toast("Could not load conversations: ${safeMessage(error)}")
                     }
+                    threadRefreshInFlight.set(false)
+                    onComplete?.invoke()
                 }
             }
         }
@@ -1380,8 +1426,8 @@ class MainActivity : Activity() {
                 handler.post {
                     stopUploadProgressPolling()
                     stopUploadForegroundService()
-                    pendingSendView?.let { messageListContainer?.removeView(it) }
-                    pendingSendView = null
+                    pendingProgressLabel?.text = "Sent"
+                    // Keep the optimistic bubble visible until the server history confirms it.
                     // Do not clear a newer attachment selected while this upload was running.
                     if (pendingAttachment == attachmentUri) {
                         pendingAttachment = null
@@ -1395,7 +1441,10 @@ class MainActivity : Activity() {
                     sendButton?.text = "➤"
                     sendStatus?.text = "Sent"
                     sendInFlight = false
-                    refreshMessages(threadId)
+                    refreshMessages(threadId) {
+                        pendingSendView?.let { messageListContainer?.removeView(it) }
+                        pendingSendView = null
+                    }
                     refreshThreads()
                 }
             } catch (error: Exception) {
@@ -1712,7 +1761,7 @@ class MainActivity : Activity() {
         if (polling) return
         polling = true
         handler.removeCallbacks(eventPoll)
-        handler.postDelayed(eventPoll, 1500)
+        handler.post(eventPoll)
     }
 
     private fun showIncomingNotifications(items: JSONArray) {
