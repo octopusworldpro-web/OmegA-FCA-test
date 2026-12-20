@@ -659,7 +659,7 @@ class MainActivity : Activity() {
         }
         scroll.addView(messageListContainer)
         if (currentMessages.length() > 0) renderMessages(currentMessages, scrollToBottom = true)
-        else messageListContainer?.addView(label("Loading messages…", 13, muted, false).apply { setPadding(dp(8), dp(20), dp(8), dp(20)) })
+        else messageListContainer?.addView(messageLoadingRow("Loading messages…"))
         messageScroll = scroll
         scroll.setOnScrollChangeListener { _, _, scrollY, _, _ ->
             if (scrollY <= dp(72) && currentScreen == "conversation" && !loadingOlderMessages && hasMoreMessages) {
@@ -766,10 +766,7 @@ class MainActivity : Activity() {
         if (before <= 0L) { hasMoreMessages = false; return }
         loadingOlderMessages = true
         val container = messageListContainer ?: run { loadingOlderMessages = false; return }
-        val indicator = label("Loading older messages…", 11, muted, false).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, dp(8), 0, dp(8))
-        }
+        val indicator = messageLoadingRow("Loading older messages…")
         container.addView(indicator, 0)
         val oldHeight = container.height
         val oldScrollY = messageScroll?.scrollY ?: 0
@@ -825,6 +822,21 @@ class MainActivity : Activity() {
         val out = JSONArray()
         byId.values.sortedBy { it.optLong("timestamp", 0L) }.forEach { out.put(it) }
         return out
+    }
+
+    private fun messageLoadingRow(text: String): View {
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            addView(ProgressBar(this@MainActivity).apply {
+                isIndeterminate = true
+                indeterminateDrawable?.setTint(blue)
+            }, LinearLayout.LayoutParams(dp(18), dp(18)))
+            addView(label(text, 12, muted, false).apply {
+                setPadding(dp(10), 0, 0, 0)
+            })
+        }
     }
 
     private fun renderMessages(messages: JSONArray, scrollToBottom: Boolean = true) {
