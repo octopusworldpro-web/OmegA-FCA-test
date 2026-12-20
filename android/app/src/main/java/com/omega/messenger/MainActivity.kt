@@ -661,6 +661,11 @@ class MainActivity : Activity() {
         if (currentMessages.length() > 0) renderMessages(currentMessages, scrollToBottom = true)
         else messageListContainer?.addView(messageLoadingRow("Loading messages…"))
         messageScroll = scroll
+        // The first cached render can happen before messageScroll is assigned.
+        // Always position the newly attached conversation at the newest message.
+        if (currentMessages.length() > 0) {
+            scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+        }
         scroll.setOnScrollChangeListener { _, _, scrollY, _, _ ->
             if (scrollY <= dp(72) && currentScreen == "conversation" && !loadingOlderMessages && hasMoreMessages) {
                 loadOlderMessages(threadId)
@@ -961,6 +966,8 @@ class MainActivity : Activity() {
         val threadId = selectedThreadId
         val body = composer?.text?.toString().orEmpty()
         val attachmentUri = pendingAttachment
+        val attachmentName = pendingAttachmentName
+        val originalImage = sendOriginalImage
         if ((body.isBlank() && attachmentUri == null) || sendInFlight) return
         sendInFlight = true
         uploadCancelRequested = false
@@ -977,7 +984,7 @@ class MainActivity : Activity() {
             setPadding(dp(12), dp(7), dp(12), dp(7))
             background = rounded(blue, 18)
         }
-        val pendingText = body.ifBlank { pendingAttachmentName.ifBlank { "Attachment" } }
+        val pendingText = body.ifBlank { attachmentName.ifBlank { "Attachment" } }
         pending.addView(label(pendingText, 15, Color.WHITE, false))
         pendingProgressLabel = label(
             if (attachmentUri != null) "Sending: 0 MB / 0 MB" else "Sending…",
@@ -1027,7 +1034,7 @@ class MainActivity : Activity() {
                         if (cursor.moveToFirst()) cursor.getString(0) else null
                     } ?: "attachment.bin"
                     val originalType = contentResolver.getType(attachmentUri) ?: "application/octet-stream"
-                    val optimizedImage = if (sendOriginalImage) null else optimizeImageAttachment(attachmentUri, originalType)
+                    val optimizedImage = if (originalImage) null else optimizeImageAttachment(attachmentUri, originalType)
                     val bytes = optimizedImage?.first ?: (contentResolver.openInputStream(attachmentUri)?.use { input ->
                         val buffer = ByteArray(8192)
                         val output = java.io.ByteArrayOutputStream()
@@ -1059,9 +1066,13 @@ class MainActivity : Activity() {
                     stopUploadForegroundService()
                     pendingSendView?.let { messageListContainer?.removeView(it) }
                     pendingSendView = null
-                    pendingAttachment = null
-                    pendingAttachmentName = ""
-                    renderAttachmentPreview()
+                    // Do not clear a newer attachment selected while this upload was running.
+                    if (pendingAttachment == attachmentUri) {
+                        pendingAttachment = null
+                        pendingAttachmentName = ""
+                        sendOriginalImage = false
+                        renderAttachmentPreview()
+                    }
                     replyToMessageId = null
                     composer?.isEnabled = true
                     sendButton?.isEnabled = true
