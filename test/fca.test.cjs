@@ -1092,6 +1092,38 @@ test("sendMessage preserves text and reply metadata with monotonic request/task 
   }
 });
 
+test("sendMessage serializes native @everyone thread mentions with attachments", async () => {
+  const { EventEmitter } = require("events");
+  const client = new EventEmitter();
+  let sent;
+  client.publish = (_topic, raw, _options, callback) => {
+    callback();
+    sent = JSON.parse(raw);
+    queueMicrotask(() => client.emit("message", "/ls_resp", Buffer.from(JSON.stringify({
+      request_id: sent.request_id, payload: {}
+    }))));
+  };
+  const send = fca.createSendMessageCommand({
+    ctx: { mqttClient: client },
+    uploadAttachment: async () => [],
+    generateOfflineThreadingID: () => "everyone-offline-id",
+    isReadableStream: () => false
+  });
+  await send({
+    body: "Hi @everyone",
+    mentions: [{ id: "987654321", tag: "@everyone", fromIndex: 3, type: "t" }],
+    attachment: ["image", "already-uploaded-123"]
+  }, "987654321");
+  const task = JSON.parse(JSON.parse(sent.payload).tasks[0].payload);
+  assert.deepEqual(task.attachment_fbids, ["already-uploaded-123"]);
+  assert.deepEqual(task.mention_data, {
+    mention_ids: "987654321",
+    mention_offsets: "4",
+    mention_lengths: "8",
+    mention_types: "t"
+  });
+});
+
 test("sendMessage accepts replyToMessage from the payload object", async () => {
   const { EventEmitter } = require("events");
   const client = new EventEmitter();
