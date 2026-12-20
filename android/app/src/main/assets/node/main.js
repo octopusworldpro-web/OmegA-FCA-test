@@ -240,7 +240,7 @@ async function handle(method, payload) {
         const targetThreadId = String(payload.targetThreadId || '').trim();
         if (!targetThreadId) throw new Error('Choose a destination conversation');
         if (typeof api.forwardAttachment !== 'function') throw new Error('Message forwarding is not available');
-        if (typeof api.forwardAttachment !== 'function') throw new Error('Message forwarding is not available');
+        await api.forwardAttachment(targetThreadId, messageId);
       } else if (action === 'pin' || action === 'unpin') {
         if (typeof api.pinMessage !== 'function') throw new Error('Message pinning is not available');
         await api.pinMessage(action === 'pin', messageId, threadId);
