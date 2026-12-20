@@ -104,6 +104,7 @@ export type UploadAttachmentInput = StreamAttachment | string | UploadAttachment
 export interface UploadAttachmentOptions {
   concurrency?: number;
   mode?: "single" | "parallel";
+  onProgress?: (loaded: number, total: number) => void;
 }
 
 export type UploadAttachmentMetadata = Record<string, string | number> & {
