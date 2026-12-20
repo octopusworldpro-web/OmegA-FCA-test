@@ -667,8 +667,8 @@ class MainActivity : Activity() {
         composer = EditText(this).apply {
             hint = "Message"
             textSize = 16f
-            setTextColor(ink)
-            setHintTextColor(muted)
+            setTextColor(Color.rgb(35, 35, 37))
+            setHintTextColor(Color.rgb(125, 125, 132))
             background = rounded(Color.rgb(242, 244, 248), 22)
             setPadding(dp(14), dp(8), dp(14), dp(8))
             minLines = 1
