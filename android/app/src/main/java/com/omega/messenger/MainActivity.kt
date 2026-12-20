@@ -248,6 +248,7 @@ class MainActivity : Activity() {
                 showLogin(null)
             }
             currentScreen == "conversation" -> showChats(currentFolder)
+            currentScreen == "debug-logs" -> showSettings()
             currentScreen == "people" || currentScreen == "settings" || currentScreen == "notifications" || currentScreen == "saved" -> showChats(currentFolder)
             currentScreen == "chats" && currentFolder != "INBOX" -> showChats("INBOX")
             currentScreen == "chats" -> moveTaskToBack(true)
@@ -3008,6 +3009,14 @@ class MainActivity : Activity() {
         root.addView(label("End-to-end encryption is not yet integrated into this Android build.", 13, muted, false).apply {
             setPadding(dp(18), dp(4), dp(18), dp(18))
         })
+        root.addView(label("Diagnostics", 18, ink, true).apply {
+            setPadding(dp(18), dp(10), dp(18), dp(8))
+        })
+        val logsButton = actionButton("Open Debug Logs")
+        root.addView(logsButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
+            setMargins(dp(18), dp(2), dp(18), dp(14))
+        })
+        logsButton.setOnClickListener { showDebugLogs() }
         root.addView(label("Contact Developer", 18, ink, true).apply {
             setPadding(dp(18), dp(10), dp(18), dp(10))
         })
@@ -3023,6 +3032,80 @@ class MainActivity : Activity() {
         root.addView(bottomBar())
     }
 
+
+    private fun showDebugLogs() {
+        currentScreen = "debug-logs"
+        root.removeAllViews()
+        root.addView(header("Debug Logs", "‹") { showSettings() })
+        root.addView(label("Private on-device diagnostics. Credentials and request payloads are not intentionally recorded.", 12, muted, false).apply {
+            setPadding(dp(18), dp(2), dp(18), dp(10))
+        })
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(12), dp(4), dp(12), dp(8))
+        }
+        fun smallAction(title: String, action: () -> Unit): Button {
+            val button = actionButton(title)
+            button.textSize = 12f
+            button.setOnClickListener { action() }
+            actions.addView(button, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                setMargins(dp(4), 0, dp(4), 0)
+            })
+            return button
+        }
+        val logText = label("", 11, ink, false).apply {
+            typeface = Typeface.MONOSPACE
+            setTextIsSelectable(true)
+            setPadding(dp(12), dp(10), dp(12), dp(16))
+        }
+        fun refresh() {
+            val content = AppDebugLog.read(this)
+            logText.text = if (content.isBlank()) "No diagnostic entries yet. Reproduce the issue, then refresh." else content
+        }
+        smallAction("Refresh") { refresh() }
+        smallAction("Copy") {
+            val content = AppDebugLog.read(this)
+            if (content.isBlank()) toast("No logs to copy.")
+            else {
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("OmegA Debug Logs", content))
+                toast("Logs copied")
+            }
+        }
+        smallAction("Share") {
+            val content = AppDebugLog.read(this)
+            if (content.isBlank()) toast("No logs to share.")
+            else {
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "OmegA Messenger Debug Logs")
+                    putExtra(Intent.EXTRA_TEXT, content)
+                }
+                startActivity(Intent.createChooser(intent, "Share diagnostic logs"))
+            }
+        }
+        val clearButton = actionButton("Clear Logs")
+        clearButton.textSize = 12f
+        clearButton.setOnClickListener {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Clear diagnostic logs?")
+                .setMessage("This only clears the local debug log. It does not delete messages or account data.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Clear") { _, _ ->
+                    AppDebugLog.clear(this)
+                    refresh()
+                    toast("Diagnostic logs cleared")
+                }.show()
+        }
+        actions.addView(clearButton, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+            setMargins(dp(4), 0, dp(4), 0)
+        })
+        root.addView(actions)
+        val scroll = ScrollView(this)
+        scroll.addView(logText)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        refresh()
+    }
 
     private fun contactButton(mark: String, title: String, brandColor: Int, url: String): View {
         val row = LinearLayout(this).apply {
