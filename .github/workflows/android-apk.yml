@@ -11,6 +11,7 @@ on:
       - "package-lock.json"
       - "scripts/**"
       - ".github/workflows/android-apk.yml"
+      - ".github/workflows/android-release.yml"
 
 permissions:
   contents: write
@@ -106,27 +107,17 @@ jobs:
           test -s android/app/omega-release.jks
           keytool -list -keystore android/app/omega-release.jks -storepass "$ANDROID_SIGNING_PASSWORD" -alias omega-messenger >/dev/null
 
-      - name: Select beta or stable release version
+      - name: Select beta build version
         id: version
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            VERSION_NAME="${GITHUB_REF#refs/tags/v}"
-            BUILD_TASK="assembleRelease"
-            APK_DIR="android/app/build/outputs/apk/release"
-            CHANNEL="stable"
-          else
-            VERSION_NAME="0.1.0-beta.${GITHUB_RUN_NUMBER}"
-            BUILD_TASK="assembleDebug"
-            APK_DIR="android/app/build/outputs/apk/debug"
-            CHANNEL="beta"
-          fi
+          VERSION_NAME="0.1.0-beta.${GITHUB_RUN_NUMBER}"
           echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
-          echo "build_task=$BUILD_TASK" >> "$GITHUB_OUTPUT"
-          echo "apk_dir=$APK_DIR" >> "$GITHUB_OUTPUT"
-          echo "channel=$CHANNEL" >> "$GITHUB_OUTPUT"
-          echo "Building $CHANNEL version $VERSION_NAME"
+          echo "build_task=assembleDebug" >> "$GITHUB_OUTPUT"
+          echo "apk_dir=android/app/build/outputs/apk/debug" >> "$GITHUB_OUTPUT"
+          echo "channel=beta" >> "$GITHUB_OUTPUT"
+          echo "Building beta version $VERSION_NAME"
 
       - name: Build APK with persistent signature
         working-directory: android
