@@ -1534,9 +1534,15 @@ class MainActivity : Activity() {
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(0, dp(7), 0, dp(7))
+            setPadding(dp(4), dp(5), dp(4), dp(5))
             elevation = dp(12).toFloat()
             setBackgroundColor(Color.BLACK)
+            // Explicit full-width layout prevents weighted tabs from collapsing
+            // into content-sized columns on different Android display densities.
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(64)
+            )
         }
         val items = listOf("Chats", "People", "Notifications", "Settings")
         val icons = listOf("▣", "♙", "♢", "⚙")
@@ -1554,7 +1560,8 @@ class MainActivity : Activity() {
                 isClickable = true
                 isFocusable = true
                 contentDescription = item
-                setPadding(0, dp(3), 0, dp(3))
+                minimumWidth = 0
+                setPadding(dp(2), dp(3), dp(2), dp(3))
                 background = selectableBackground()
                 setOnClickListener {
                     when (item) {
@@ -1565,8 +1572,17 @@ class MainActivity : Activity() {
                     }
                 }
             }
-            col.addView(label(icons[index], 22, if (selected) blue else muted, selected))
-            col.addView(label(item, 10, if (selected) blue else muted, selected))
+            col.addView(label(icons[index], 22, if (selected) blue else muted, selected).apply {
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+            }, LinearLayout.LayoutParams(-1, dp(29)))
+            col.addView(label(item, 10, if (selected) blue else muted, selected).apply {
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+                maxLines = 1
+                setSingleLine(true)
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(-1, dp(18)))
             bar.addView(col, LinearLayout.LayoutParams(0, dp(52), 1f))
         }
         return bar
