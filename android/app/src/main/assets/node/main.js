@@ -12,6 +12,7 @@ if (!statusPath) throw new Error('OMEGA_RUNTIME_STATUS_PATH was not provided by 
 
 const bridgeToken = crypto.randomBytes(32).toString('hex');
 const events = [];
+const eventWaiters = new Set();
 let eventSequence = 0;
 let activeContext = null;
 let uploadProgress = null;
@@ -44,6 +45,7 @@ function enqueueEvent(event) {
     events.push({ id: ++eventSequence, event: { type: 'error', message: 'An event could not be serialized' } });
   }
   if (events.length > 500) events.splice(0, events.length - 500);
+  for (const wake of [...eventWaiters]) wake();
 }
 
 function requireContext() {
@@ -465,10 +467,26 @@ async function handle(method, payload) {
     case 'events': {
       requireContext();
       const after = Math.max(0, Number(payload.after) || 0);
-      return {
+      const collect = () => ({
         latestId: eventSequence,
         events: events.filter((item) => item.id > after)
-      };
+      });
+      const available = collect();
+      if (available.events.length) return available;
+      // Hold one authenticated bridge request open. MQTT wakes it immediately,
+      // so Android does not have to poll history or wait for a fixed interval.
+      return await new Promise((resolve) => {
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          eventWaiters.delete(finish);
+          resolve(collect());
+        };
+        const timer = setTimeout(finish, 20_000);
+        eventWaiters.add(finish);
+      });
     }
 
     case 'logout':
