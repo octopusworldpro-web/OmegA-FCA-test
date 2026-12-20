@@ -1743,6 +1743,11 @@ class MainActivity : Activity() {
         java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(java.util.Date(millis))
     } catch (_: Exception) { "" }
 
+    private fun selectableBackground(): android.graphics.drawable.Drawable? {
+        val out = android.util.TypedValue()
+        theme.resolveAttribute(android.R.attr.selectableItemBackground, out, true)
+        return if (out.resourceId != 0) getDrawable(out.resourceId) else null
+    }
     private fun actionButton(text: String): Button = Button(this).apply {
         this.text = text
         textSize = 14f
