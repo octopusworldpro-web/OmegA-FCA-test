@@ -5,12 +5,12 @@ plugins {
 
 android {
     namespace = "com.omega.messenger"
-    compileSdk = 35
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.omega.messenger"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 37
         versionCode = 1
         versionName = "0.1.0-alpha.1"
         ndk {
