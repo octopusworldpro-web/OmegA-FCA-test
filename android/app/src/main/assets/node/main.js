@@ -231,8 +231,8 @@ async function handle(method, payload) {
       } else if (action === 'forward') {
         const targetThreadId = String(payload.targetThreadId || '').trim();
         if (!targetThreadId) throw new Error('Choose a destination conversation');
-        if (typeof api.forwardMessage !== 'function') throw new Error('Message forwarding is not available');
-        await api.forwardMessage(messageId, targetThreadId);
+        if (typeof api.forwardAttachment !== 'function') throw new Error('Message forwarding is not available');
+        if (typeof api.forwardAttachment !== 'function') throw new Error('Message forwarding is not available');
       } else if (action === 'pin' || action === 'unpin') {
         if (typeof api.pinMessage !== 'function') throw new Error('Message pinning is not available');
         await api.pinMessage(action === 'pin', messageId, threadId);
@@ -314,7 +314,7 @@ async function handle(method, payload) {
       const api = requireContext().api;
       const query = String(payload.query || '').trim();
       if (!query) throw new Error('Enter a Facebook name or user ID');
-      if (/^\\d+$/.test(query)) return { users: [{ userID: query, name: query }] };
+      if (/^\d+$/.test(query)) return { users: [{ userID: query, name: query }] };
       if (typeof api.getUserID !== 'function') throw new Error('User search is not available');
       const users = await api.getUserID(query);
       return { users: safeValue(users || []) };
