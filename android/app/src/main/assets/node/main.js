@@ -219,8 +219,8 @@ async function handle(method, payload) {
         if (typeof api.deleteMessage !== 'function') throw new Error('Delete message is not available');
         await api.deleteMessage(messageIds.length ? messageIds : messageId);
       } else if (action === 'unsend') {
-        if (typeof api.unsendMessageMqtt === 'function') await api.unsendMessageMqtt(messageId, threadId);
-        else if (typeof api.unsendMessage === 'function') await api.unsendMessage(messageId);
+        if (typeof api.unsendMessage === 'function') await api.unsendMessage(messageId, threadId);
+        else if (typeof api.unsendMessageMqtt === 'function') await api.unsendMessageMqtt(messageId, threadId);
         else throw new Error('Unsend is not available');
       } else if (action === 'edit') {
         if (typeof api.editMessage !== 'function') throw new Error('Edit message is not available');
