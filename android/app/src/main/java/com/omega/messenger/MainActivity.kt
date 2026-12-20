@@ -1004,8 +1004,9 @@ class MainActivity : Activity() {
     }
 
     private fun showThreadColorDialog() {
-        val colors = arrayOf("Default", "Blue", "Purple", "Pink", "Red", "Orange", "Green")
-        val ids = arrayOf("196241301102133", "196241301102133", "169463077092846", "244 132 156", "212 76 76", "255 138 0", "0 168 96")
+        // IDs are taken from this FCA build's THREAD_COLORS map.
+        val colors = arrayOf("Messenger Blue", "Viking", "Golden Poppy", "Radical Red", "Shocking", "Free Speech Green", "Pumpkin", "Light Coral", "Medium Slate Blue", "Deep Sky Blue", "Brilliant Rose")
+        val ids = arrayOf("196241301102133", "1928399724138152", "174636906462322", "2129984390566328", "2058653964378557", "2136751179887052", "175615189761153", "980963458735625", "234137870477637", "2442142322678320", "169463077092846")
         android.app.AlertDialog.Builder(this).setTitle("Chat color")
             .setItems(colors) { _, index ->
                 runThreadAction("color", JSONObject().put("color", ids[index]))
