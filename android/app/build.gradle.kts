@@ -12,7 +12,7 @@ android {
         minSdk = 30
         targetSdk = 35
         versionCode = providers.gradleProperty("APP_VERSION_CODE").orElse("1").get().toInt()
-        versionName = "0.1.0-alpha.1"
+        versionName = providers.gradleProperty("APP_VERSION_NAME").orElse("0.1.0-beta.1").get()
         externalNativeBuild {
             cmake {
                 cppFlags += listOf("-std=c++20")
