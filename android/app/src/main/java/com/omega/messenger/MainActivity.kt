@@ -939,6 +939,70 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun systemEventText(message: JSONObject): String {
+        fun value(obj: JSONObject?, vararg keys: String): String {
+            if (obj == null) return ""
+            for (key in keys) {
+                val candidate = obj.optString(key).trim()
+                if (candidate.isNotBlank() && candidate != "null") return candidate
+            }
+            return ""
+        }
+        val data = message.optJSONObject("logMessageData")
+        val rawType = value(message, "logMessageType", "eventType").lowercase()
+        val serverText = value(message, "logMessageBody", "adminText", "snippet")
+        if (serverText.isNotBlank()) return serverText
+        val actor = value(message, "authorName", "senderName", "actorName").ifBlank { "Someone" }
+        val name = value(data, "name", "threadName", "title", "nickname", "newNickname")
+        val target = value(data, "participantName", "userName", "targetName", "leftParticipantName")
+        val added = data?.optJSONArray("addedParticipants")
+        val addedNames = if (added != null) (0 until added.length()).mapNotNull { i ->
+            val item = added.opt(i)
+            when (item) {
+                is JSONObject -> value(item, "name", "fullName", "userName", "id", "userID")
+                is String, is Number -> item.toString()
+                else -> null
+            }
+        }.filter { it.isNotBlank() }.joinToString(", ") else ""
+        return when {
+            rawType.contains("subscribe") || rawType.contains("participant_added") ->
+                if (addedNames.isNotBlank()) "$addedNames joined the group" else "A member joined the group"
+            rawType.contains("unsubscribe") || rawType.contains("participant_left") ->
+                (target.ifBlank { value(data, "leftParticipantFbId", "userID", "participantID") })
+                    .let { if (it.isNotBlank()) "$it left the group" else "A member left the group" }
+            rawType.contains("thread-name") || rawType.contains("thread_name") ->
+                if (name.isNotBlank()) "$actor changed the group name to $name" else "$actor changed the group name"
+            rawType.contains("thread-image") || rawType.contains("thread_image") ->
+                "$actor changed the group photo"
+            rawType.contains("thread-color") || rawType.contains("thread_theme") ->
+                "$actor changed the chat theme"
+            rawType.contains("thread-icon") || rawType.contains("thread_icon") ->
+                "$actor changed the group emoji"
+            rawType.contains("user-nickname") || rawType.contains("nickname") ->
+                if (name.isNotBlank()) "$actor changed a nickname to $name" else "$actor changed a nickname"
+            rawType.contains("thread-admins") || rawType.contains("admins") ->
+                "$actor updated group admins"
+            rawType.contains("thread-poll") || rawType.contains("group_poll") ->
+                "$actor created or updated a poll"
+            rawType.contains("thread-call") || rawType.contains("call_log") ->
+                "Group call activity"
+            rawType.contains("thread-pinned") || rawType.contains("pin_messages") ->
+                "$actor pinned a message"
+            rawType.contains("unpin-message") || rawType.contains("unpin_messages") ->
+                "$actor unpinned a message"
+            rawType.contains("approval-queue") || rawType.contains("approval_mode") ->
+                "$actor updated group member approval settings"
+            rawType.contains("link-status") || rawType.contains("group_link") ->
+                "$actor updated the group link settings"
+            rawType.contains("magic-words") || rawType.contains("magic_words") ->
+                "$actor updated group settings"
+            rawType.contains("user-location") ->
+                "Location shared"
+            rawType.isNotBlank() -> "Group activity"
+            else -> "Conversation activity"
+        }
+    }
+
     private fun renderMessages(messages: JSONArray, scrollToBottom: Boolean = true) {
         currentMessages = messages
         val container = messageListContainer ?: return
@@ -956,22 +1020,21 @@ class MainActivity : Activity() {
             val text = if (body.isNotBlank()) body else message.optString("snippet").takeIf { it != "null" }.orEmpty()
             val attachments = message.optJSONArray("attachments") ?: JSONArray()
             if (message.optString("type") == "event") {
-                if (text.isNotBlank()) {
-                    val eventRow = LinearLayout(this).apply {
-                        orientation = LinearLayout.HORIZONTAL
-                        gravity = Gravity.CENTER
-                        setPadding(dp(20), dp(9), dp(20), dp(9))
-                    }
-                    eventRow.addView(TextView(this).apply {
-                        this.text = text
-                        textSize = 12f
-                        setTextColor(Color.rgb(165, 165, 170))
-                        gravity = Gravity.CENTER
-                        setLineSpacing(dp(2).toFloat(), 1f)
-                        maxWidth = (resources.displayMetrics.widthPixels * 0.82f).toInt()
-                    })
-                    container.addView(eventRow)
+                val eventText = systemEventText(message)
+                val eventRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER
+                    setPadding(dp(20), dp(9), dp(20), dp(9))
                 }
+                eventRow.addView(TextView(this).apply {
+                    this.text = eventText
+                    textSize = 12f
+                    setTextColor(Color.rgb(165, 165, 170))
+                    gravity = Gravity.CENTER
+                    setLineSpacing(dp(2).toFloat(), 1f)
+                    maxWidth = (resources.displayMetrics.widthPixels * 0.82f).toInt()
+                })
+                container.addView(eventRow)
                 continue
             }
             if (text.isBlank() && attachments.length() == 0 && message.optString("type") != "message") continue
