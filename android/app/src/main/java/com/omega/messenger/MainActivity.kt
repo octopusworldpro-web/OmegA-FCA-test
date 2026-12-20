@@ -253,9 +253,6 @@ class MainActivity : Activity() {
                 val browser = inAppWebView
                 if (browser?.canGoBack() == true) browser.goBack()
                 else {
-                    browser?.stopLoading()
-                    browser?.destroy()
-                    inAppWebView = null
                     showSettings()
                 }
             }
@@ -1894,7 +1891,7 @@ class MainActivity : Activity() {
                             if (userId == selectedThreadId) {
                                 showConversationInfo(findThread(selectedThreadId))
                             } else if (userId.matches(Regex("^\\d+$"))) {
-                                showInAppBrowser("https://www.facebook.com/profile.php?id=$userId", "Facebook profile")
+                                openFacebookProfile(userId)
                             }
                         }
                         override fun updateDrawState(ds: android.text.TextPaint) {
@@ -2189,50 +2186,140 @@ class MainActivity : Activity() {
         return String.format(java.util.Locale.US, "%.1f", value).trimEnd('0').trimEnd('.')
     }
 
+    private fun showMessengerSheet(title: String, options: List<Triple<String, String, () -> Unit>>) {
+        val dialog = android.app.Dialog(this)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(12), dp(18), dp(20))
+            background = GradientDrawable().apply {
+                setColor(if (themeMode == "LIGHT") Color.WHITE else Color.rgb(28, 28, 30))
+                cornerRadii = floatArrayOf(dp(22).toFloat(), dp(22).toFloat(), dp(22).toFloat(), dp(22).toFloat(), 0f, 0f, 0f, 0f)
+            }
+        }
+        val handle = View(this).apply {
+            background = rounded(if (themeMode == "LIGHT") Color.rgb(205, 208, 214) else Color.rgb(95, 95, 100), 4)
+        }
+        content.addView(handle, LinearLayout.LayoutParams(dp(38), dp(4)).apply { gravity = Gravity.CENTER; bottomMargin = dp(12) })
+        content.addView(label(title, 18, ink, true).apply { setPadding(dp(2), 0, 0, dp(10)) })
+        options.forEach { (iconText, labelText, action) ->
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(8), 0, dp(8), 0)
+                background = selectableBackground()
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { dialog.dismiss(); action() }
+            }
+            item.addView(label(iconText, 20, ink, true).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(42), dp(50)))
+            item.addView(label(labelText, 15, ink, false), LinearLayout.LayoutParams(0, -2, 1f))
+            content.addView(item, LinearLayout.LayoutParams(-1, dp(50)))
+        }
+        dialog.setContentView(content)
+        dialog.setCanceledOnTouchOutside(true)
+        dialog.show()
+        dialog.window?.apply {
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            setDimAmount(0.42f)
+            addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            setGravity(Gravity.BOTTOM)
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+    }
+
+    private fun showSenderInfo(message: JSONObject) {
+        val id = message.optString("senderID").ifBlank { message.optString("senderId") }
+        val name = senderDisplayName(message)
+        val options = mutableListOf<Triple<String, String, () -> Unit>>()
+        if (id.isNotBlank()) options.add(Triple("⧉", "Copy Facebook ID", {
+            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("Facebook ID", id))
+            toast("ID copied")
+        }))
+        if (id.isNotBlank() && id != sessionUserId) {
+            options.add(Triple("👤", "View Facebook profile", { openFacebookProfile(id) }))
+            options.add(Triple("✉", "Message $name", { openConversation(id, name) }))
+        }
+        showMessengerSheet(name, options)
+    }
+
+    private fun navigationIcon(index: Int, tint: Int): View = object : View(this) {
+        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = tint
+            style = android.graphics.Paint.Style.STROKE
+            strokeWidth = dp(2).toFloat()
+            strokeCap = android.graphics.Paint.Cap.ROUND
+            strokeJoin = android.graphics.Paint.Join.ROUND
+        }
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            super.onDraw(canvas)
+            canvas.save()
+            canvas.translate(width / 2f - dp(12), height / 2f - dp(12))
+            when (index) {
+                0 -> {
+                    val rect = android.graphics.RectF(dp(3).toFloat(), dp(4).toFloat(), dp(21).toFloat(), dp(18).toFloat())
+                    canvas.drawRoundRect(rect, dp(5).toFloat(), dp(5).toFloat(), paint)
+                    val tail = android.graphics.Path().apply { moveTo(dp(7).toFloat(), dp(18).toFloat()); lineTo(dp(6).toFloat(), dp(22).toFloat()); lineTo(dp(12).toFloat(), dp(18).toFloat()) }
+                    canvas.drawPath(tail, paint)
+                }
+                1 -> {
+                    canvas.drawCircle(dp(12).toFloat(), dp(8).toFloat(), dp(4).toFloat(), paint)
+                    canvas.drawArc(dp(3).toFloat(), dp(13).toFloat(), dp(21).toFloat(), dp(25).toFloat(), 180f, 180f, false, paint)
+                }
+                2 -> {
+                    val path = android.graphics.Path().apply {
+                        moveTo(dp(5).toFloat(), dp(18).toFloat()); lineTo(dp(7).toFloat(), dp(16).toFloat())
+                        lineTo(dp(8).toFloat(), dp(8).toFloat()); quadTo(dp(12).toFloat(), dp(1).toFloat(), dp(16).toFloat(), dp(8).toFloat())
+                        lineTo(dp(17).toFloat(), dp(16).toFloat()); lineTo(dp(19).toFloat(), dp(18).toFloat()); close()
+                    }
+                    canvas.drawPath(path, paint)
+                    canvas.drawArc(dp(9).toFloat(), dp(17).toFloat(), dp(15).toFloat(), dp(23).toFloat(), 0f, 180f, false, paint)
+                }
+                else -> {
+                    canvas.drawCircle(dp(12).toFloat(), dp(12).toFloat(), dp(7).toFloat(), paint)
+                    canvas.drawCircle(dp(12).toFloat(), dp(12).toFloat(), dp(2.5f).toFloat(), paint)
+                    for (angle in 0 until 8) {
+                        val radians = Math.toRadians((angle * 45).toDouble())
+                        val x1 = dp(12).toFloat() + kotlin.math.cos(radians).toFloat() * dp(8)
+                        val y1 = dp(12).toFloat() + kotlin.math.sin(radians).toFloat() * dp(8)
+                        val x2 = dp(12).toFloat() + kotlin.math.cos(radians).toFloat() * dp(10)
+                        val y2 = dp(12).toFloat() + kotlin.math.sin(radians).toFloat() * dp(10)
+                        canvas.drawLine(x1, y1, x2, y2, paint)
+                    }
+                }
+            }
+            canvas.restore()
+        }
+    }
+
     private fun showMessageActions(message: JSONObject, mine: Boolean, body: String) {
         val messageId = message.optString("messageID")
         if (messageId.isBlank() || messageId == "null") {
             toast("This message has no usable ID.")
             return
         }
-        val options = mutableListOf("Select messages", "Copy", "Reply", "Forward", "React", "Message details")
+        val options = mutableListOf<Triple<String, String, () -> Unit>>()
+        options.add(Triple("☑", "Select messages", { selectionMode = true; selectedMessageIds.clear(); selectedMessageIds.add(messageId); updateSelectionBar(); renderMessages(currentMessages) }))
+        options.add(Triple("⧉", "Copy", {
+            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("Message", body))
+            toast("Copied")
+        }))
+        options.add(Triple("↩", "Reply", { setReplyTarget(message); toast("Reply selected") }))
+        options.add(Triple("➦", "Forward", { showForwardDialog(messageId) }))
+        options.add(Triple("♥", "React", { showReactionDialog(messageId) }))
+        options.add(Triple("ⓘ", "Message details", { showMessageDetails(message) }))
         if (mine) {
-            options.add("Edit")
-            options.add("Unsend for everyone")
+            options.add(Triple("✎", "Edit", { showEditDialog(messageId, body) }))
+            options.add(Triple("↶", "Unsend for everyone", { confirmMessageAction("Unsend this message for everyone?", messageId, "unsend") }))
         }
-        options.add("Delete for you")
-        options.add("Save message")
-        if ((message.optJSONArray("attachments")?.length() ?: 0) > 0) options.add("Download attachments")
-        options.add("Save message + download media")
-        options.add("Save Evidence")
-        dialogBuilder()
-            .setTitle("Message")
-            .setItems(options.toTypedArray()) { _, which ->
-                when (options[which]) {
-                    "Select messages" -> { selectionMode = true; selectedMessageIds.clear(); selectedMessageIds.add(messageId); updateSelectionBar(); renderMessages(currentMessages) }
-                    "Copy" -> {
-                        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        clipboard.setPrimaryClip(ClipData.newPlainText("Message", body))
-                        toast("Copied")
-                    }
-                    "Reply" -> {
-                        setReplyTarget(message)
-                        toast("Reply selected")
-                    }
-                    "Forward" -> showForwardDialog(messageId)
-                    "React" -> showReactionDialog(messageId)
-                    "Edit" -> showEditDialog(messageId, body)
-                    "Unsend for everyone" -> confirmMessageAction("Unsend this message for everyone?", messageId, "unsend")
-                    "Delete for you" -> confirmMessageAction("Delete this message from your view?", messageId, "delete")
-                    "Message details" -> showMessageDetails(message)
-                    "Save message" -> saveMessageLocally(message)
-                    "Download attachments" -> downloadMessageAttachments(message)
-                    "Save message + download media" -> { saveMessageLocally(message); downloadMessageAttachments(message) }
-                    "Save Evidence" -> saveMessageEvidence(message)
-                }
-            }.show()
+        options.add(Triple("⌫", "Delete for you", { confirmMessageAction("Delete this message from your view?", messageId, "delete") }))
+        options.add(Triple("☆", "Save message", { saveMessageLocally(message) }))
+        if ((message.optJSONArray("attachments")?.length() ?: 0) > 0) options.add(Triple("↓", "Download attachments", { downloadMessageAttachments(message) }))
+        options.add(Triple("▣", "Save message + download media", { saveMessageLocally(message); downloadMessageAttachments(message) }))
+        options.add(Triple("⬇", "Save Evidence", { saveMessageEvidence(message) }))
+        showMessengerSheet("Message", options)
     }
-
 
     private fun isViewOnceMessage(message: JSONObject): Boolean {
         val flags = arrayOf("isViewOnce", "viewOnce", "isOneView", "oneView", "isOneTime",
@@ -3050,42 +3137,28 @@ class MainActivity : Activity() {
 
     private fun showConversationMenu(thread: JSONObject?) {
         if (thread == null) return
-        val options = arrayOf(
-            "View members & details", "Rename group", "Change chat emoji",
-            "Change chat color", "Mute notifications", if (currentFolder == "ARCHIVED") "Unarchive conversation" else "Archive conversation",
-            "Create poll", "Add members", "Change member nickname",
-            "Make/remove admin", "Remove member", "Delete conversation"
+        val options = listOf(
+            Triple("👥", "View members & details", { showConversationInfo(thread) }),
+            Triple("✎", "Rename group", { inputDialog("Rename group", thread.optString("name"), "Save") { value -> runThreadAction("rename", JSONObject().put("title", value)) } }),
+            Triple("☺", "Change chat emoji", { inputDialog("Chat emoji", "❤️", "Apply") { value -> runThreadAction("emoji", JSONObject().put("emoji", value)) } }),
+            Triple("🎨", "Change chat color", { showThreadColorDialog() }),
+            Triple("🔕", "Mute notifications", { showMuteDialog() }),
+            Triple("▣", if (currentFolder == "ARCHIVED") "Unarchive conversation" else "Archive conversation", { runThreadAction("archive", JSONObject().put("enabled", currentFolder != "ARCHIVED")) }),
+            Triple("☷", "Create poll", { showPollDialog() }),
+            Triple("＋", "Add members", { inputDialog("Member Facebook IDs (comma separated)", "", "Add") { value ->
+                val ids = value.split(",").map { it.trim() }.filter { it.isNotBlank() }
+                runThreadAction("addMembers", JSONObject().put("userIds", JSONArray(ids)))
+            } }),
+            Triple("✦", "Change member nickname", { showNicknameDialog(thread) }),
+            Triple("♙", "Make/remove admin", { showAdminDialog(thread) }),
+            Triple("−", "Remove member", { showRemoveMemberDialog(thread) }),
+            Triple("▤", "Delete conversation", {
+                dialogBuilder().setMessage("Delete this conversation from your inbox?")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Delete") { _, _ -> runThreadAction("delete", JSONObject(), returnToChats = true) }.show()
+            })
         )
-        dialogBuilder().setTitle("Conversation options")
-            .setItems(options) { _, which ->
-                when (options[which]) {
-                    "View members & details" -> showConversationInfo(thread)
-                    "Rename group" -> inputDialog("Rename group", thread.optString("name"), "Save") { value ->
-                        runThreadAction("rename", JSONObject().put("title", value))
-                    }
-                    "Change chat emoji" -> inputDialog("Chat emoji", "❤️", "Apply") { value ->
-                        runThreadAction("emoji", JSONObject().put("emoji", value))
-                    }
-                    "Change chat color" -> showThreadColorDialog()
-                    "Mute notifications" -> showMuteDialog()
-                    "Archive conversation" -> runThreadAction("archive", JSONObject().put("enabled", true))
-                    "Unarchive conversation" -> runThreadAction("archive", JSONObject().put("enabled", false))
-                    "Create poll" -> showPollDialog()
-                    "Add members" -> inputDialog("Member Facebook IDs (comma separated)", "", "Add") { value ->
-                        val ids = value.split(",").map { it.trim() }.filter { it.isNotBlank() }
-                        runThreadAction("addMembers", JSONObject().put("userIds", JSONArray(ids)))
-                    }
-                    "Change member nickname" -> showNicknameDialog(thread)
-                    "Make/remove admin" -> showAdminDialog(thread)
-                    "Remove member" -> showRemoveMemberDialog(thread)
-                    "Delete conversation" -> dialogBuilder()
-                        .setMessage("Delete this conversation from your inbox?")
-                        .setNegativeButton("Cancel", null)
-                        .setPositiveButton("Delete") { _, _ ->
-                            runThreadAction("delete", JSONObject(), returnToChats = true)
-                        }.show()
-                }
-            }.show()
+        showMessengerSheet("Conversation", options)
     }
 
     private fun showConversationInfo(thread: JSONObject?) {
@@ -3120,11 +3193,7 @@ class MainActivity : Activity() {
                 setPadding(dp(12), 0, 0, 0)
             }, LinearLayout.LayoutParams(0, -2, 1f))
             memberRow.addView(label("Message", 12, blue, true))
-            memberRow.setOnClickListener {
-                dialogBuilder().setMessage("Open personal inbox with $name?")
-                    .setNegativeButton("Cancel", null)
-                    .setPositiveButton("Open inbox") { _, _ -> openConversation(userId, name) }.show()
-            }
+            memberRow.setOnClickListener { openConversation(userId, name) }
             memberList.addView(memberRow)
         }
         memberScroll.addView(memberList)
@@ -3340,7 +3409,7 @@ class MainActivity : Activity() {
     }
 
     private fun showInAppBrowser(url: String, title: String) {
-        if (!url.startsWith("https://")) {
+        if (url.isNotBlank() && !url.startsWith("https://")) {
             toast("Only secure HTTPS pages can be opened in the in-app browser.")
             return
         }
@@ -3360,8 +3429,8 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(4), dp(12), dp(4))
         }
-        val browser = WebView(this)
-        inAppWebView = browser
+        val browser = inAppWebView ?: WebView(this).also { inAppWebView = it }
+        (browser.parent as? ViewGroup)?.removeView(browser)
         CookieManager.getInstance().setAcceptCookie(true)
         browser.settings.javaScriptEnabled = true
         browser.settings.domStorageEnabled = true
@@ -3378,8 +3447,28 @@ class MainActivity : Activity() {
             }
         }
         browser.webViewClient = object : WebViewClient() {
+            private fun openInbox(uri: Uri): Boolean {
+                val match = Regex("^/(?:messages/t|messenger/t)/([0-9]+)").find(uri.path.orEmpty()) ?: return false
+                returnBrowserToConversation(match.groupValues[1])
+                return true
+            }
             override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean {
-                return request.url.scheme != "https"
+                val uri = request.url
+                if (openInbox(uri)) return true
+                return uri.scheme != "https"
+            }
+            override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
+                val uri = Uri.parse(url)
+                if (openInbox(uri)) return true
+                return uri.scheme != "https"
+            }
+            override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+                super.doUpdateVisitedHistory(view, url, isReload)
+                val uri = Uri.parse(url)
+                if (uri.path.orEmpty().matches(Regex("^/(?:messages/t|messenger/t)/[0-9]+/?$")) && currentScreen == "in-app-browser") {
+                    val id = uri.lastPathSegment.orEmpty()
+                    if (id.isNotBlank()) returnBrowserToConversation(id)
+                }
             }
         }
         fun browserButton(text: String, action: () -> Unit) {
@@ -3395,7 +3484,35 @@ class MainActivity : Activity() {
         root.addView(browserActions)
         root.addView(progress, LinearLayout.LayoutParams(-1, dp(3)))
         root.addView(browser, LinearLayout.LayoutParams(-1, 0, 1f))
-        browser.loadUrl(url)
+        if (url.isNotBlank() && browser.url != url) browser.loadUrl(url)
+    }
+
+    private fun returnBrowserToConversation(threadId: String) {
+        if (threadId.isBlank()) return
+        returnToBrowserAfterConversation = true
+        val thread = findThread(threadId)
+        openConversation(threadId, thread?.optString("name")?.takeIf { it.isNotBlank() && it != "null" } ?: "Facebook user")
+    }
+
+    private fun copyContactLink(title: String, url: String) {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("$title link", url))
+    }
+
+    private fun openFacebookProfile(userId: String) {
+        if (!userId.matches(Regex("^\\d+$"))) { toast("Invalid Facebook profile ID"); return }
+        val appIntent = Intent(Intent.ACTION_VIEW, Uri.parse("fb://profile/$userId")).setPackage("com.facebook.katana")
+        try { startActivity(appIntent) }
+        catch (_: Exception) { openExternalInChrome("https://www.facebook.com/profile.php?id=$userId") }
+    }
+
+    private fun openExternalInChrome(url: String) {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage("com.android.chrome")
+        try { startActivity(intent) }
+        catch (_: Exception) {
+            try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            catch (_: Exception) { toast("Cannot open this link.") }
+        }
     }
 
     private fun showSettings() {
@@ -3581,12 +3698,15 @@ class MainActivity : Activity() {
             isClickable = true
             isFocusable = true
             setOnClickListener {
-                if (openInApp) {
-                    showInAppBrowser(url, title)
-                } else {
-                    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    clipboard.setPrimaryClip(ClipData.newPlainText("$title link", url))
-                    toast("$title link copied")
+                copyContactLink(title, url)
+                toast("$title link copied")
+                when {
+                    openInApp -> {
+                        val id = Uri.parse(url).lastPathSegment.orEmpty()
+                        if (id.isNotBlank()) openConversation(id, title) else showInAppBrowser(url, title)
+                    }
+                    title.equals("Facebook", true) -> openFacebookProfile(Uri.parse(url).lastPathSegment.orEmpty())
+                    else -> openExternalInChrome(url)
                 }
             }
         }
