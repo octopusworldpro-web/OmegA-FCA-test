@@ -97,7 +97,7 @@ function buildMentionData(msg: SendMessageObjectPayload, baseBody: string) {
     const id = String(mention.id || "").trim();
     const rawTag = String(mention.tag || "");
     const displayName = rawTag.replace(/^@+/, "");
-    if (!/^\\d+$/.test(id) || !displayName) continue;
+    if (!/^\d+$/.test(id) || !displayName) continue;
     const start = Number.isInteger(mention.fromIndex) ? Math.max(0, mention.fromIndex!) : cursor;
 
     let index = baseBody.indexOf(rawTag, start);
