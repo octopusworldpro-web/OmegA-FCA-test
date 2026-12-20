@@ -62,7 +62,7 @@ jobs:
       - name: Install Android platform
         run: |
           yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platforms;android-37" "build-tools;37.0.0" "ndk;27.3.13750724" "cmake;3.22.1"
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.3.13750724" "cmake;3.22.1"
 
       - name: Fetch and verify embedded Node.js 24 Android runtime
         shell: bash
