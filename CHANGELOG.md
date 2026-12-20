@@ -1,3 +1,21 @@
+## [0.2.6-beta.14] - 2026-12-20
+
+### Fixed
+
+- Correct MQTT WebSocket batched-write completion: wait for each WebSocket send callback before acknowledging the batch to the MQTT stream.
+- Propagate synchronous and asynchronous WebSocket send failures to the writable/MQTT layer instead of silently reporting success.
+- Reject writes when the WebSocket is unavailable or not open, preventing packets from being silently dropped.
+- Add regression coverage for successful asynchronous batch completion, send-error propagation, and writes without an open socket.
+
+### Validation and release boundary
+
+- Carries forward the beta.13 source and tests, including the MQTT WebSocket write-integrity correction.
+- The beta.13 exact source head passed Node.js 20/22 CI; this beta.14 metadata commit requires its own exact-head CI run before it is considered release-validated.
+- A successful local MQTT publish is not proof that Messenger displayed Seen. Live acceptance for normal group and E2EE inbox still requires checking Messenger after installing this candidate.
+- No npm publication, dist-tag change, Git tag/GitHub release, Railway deployment, or GoatBot source change is included.
+
+---
+
 ## [0.2.6-beta.13] - 2026-12-20
 
 ### Diagnostics and validation
