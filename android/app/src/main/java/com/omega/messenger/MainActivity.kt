@@ -3256,7 +3256,7 @@ class MainActivity : Activity() {
         if (persist) getSharedPreferences("omega_ui", Context.MODE_PRIVATE).edit().putString("theme", themeMode).apply()
         window.statusBarColor = page
         window.navigationBarColor = page
-        root.setBackgroundColor(page)
+        if (::root.isInitialized) root.setBackgroundColor(page)
     }
 
     private fun showInAppBrowser(url: String, title: String) {
