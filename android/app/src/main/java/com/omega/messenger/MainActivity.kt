@@ -1555,6 +1555,50 @@ class MainActivity : Activity() {
             val item = items.optJSONObject(index) ?: continue
             val event = item.optJSONObject("event") ?: continue
             if (event.optString("type") != "message") continue
+
+            val threadId = event.optString("threadID").ifBlank { event.optString("threadId") }
+            val senderId = event.optString("senderID").ifBlank { event.optString("senderId") }
+            if (senderId.isNotBlank() && senderId == sessionUserId) continue
+
+            val thread = findThread(threadId)
+            val participants = thread?.optJSONArray("participants") ?: JSONArray()
+            val conversationName = thread?.optString("name")
+                ?.takeIf { it.isNotBlank() && it != "null" }
+                ?: participantTitle(participants).takeIf { it.isNotBlank() }
+                ?: "Messenger"
+            var senderName = event.optString("senderName").takeIf { it.isNotBlank() && it != "null" }
+            if (senderName == null && senderId.isNotBlank()) {
+                for (memberIndex in 0 until participants.length()) {
+                    val member = participants.optJSONObject(memberIndex) ?: continue
+                    val memberId = member.optString("userID").ifBlank { member.optString("id") }
+                    if (memberId == senderId) {
+                        senderName = member.optString("name").takeIf { it.isNotBlank() && it != "null" }
+                        break
+                    }
+                }
+            }
+
+            val nestedMessage = event.optJSONObject("message")
+            val body = event.optString("body").takeIf { it.isNotBlank() && it != "null" }
+                ?: event.optString("text").takeIf { it.isNotBlank() && it != "null" }
+                ?: nestedMessage?.optString("body")?.takeIf { it.isNotBlank() && it != "null" }
+                ?: nestedMessage?.optString("text")?.takeIf { it.isNotBlank() && it != "null" }
+            val attachments = event.optJSONArray("attachments") ?: nestedMessage?.optJSONArray("attachments")
+            val attachmentPreview = if (attachments != null && attachments.length() > 0) {
+                val attachment = attachments.optJSONObject(0)
+                when {
+                    attachment?.optString("type")?.contains("video", true) == true -> "🎥 Video"
+                    attachment?.optString("type")?.contains("audio", true) == true -> "🎵 Audio"
+                    attachment?.optString("type")?.contains("photo", true) == true ||
+                        attachment?.optString("type")?.contains("image", true) == true -> "📷 Photo"
+                    else -> "📎 Attachment"
+                }
+            } else null
+            val preview = body ?: attachmentPreview ?: "New message"
+            val content = if (!senderName.isNullOrBlank() && senderName != conversationName) {
+                "$senderName: $preview"
+            } else preview
+
             val notification = if (Build.VERSION.SDK_INT >= 26) {
                 android.app.Notification.Builder(this, NOTIFICATION_CHANNEL)
             } else {
@@ -1562,16 +1606,18 @@ class MainActivity : Activity() {
                 android.app.Notification.Builder(this)
             }
             val pending = PendingIntent.getActivity(
-                this, 0, Intent(this, MainActivity::class.java),
+                this, threadId.hashCode(), Intent(this, MainActivity::class.java),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             notification
                 .setSmallIcon(android.R.drawable.sym_action_chat)
-                .setContentTitle("New Messenger message")
-                .setContentText("Open OmegA Messenger to view it")
+                .setContentTitle(conversationName)
+                .setContentText(content)
+                .setStyle(android.app.Notification.BigTextStyle().bigText(content))
                 .setContentIntent(pending)
                 .setAutoCancel(true)
-            try { manager.notify((item.optLong("id") % Int.MAX_VALUE).toInt(), notification.build()) }
+            val notificationId = if (threadId.isNotBlank()) threadId.hashCode() else item.optLong("id").hashCode()
+            try { manager.notify(notificationId, notification.build()) }
             catch (_: SecurityException) { return }
         }
     }
