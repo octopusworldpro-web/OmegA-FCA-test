@@ -5,7 +5,6 @@
  * Subscriptions are created in connectMqtt on "connect".
  */
 export const topics = [
-  "/ls_req",
   "/ls_resp",
   "/legacy_web",
   "/webrtc",
