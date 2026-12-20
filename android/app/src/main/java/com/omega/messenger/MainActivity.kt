@@ -328,7 +328,7 @@ class MainActivity : Activity() {
         currentFolder = folder
         selectedThreadId = ""
         root.removeAllViews()
-        val screenTitle = when (folder) { "ARCHIVED" -> "Archived chats"; "PENDING" -> "Message requests"; "OTHER" -> "Spam"; else -> "Chats" }
+        val screenTitle = when (folder) { "ARCHIVED" -> "Archived chats"; "PENDING" -> "Message requests"; "OTHER" -> "Other"; else -> "Chats" }
         root.addView(header(screenTitle, "↻") { refreshThreads() })
         val createGroup = actionButton("+ New group").apply { textSize = 14f }
         root.addView(createGroup, LinearLayout.LayoutParams(-1, dp(44)).apply {
@@ -361,7 +361,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(dp(10), dp(2), dp(10), dp(8))
         }
-        listOf("INBOX" to "Inbox", "ARCHIVED" to "Archived", "PENDING" to "Requests", "OTHER" to "Spam").forEach { (key, title) ->
+        listOf("INBOX" to "Inbox", "ARCHIVED" to "Archived", "PENDING" to "Requests", "OTHER" to "Other").forEach { (key, title) ->
             val button = Button(this).apply {
                 text = title
                 textSize = 11f
@@ -439,7 +439,7 @@ class MainActivity : Activity() {
             if (currentFolder == "PENDING" || currentFolder == "OTHER") {
                 val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END; setPadding(0, 0, 0, dp(8)) }
                 val accept = actionButton("Accept").apply { textSize = 12f }
-                val reject = actionButton("Delete request").apply { textSize = 12f; background = rounded(Color.rgb(190, 55, 55), 22) }
+                val reject = actionButton("Move to Other").apply { textSize = 12f; background = rounded(Color.rgb(190, 55, 55), 22) }
                 controls.addView(accept, LinearLayout.LayoutParams(0, dp(38), 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
                 controls.addView(reject, LinearLayout.LayoutParams(0, dp(38), 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
                 accept.setOnClickListener { handleRequest(id, true) }
