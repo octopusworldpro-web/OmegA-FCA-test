@@ -15,9 +15,14 @@ object NodeRuntime {
 
     @Volatile private var lastStatus: String = "Embedded Node.js runtime not started"
 
-    init {
+    @Volatile private var librariesLoaded = false
+
+    @Synchronized
+    private fun ensureLibrariesLoaded() {
+        if (librariesLoaded) return
         System.loadLibrary("node")
         System.loadLibrary("omega-node")
+        librariesLoaded = true
     }
 
     private external fun startNode(scriptPath: String, dataDirectory: String): Int
@@ -55,7 +60,14 @@ object NodeRuntime {
             return
         }
 
-        publish("Starting embedded Node.js 24 runtime…", onStatus)
+        try {
+            ensureLibrariesLoaded()
+        } catch (error: Throwable) {
+            publish("Native Node.js runtime unavailable: ${error.javaClass.simpleName}", onStatus)
+            return
+        }
+
+        publish("Starting embedded Node.js runtime…", onStatus)
         Thread({
             try {
                 val exitCode = startNode(script.absolutePath, runtimeDir.absolutePath)
