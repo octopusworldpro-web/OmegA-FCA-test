@@ -24,9 +24,9 @@ android {
     signingConfigs {
         create("stable") {
             storeFile = file("omega-release.jks")
-            storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: ""
-            keyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: ""
-            keyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: ""
+            storePassword = System.getenv("ANDROID_SIGNING_PASSWORD") ?: ""
+            keyAlias = "omega-messenger"
+            keyPassword = System.getenv("ANDROID_SIGNING_PASSWORD") ?: ""
         }
     }
 
