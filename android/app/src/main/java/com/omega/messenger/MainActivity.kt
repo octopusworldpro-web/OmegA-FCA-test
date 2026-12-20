@@ -2277,7 +2277,7 @@ class MainActivity : Activity() {
                 }
                 else -> {
                     canvas.drawCircle(dp(12).toFloat(), dp(12).toFloat(), dp(7).toFloat(), paint)
-                    canvas.drawCircle(dp(12).toFloat(), dp(12).toFloat(), dp(2.5f).toFloat(), paint)
+                    canvas.drawCircle(dp(12).toFloat(), dp(12).toFloat(), dp(3).toFloat(), paint)
                     for (angle in 0 until 8) {
                         val radians = Math.toRadians((angle * 45).toDouble())
                         val x1 = dp(12).toFloat() + kotlin.math.cos(radians).toFloat() * dp(8)
