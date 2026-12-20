@@ -81,17 +81,20 @@ async function handle(method, payload) {
       if (!cookie || cookie.length > 1_000_000) {
         throw new Error('A valid Facebook session cookie is required');
       }
+      // Keep authentication independent from the realtime WebSocket startup.
+      // On Android, the MQTT transport can fail before its socket is created;
+      // that must not turn a valid FCA cookie login into a failed login.
       const context = await loginAsync({ Cookie: cookie }, {
-        selfListen: true,
-        selfListenEvent: true,
-        listenEvents: true,
-        listenTyping: true,
-        updatePresence: true,
+        selfListen: false,
+        selfListenEvent: false,
+        listenEvents: false,
+        listenTyping: false,
+        updatePresence: false,
         autoMarkRead: false,
         autoMarkDelivery: false,
-        autoReconnect: true,
-        online: true,
-        emitReady: true,
+        autoReconnect: false,
+        online: false,
+        emitReady: false,
         e2ee: { enabled: false }
       });
       const api = context.api;
@@ -109,6 +112,22 @@ async function handle(method, payload) {
       events.length = 0;
       eventSequence = 0;
       activeContext = context;
+
+      // Authentication and identity are now verified. Enable realtime only
+      // after login, so a transport startup error cannot block account access.
+      const runtimeOptions = context.globalOptions || context.options;
+      if (runtimeOptions && typeof runtimeOptions === 'object') {
+        Object.assign(runtimeOptions, {
+          selfListen: true,
+          selfListenEvent: true,
+          listenEvents: true,
+          listenTyping: true,
+          updatePresence: true,
+          autoReconnect: true,
+          online: true,
+          emitReady: true
+        });
+      }
       try {
         mqttListener = listenMqtt(context, (event) => enqueueEvent(event));
       } catch (error) {
