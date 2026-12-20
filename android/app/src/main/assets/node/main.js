@@ -78,14 +78,19 @@ async function handle(method, payload) {
 
     case 'login': {
       await closeCurrentSession();
+      const appState = payload.appState == null ? null : payload.appState;
       const cookie = String(payload.cookie || '').trim();
-      if (!cookie || cookie.length > 1_000_000) {
-        throw new Error('A valid Facebook session cookie is required');
+      const hasAppState = Array.isArray(appState) || (typeof appState === 'string' && appState.trim().startsWith('['));
+      if (!hasAppState && (!cookie || cookie.length > 1_000_000)) {
+        throw new Error('A Facebook AppState array or session cookie is required');
+      }
+      if (hasAppState && typeof appState === 'string' && appState.length > 1_000_000) {
+        throw new Error('Facebook AppState is too large');
       }
       // Keep authentication independent from the realtime WebSocket startup.
       // On Android, the MQTT transport can fail before its socket is created;
       // that must not turn a valid FCA cookie login into a failed login.
-      const context = await loginAsync({ Cookie: cookie }, {
+      const context = await loginAsync(hasAppState ? { appState } : { Cookie: cookie }, {
         selfListen: false,
         selfListenEvent: false,
         listenEvents: false,
