@@ -250,6 +250,7 @@ async function handle(method, payload) {
         if (!ids.length) throw new Error('At least one member ID is required');
         await api.addUserToGroup(ids, threadId);
       } else if (action === 'removeMember') await api.removeUserFromGroup(String(payload.userId || ''), threadId);
+      else if (action === 'nickname') await api.changeNickname(String(payload.nickname || ''), threadId, String(payload.userId || ''));
       else if (action === 'admin') await api.changeAdminStatus(threadId, String(payload.userId || ''), Boolean(payload.enabled));
       else if (action === 'poll') {
         const options = Array.isArray(payload.options) ? payload.options.map((text) => ({ text: String(text) })) : [];
