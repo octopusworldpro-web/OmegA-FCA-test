@@ -42,6 +42,8 @@ class BackgroundMessagingService : Service() {
     @Volatile private var userId = ""
     private val notifiedEvents = LinkedHashSet<Long>()
     private val pendingReplies = ConcurrentLinkedQueue<JSONObject>()
+    private val threadMetadata = HashMap<String, JSONObject>()
+    private var threadMetadataLoadedAt = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -160,6 +162,23 @@ class BackgroundMessagingService : Service() {
         }
     }
 
+    private fun findCachedThread(threadId: String): JSONObject? {
+        val now = System.currentTimeMillis()
+        if (now - threadMetadataLoadedAt > 60_000L) {
+            threadMetadata.clear()
+            for (folder in listOf("INBOX", "ARCHIVED", "PENDING", "OTHER")) {
+                val rows = ThreadCache.load(this, userId, folder) ?: continue
+                for (index in 0 until rows.length()) {
+                    val thread = rows.optJSONObject(index) ?: continue
+                    val id = thread.optString("threadID").ifBlank { thread.optString("threadId") }
+                    if (id.isNotBlank()) threadMetadata[id] = thread
+                }
+            }
+            threadMetadataLoadedAt = now
+        }
+        return threadMetadata[threadId]
+    }
+
     private fun showIncomingNotifications(items: JSONArray) {
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
@@ -175,10 +194,22 @@ class BackgroundMessagingService : Service() {
             if (senderId.isNotBlank() && senderId == userId) continue
             val threadId = event.optString("threadID").ifBlank { event.optString("threadId") }
             if (threadId.isBlank()) continue
-            val sender = event.optString("senderName").takeIf { it.isNotBlank() && it != "null" }
+            val cachedThread = findCachedThread(threadId)
+            val participants = cachedThread?.optJSONArray("participants") ?: JSONArray()
+            var cachedSenderName: String? = null
+            val participantNames = mutableListOf<String>()
+            for (memberIndex in 0 until participants.length()) {
+                val member = participants.optJSONObject(memberIndex) ?: continue
+                val memberId = member.optString("userID").ifBlank { member.optString("id") }.ifBlank { member.optString("userId") }
+                val memberName = member.optString("name").takeIf { it.isNotBlank() && it != "null" }
+                if (memberId == senderId) cachedSenderName = memberName
+                if (memberId != userId && memberName != null) participantNames.add(memberName)
+            }
+            val sender = event.optString("senderName").takeIf { it.isNotBlank() && it != "null" } ?: cachedSenderName
             val threadName = event.optString("threadName").takeIf { it.isNotBlank() && it != "null" }
                 ?: event.optString("threadTitle").takeIf { it.isNotBlank() && it != "null" }
-                ?: "Messenger"
+                ?: cachedThread?.optString("name")?.takeIf { it.isNotBlank() && it != "null" }
+                ?: participantNames.take(3).joinToString(", ").ifBlank { "Messenger" }
             val nested = event.optJSONObject("message")
             val attachments = event.optJSONArray("attachments") ?: nested?.optJSONArray("attachments")
             val body = event.optString("body").takeIf { it.isNotBlank() && it != "null" }
@@ -254,8 +285,16 @@ class BackgroundMessagingService : Service() {
 
     override fun onTimeout(startId: Int, fgsType: Int) {
         pollGeneration.incrementAndGet()
-        updateServiceNotification("Background connection paused by Android • open the app to reconnect")
         stopForeground(STOP_FOREGROUND_REMOVE)
+        if (Build.VERSION.SDK_INT >= 26) {
+            val paused = Notification.Builder(this, MESSAGE_CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.sym_action_chat)
+                .setContentTitle("OmegA Messenger")
+                .setContentText("Background connection paused by Android. Open the app to reconnect.")
+                .setAutoCancel(true)
+                .build()
+            (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(4302, paused)
+        }
         stopSelf(startId)
     }
 
