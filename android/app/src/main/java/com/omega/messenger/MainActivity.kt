@@ -842,7 +842,7 @@ class MainActivity : Activity() {
         val attachmentUri = pendingAttachment
         if ((body.isBlank() && attachmentUri == null) || sendInFlight) return
         sendInFlight = true
-        startUploadForegroundService()
+        if (attachmentUri != null) startUploadForegroundService()
         composer?.isEnabled = false
         sendButton?.isEnabled = false
         sendButton?.text = "…"
