@@ -3540,11 +3540,20 @@ class MainActivity : Activity() {
     }
 
     private fun avatarView(url: String, name: String, size: Int): FrameLayout {
-        val frame = FrameLayout(this)
+        val frame = FrameLayout(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.TRANSPARENT)
+            }
+            clipToOutline = true
+        }
         frame.addView(circle(name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?", blue, size, 19),
             FrameLayout.LayoutParams(-1, -1))
         if (url.startsWith("http")) {
-            val image = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+            val image = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                clipToOutline = true
+            }
             frame.addView(image, FrameLayout.LayoutParams(-1, -1))
             loadImage(url, image)
         }
