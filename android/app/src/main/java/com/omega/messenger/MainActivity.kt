@@ -5,6 +5,7 @@ import android.app.Activity
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.DownloadManager
 import android.content.Context
 import android.content.ClipboardManager
 import android.content.ClipData
@@ -20,6 +21,7 @@ import android.util.LruCache
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
@@ -605,6 +607,14 @@ class MainActivity : Activity() {
             setPadding(dp(20), dp(12), dp(16), dp(10))
         }
         top.addView(label("messenger", 30, ink, true), LinearLayout.LayoutParams(0, -2, 1f))
+        val saved = label("▣", 24, ink, true).apply {
+            gravity = Gravity.CENTER
+            setOnClickListener { showSavedItems() }
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Saved messages"
+        }
+        top.addView(saved, LinearLayout.LayoutParams(dp(42), dp(46)))
         val compose = label("✎", 28, ink, true).apply {
             gravity = Gravity.CENTER
             background = rounded(surface, 22)
@@ -1874,6 +1884,9 @@ class MainActivity : Activity() {
             options.add("Unsend for everyone")
         }
         options.add("Delete for you")
+        options.add("Save message")
+        if ((message.optJSONArray("attachments")?.length() ?: 0) > 0) options.add("Download attachments")
+        options.add("Save message + download media")
         options.add("Save Evidence")
         android.app.AlertDialog.Builder(this)
             .setTitle("Message")
@@ -1895,9 +1908,164 @@ class MainActivity : Activity() {
                     "Unsend for everyone" -> confirmMessageAction("Unsend this message for everyone?", messageId, "unsend")
                     "Delete for you" -> confirmMessageAction("Delete this message from your view?", messageId, "delete")
                     "Message details" -> showMessageDetails(message)
+                    "Save message" -> saveMessageLocally(message)
+                    "Download attachments" -> downloadMessageAttachments(message)
+                    "Save message + download media" -> { saveMessageLocally(message); downloadMessageAttachments(message) }
                     "Save Evidence" -> saveMessageEvidence(message)
                 }
             }.show()
+    }
+
+
+    private fun isViewOnceMessage(message: JSONObject): Boolean {
+        val flags = arrayOf("isViewOnce", "viewOnce", "isOneView", "oneView", "isOneTime",
+            "isEphemeral", "ephemeral", "view_once", "is_view_once")
+        if (flags.any { message.optBoolean(it, false) }) return true
+        val attachments = message.optJSONArray("attachments") ?: JSONArray()
+        for (i in 0 until attachments.length()) {
+            val item = attachments.optJSONObject(i) ?: continue
+            if (flags.any { item.optBoolean(it, false) }) return true
+            val type = item.optString("type").lowercase()
+            if (type.contains("view_once") || type.contains("view-once") || type.contains("one_view")) return true
+        }
+        return false
+    }
+
+    private fun saveMessageLocally(message: JSONObject) {
+        if (isViewOnceMessage(message)) {
+            toast("One-time media/messages are not added to Saved.")
+            return
+        }
+        try {
+            SavedItemsStore.save(this, sessionUserId, selectedThreadId, message)
+            toast("Message saved on this device")
+        } catch (error: Exception) {
+            toast("Could not save message: ${safeMessage(error)}")
+        }
+    }
+
+    private fun downloadMessageAttachments(message: JSONObject) {
+        if (isViewOnceMessage(message)) {
+            toast("One-time media cannot be downloaded.")
+            return
+        }
+        val attachments = message.optJSONArray("attachments") ?: JSONArray()
+        val downloadable = mutableListOf<Pair<String, String>>()
+        for (i in 0 until attachments.length()) {
+            val item = attachments.optJSONObject(i) ?: continue
+            val type = item.optString("type").lowercase()
+            val keys = if (type.contains("video") || type.contains("audio")) {
+                listOf("playableUrl", "url", "previewUrl")
+            } else {
+                listOf("url", "playableUrl", "previewUrl")
+            }
+            val url = keys.map { item.optString(it) }.firstOrNull {
+                it.startsWith("https://", ignoreCase = true)
+            }.orEmpty()
+            if (url.isBlank()) continue
+            val rawName = item.optString("filename").ifBlank { item.optString("name") }
+                .ifBlank { Uri.parse(url).lastPathSegment ?: "attachment_${i + 1}" }
+            val safeName = rawName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(100)
+                .ifBlank { "attachment_${i + 1}" }
+            downloadable.add(url to safeName)
+        }
+        if (downloadable.isEmpty()) {
+            toast("No downloadable media URL was provided for this message.")
+            return
+        }
+        io.execute {
+            try {
+                val session = SessionVault.load(this)
+                    ?: throw IOException("Your Facebook session is unavailable. Sign in again.")
+                val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                var queued = 0
+                for ((url, filename) in downloadable) {
+                    val request = DownloadManager.Request(Uri.parse(url))
+                        .setTitle(filename)
+                        .setDescription("OmegA Messenger attachment")
+                        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                        .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "OmegA Messenger/$filename")
+                        .addRequestHeader("Cookie", session.cookie)
+                        .addRequestHeader("User-Agent", "Mozilla/5.0")
+                    manager.enqueue(request)
+                    queued++
+                }
+                handler.post { toast("$queued file(s) added to Downloads/OmegA Messenger") }
+            } catch (error: Exception) {
+                handler.post { toast("Download failed: ${safeMessage(error)}") }
+            }
+        }
+    }
+
+    private fun showSavedItems() {
+        if (sessionUserId.isBlank()) return
+        val saved = try { SavedItemsStore.list(this, sessionUserId) }
+        catch (error: Exception) {
+            toast("Could not open Saved: ${safeMessage(error)}")
+            return
+        }
+        currentScreen = "saved"
+        root.removeAllViews()
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+        }
+        val back = actionButton("‹")
+        top.addView(back, LinearLayout.LayoutParams(dp(42), dp(42)))
+        back.setOnClickListener { showChats(currentFolder) }
+        top.addView(label("Saved", 22, ink, true), LinearLayout.LayoutParams(0, -2, 1f))
+        root.addView(top)
+        val scroll = ScrollView(this)
+        val list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(8), dp(14), dp(16))
+        }
+        if (saved.length() == 0) {
+            list.addView(label("No saved messages yet. Long-press a message and choose Save message.", 14, muted, false).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(18), dp(36), dp(18), dp(36))
+            })
+        }
+        for (i in saved.length() - 1 downTo 0) {
+            val item = saved.optJSONObject(i) ?: continue
+            val threadId = item.optString("_savedThreadId")
+            val messageId = item.optString("messageID")
+            val body = item.optString("body").takeIf { it != "null" }.orEmpty()
+            val sender = item.optString("senderName").ifBlank { item.optString("authorName") }.ifBlank { "Facebook user" }
+            val attachments = item.optJSONArray("attachments") ?: JSONArray()
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                background = rounded(surface, 14)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    val content = body.ifBlank { if (attachments.length() > 0) "Saved message with ${attachments.length()} attachment(s)." else "No message text." }
+                    android.app.AlertDialog.Builder(this@MainActivity).setTitle(sender).setMessage(content)
+                        .setPositiveButton("Copy") { _, _ ->
+                            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            clipboard.setPrimaryClip(ClipData.newPlainText("Saved message", body))
+                            toast("Copied")
+                        }
+                        .setNeutralButton("Remove from Saved") { _, _ ->
+                            SavedItemsStore.remove(this@MainActivity, sessionUserId, threadId, messageId)
+                            showSavedItems()
+                        }
+                        .setNegativeButton("Close", null).show()
+                }
+            }
+            row.addView(label(sender, 13, Color.rgb(120, 180, 255), true))
+            row.addView(label(body.ifBlank { "Attachment message" }, 14, ink, false).apply {
+                maxLines = 4
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(0, dp(5), 0, dp(5))
+            })
+            row.addView(label("${attachments.length()} attachment(s) · ${formatTimestamp(item.optString("timestamp"))}", 10, muted, false))
+            list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, 0, 0, dp(8)) })
+        }
+        scroll.addView(list)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
     }
 
     private fun saveMessageEvidence(message: JSONObject) {
