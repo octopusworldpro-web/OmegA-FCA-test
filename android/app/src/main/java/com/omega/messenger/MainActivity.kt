@@ -278,13 +278,21 @@ class MainActivity : Activity() {
                     handler.post { showLogin(null) }
                     return@execute
                 }
-                val response = FcaBridgeClient.call(
-                    "login",
-                    JSONObject().put("cookie", stored.cookie)
-                )
+                // Reuse the already-authenticated FCA context when Android recreates
+                // the Activity but the embedded Node process is still alive.
+                val active = FcaBridgeClient.call("sessionStatus", JSONObject(), 5_000)
+                val response = if (active.optString("userId").trim() == stored.userId) {
+                    active
+                } else {
+                    FcaBridgeClient.call("login", JSONObject().put("cookie", stored.cookie), 90_000)
+                }
                 val userId = response.optString("userId").trim()
                 if (userId.isBlank()) throw IOException("FCA session validation returned no account ID")
                 if (userId != stored.userId) throw IOException("Stored session account does not match the validated Facebook account")
+                val refreshedCookie = response.optString("cookie").trim()
+                if (refreshedCookie.isNotBlank() && refreshedCookie != stored.cookie) {
+                    SessionVault.save(this, refreshedCookie, userId)
+                }
                 handler.post {
                     sessionUserId = userId
                     showChats()
@@ -895,7 +903,7 @@ class MainActivity : Activity() {
             val bubble = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(13), dp(9), dp(13), dp(7))
-                background = rounded(if (message.optString("messageID") in selectedMessageIds) Color.rgb(110, 180, 255) else if (mine) Color.rgb(0, 132, 255) else Color.rgb(240, 242, 245), 18)
+                background = rounded(if (message.optString("messageID") in selectedMessageIds) Color.rgb(75, 115, 165) else if (mine) Color.rgb(0, 132, 255) else Color.rgb(48, 48, 52), 18)
                 isLongClickable = true
                 setOnClickListener { if (selectionMode) toggleMessageSelection(message.optString("messageID")) }
                 setOnLongClickListener {
@@ -904,7 +912,7 @@ class MainActivity : Activity() {
                 }
 
             }
-            if (!mine) bubble.addView(label(message.optString("senderName").ifBlank { "Facebook user" }, 12, Color.rgb(45, 100, 170), true))
+            if (!mine) bubble.addView(label(message.optString("senderName").ifBlank { "Facebook user" }, 12, Color.rgb(120, 180, 255), true))
             if (text.isNotBlank()) bubble.addView(messageBodyView(text, message.optJSONObject("mentions"), mine))
             for (a in 0 until attachments.length()) {
                 val attachment = attachments.optJSONObject(a) ?: continue
@@ -1050,7 +1058,7 @@ class MainActivity : Activity() {
         return TextView(this).apply {
             text = styled
             textSize = 15f
-            setTextColor(if (mine) Color.WHITE else Color.rgb(28, 28, 32))
+            setTextColor(Color.WHITE)
             includeFontPadding = true
         }
     }
@@ -1102,6 +1110,7 @@ class MainActivity : Activity() {
         val originalImage = sendOriginalImage
         val mentionPayload = JSONArray()
         val editableAtSend = composer?.text
+        val explicitMentionRanges = mutableSetOf<Pair<Int, Int>>()
         if (editableAtSend is Spannable) {
             val spans = editableAtSend.getSpans(0, editableAtSend.length, MentionSpan::class.java)
             for (span in spans) {
@@ -1109,9 +1118,22 @@ class MainActivity : Activity() {
                 val end = editableAtSend.getSpanEnd(span)
                 if (start >= 0 && end > start && end <= body.length) {
                     val tag = body.substring(start, end)
-                    if (tag.startsWith("@") && tag.length > 1) {
+                    if (tag == span.expectedTag && tag.startsWith("@") && tag.length > 1) {
                         mentionPayload.put(JSONObject().put("id", span.userId).put("tag", tag).put("fromIndex", start))
+                        explicitMentionRanges.add(Pair(start, end))
                     }
+                }
+            }
+        }
+        // Typing @everyone manually must work too; it must not depend on tapping
+        // the suggestion row to create the hidden mention spans.
+        val everyoneRegex = Regex("(?<![\\w@])@everyone(?![\\w])", RegexOption.IGNORE_CASE)
+        everyoneRegex.findAll(body).forEach { match ->
+            if (explicitMentionRanges.contains(Pair(match.range.first, match.range.last + 1))) return@forEach
+            mentionMembers.forEach { member ->
+                val id = member.optString("userID").ifBlank { member.optString("id") }.ifBlank { member.optString("userId") }
+                if (id.isNotBlank() && id != sessionUserId) {
+                    mentionPayload.put(JSONObject().put("id", id).put("tag", match.value).put("fromIndex", match.range.first))
                 }
             }
         }
