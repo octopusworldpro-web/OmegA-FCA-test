@@ -708,7 +708,7 @@ class MainActivity : Activity() {
             toast("This message has no usable ID.")
             return
         }
-        val options = mutableListOf("Select messages", "Copy", "Reply", "Forward", "React", "Pin message", "Message details")
+        val options = mutableListOf("Select messages", "Copy", "Reply", "Forward", "React", "Message details")
         if (mine) {
             options.add("Edit")
             options.add("Unsend for everyone")
@@ -732,7 +732,6 @@ class MainActivity : Activity() {
                     }
                     "Forward" -> showForwardDialog(messageId)
                     "React" -> showReactionDialog(messageId)
-                    "Pin message" -> runMessageAction(messageId, "pin")
                     "Edit" -> showEditDialog(messageId, body)
                     "Unsend for everyone" -> confirmMessageAction("Unsend this message for everyone?", messageId, "unsend")
                     "Delete for you" -> confirmMessageAction("Delete this message from your view?", messageId, "delete")
