@@ -44,3 +44,10 @@ export function buildMqttWebSocketUrl(options: MqttWebSocketUrlOptions): string 
 export function getMqttWebSocketHost(url: string): string {
   return new URL(url).host;
 }
+
+/** Return a safe Facebook Messenger region header value when a region is available. */
+export function getMqttRegionHeader(region: unknown): string | undefined {
+  if (region === undefined || region === null) return undefined;
+  const value = String(region).trim();
+  return /^[a-z0-9-]{1,32}$/i.test(value) ? value : undefined;
+}
