@@ -180,7 +180,7 @@ class MainActivity : Activity() {
         when {
             selectionMode -> exitSelectionMode()
             currentScreen == "conversation" -> showChats(currentFolder)
-            currentScreen == "people" || currentScreen == "settings" -> showChats(currentFolder)
+            currentScreen == "people" || currentScreen == "settings" || currentScreen == "notifications" -> showChats(currentFolder)
             currentScreen == "chats" && currentFolder != "INBOX" -> showChats("INBOX")
             currentScreen == "chats" -> moveTaskToBack(true)
             else -> finish()
@@ -1249,7 +1249,7 @@ class MainActivity : Activity() {
                     when (item) {
                         "Chats" -> showChats(currentFolder)
                         "People" -> showPeople()
-                        "Notifications" -> showSettings()
+                        "Notifications" -> showNotifications()
                         "Menu" -> showSettings()
                     }
                 }
@@ -1295,8 +1295,7 @@ class MainActivity : Activity() {
                             setOnClickListener {
                                 if (id.isNotBlank()) {
                                     val known = findThread(id)
-                                    if (known != null) openConversation(known.optString("threadID"), name)
-                                    else toast("No existing conversation. Start a chat using the Facebook ID: " + id)
+                                    openConversation(known?.optString("threadID")?.takeIf { !it.isNullOrBlank() } ?: id, name)
                                 }
                             }
                         }
@@ -1607,6 +1606,16 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun showNotifications() {
+        currentScreen = "notifications"
+        root.removeAllViews()
+        root.addView(header("Notifications", "↻") { showNotifications() })
+        root.addView(runtimeStatus)
+        val info = label("New message activity appears here while the app is connected.", 14, muted, false)
+        info.setPadding(dp(18), dp(16), dp(18), dp(16))
+        root.addView(info)
+        root.addView(bottomBar())
+    }
     private fun showSettings() {
         currentScreen = "settings"
         root.removeAllViews()
