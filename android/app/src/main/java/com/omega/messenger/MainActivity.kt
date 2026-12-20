@@ -347,6 +347,8 @@ class MainActivity : Activity() {
             val userId = response.optString("userId").trim()
             handler.post {
                 sessionUserId = userId
+                latestEventId = 0L
+                notificationEvents.clear()
                 showChats()
                 startPolling()
             }
@@ -434,6 +436,8 @@ class MainActivity : Activity() {
                     handler.post {
                         cookieInput.setText("")
                         sessionUserId = userId
+                        latestEventId = 0L
+                        notificationEvents.clear()
                         showChats()
                         startPolling()
                     }
@@ -1902,6 +1906,8 @@ class MainActivity : Activity() {
             handler.post {
                 sessionUserId = ""
                 selectedThreadId = ""
+                latestEventId = 0L
+                notificationEvents.clear()
                 showLogin(null)
             }
         }
