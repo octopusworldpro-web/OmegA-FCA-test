@@ -67,6 +67,7 @@ class MainActivity : Activity() {
     private var foreground = true
     private var polling = false
     private var threadItems = JSONArray()
+    private val notificationEvents = mutableListOf<JSONObject>()
     private var threadListContainer: LinearLayout? = null
     private var messageListContainer: LinearLayout? = null
     private var messageScroll: ScrollView? = null
@@ -101,9 +102,15 @@ class MainActivity : Activity() {
                         handler.post {
                             latestEventId = maxOf(latestEventId, latest)
                             if (incoming.length() > 0) {
+                                for (index in 0 until incoming.length()) {
+                                    val item = incoming.optJSONObject(index) ?: continue
+                                    notificationEvents.add(0, JSONObject(item.toString()))
+                                }
+                                while (notificationEvents.size > 200) notificationEvents.removeAt(notificationEvents.lastIndex)
                                 refreshThreads()
                                 if (selectedThreadId.isNotBlank()) refreshMessages(selectedThreadId)
                                 if (!foreground) showIncomingNotifications(incoming)
+                                if (currentScreen == "notifications") showNotifications()
                             }
                         }
                     } catch (_: Exception) {
@@ -1611,9 +1618,49 @@ class MainActivity : Activity() {
         root.removeAllViews()
         root.addView(header("Notifications", "↻") { showNotifications() })
         root.addView(runtimeStatus)
-        val info = label("New message activity appears here while the app is connected.", 14, muted, false)
-        info.setPadding(dp(18), dp(16), dp(18), dp(16))
-        root.addView(info)
+        val scroll = ScrollView(this)
+        val list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(16))
+        }
+        if (notificationEvents.isEmpty()) {
+            list.addView(label("No recent activity. New messages will appear here while connected.", 14, muted, false).apply { setPadding(0, dp(18), 0, dp(18)) })
+        } else {
+            list.addView(label("Recent activity", 18, ink, true).apply { setPadding(0, dp(8), 0, dp(12)) })
+            notificationEvents.forEach { item ->
+                val event = item.optJSONObject("event") ?: item
+                val threadId = event.optString("threadID")
+                val sender = event.optString("senderName").ifBlank { event.optString("senderID").ifBlank { "Messenger" } }
+                val body = event.optString("body").ifBlank {
+                    when (event.optString("type")) {
+                        "message_reaction" -> "Reacted to a message"
+                        "message_unsend" -> "Removed a message"
+                        "message_reply" -> "Replied to a message"
+                        "error" -> event.optString("message", "Realtime error")
+                        else -> "New message activity"
+                    }
+                }
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(8), dp(12), dp(8), dp(12))
+                    isClickable = threadId.isNotBlank()
+                    isFocusable = true
+                    background = selectableBackground()
+                    setOnClickListener {
+                        if (threadId.isNotBlank()) {
+                            val thread = findThread(threadId)
+                            openConversation(threadId, thread?.optString("name")?.takeIf { !it.isNullOrBlank() } ?: sender)
+                        }
+                    }
+                }
+                row.addView(label(sender, 14, ink, true))
+                row.addView(label(body, 13, muted, false).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, dp(3), 0, 0) })
+                list.addView(row)
+                list.addView(View(this).apply { setBackgroundColor(separator) }, LinearLayout.LayoutParams(-1, dp(1)))
+            }
+        }
+        scroll.addView(list)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(bottomBar())
     }
     private fun showSettings() {
