@@ -35,6 +35,8 @@ object NodeRuntime {
         }
 
         val appContext = context.applicationContext
+        AppDebugLog.initialize(appContext)
+        AppDebugLog.record("INFO", "Runtime", "Node runtime startup requested")
         val runtimeDir = File(appContext.filesDir, "node-runtime")
         if (!runtimeDir.exists() && !runtimeDir.mkdirs()) {
             publish("Runtime storage could not be initialized", onStatus)
@@ -76,6 +78,7 @@ object NodeRuntime {
                 publish("Node.js runtime exited ($exitCode)", onStatus)
             } catch (error: Throwable) {
                 Log.e(TAG, "Embedded Node.js failed to start", error)
+                AppDebugLog.record("ERROR", "Runtime", "Embedded Node.js failed: ${error.javaClass.simpleName}: ${error.message ?: "no details"}")
                 publish("Node.js startup failed: ${error.javaClass.simpleName}", onStatus)
             }
         }, "omega-node-runtime").apply {
@@ -114,9 +117,11 @@ object NodeRuntime {
                                     val signalStatus = if (signalAvailable) "Signal crypto: available" else "Signal crypto: unavailable (${signal?.optString("reason", "native module missing") ?: "diagnostic missing"})"
                                     val value = "Embedded Node.js $version (mobile $mobile) • SQLite: ${if (sqlite) "available" else "unavailable"} • $signalStatus • FCA bridge connected"
                                     Log.i(TAG, "OMEGA_NODE_RUNTIME_READY $value")
+                                    AppDebugLog.record("INFO", "Runtime", "FCA bridge connected; $value")
                                     publish(value, onStatus)
                                 } catch (error: Exception) {
                                     Log.e(TAG, "FCA bridge handshake failed", error)
+                                    AppDebugLog.record("ERROR", "Runtime", "FCA bridge handshake failed: ${error.javaClass.simpleName}: ${error.message ?: "no details"}")
                                     publish("FCA bridge connection failed: ${error.message ?: error.javaClass.simpleName}", onStatus)
                                 }
                             }, "omega-bridge-health").apply { isDaemon = true; start() }
