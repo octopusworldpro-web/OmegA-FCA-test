@@ -11,13 +11,22 @@ android {
         applicationId = "com.omega.messenger"
         minSdk = 30
         targetSdk = 35
-        versionCode = 1
+        versionCode = providers.gradleProperty("APP_VERSION_CODE").orElse("1").get().toInt()
         versionName = "0.1.0-alpha.1"
         externalNativeBuild {
             cmake {
                 cppFlags += listOf("-std=c++20")
                 arguments += listOf("-DANDROID_STL=c++_shared")
             }
+        }
+    }
+
+    signingConfigs {
+        create("stable") {
+            storeFile = file("omega-release.jks")
+            storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: ""
+            keyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: ""
+            keyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: ""
         }
     }
 
@@ -41,9 +50,11 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("stable")
         }
         debug {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("stable")
         }
     }
 
