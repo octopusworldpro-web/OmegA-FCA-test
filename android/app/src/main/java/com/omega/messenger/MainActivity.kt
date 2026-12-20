@@ -3188,7 +3188,7 @@ class MainActivity : Activity() {
 
     private fun showConversationMenu(thread: JSONObject?) {
         if (thread == null) return
-        val options = listOf(
+        val options: List<Triple<String, String, () -> Unit>> = listOf(
             Triple("♙", "View members & details", { showConversationInfo(thread) }),
             Triple("✎", "Rename group", { inputDialog("Rename group", thread.optString("name"), "Save") { value -> runThreadAction("rename", JSONObject().put("title", value)) } }),
             Triple("☺", "Change chat emoji", { inputDialog("Chat emoji", "❤️", "Apply") { value -> runThreadAction("emoji", JSONObject().put("emoji", value)) } }),
