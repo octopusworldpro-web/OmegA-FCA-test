@@ -42,7 +42,7 @@ jobs:
       - name: Build and bundle FCA for the embedded Node runtime
         run: |
           npm run build
-          npx esbuild src/index.ts --bundle --platform=node --format=cjs --outfile=android/app/src/main/assets/node/omega-fca.cjs --external:sqlite3 --external:@signalapp/libsignal-client --external:pg-hstore --external:pg --external:mysql2 --external:mariadb --external:tedious --external:oracledb --external:ibm_db --external:snowflake-sdk
+          npx esbuild src/index.ts --bundle --platform=node --format=cjs --minify --outfile=android/app/src/main/assets/node/omega-fca.cjs --external:sqlite3 --external:@signalapp/libsignal-client --external:pg-hstore --external:pg --external:mysql2 --external:mariadb --external:tedious --external:oracledb --external:ibm_db --external:snowflake-sdk
           test -s android/app/src/main/assets/node/omega-fca.cjs
 
       - name: Set up JDK 17
@@ -103,7 +103,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: omega-messenger-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
 
@@ -119,7 +119,7 @@ jobs:
           ram-size: 2048
           heap-size: 512
           script: |
-            adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+            adb install -r android/app/build/outputs/apk/debug/app-x86_64-debug.apk
             adb logcat -c
             adb shell am start -n com.omega.messenger/.MainActivity
             for attempt in $(seq 1 40); do
