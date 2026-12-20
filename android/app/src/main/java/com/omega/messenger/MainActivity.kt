@@ -3443,8 +3443,13 @@ class MainActivity : Activity() {
         }
         browser.webViewClient = object : WebViewClient() {
             private fun openInbox(uri: Uri): Boolean {
-                val match = Regex("^/(?:messages/t|messenger/t)/([0-9]+)").find(uri.path.orEmpty()) ?: return false
-                returnBrowserToConversation(match.groupValues[1])
+                val pathMatch = Regex("^/(?:messages/t|messenger/t|t)/([0-9]+)").find(uri.path.orEmpty())
+                val id = pathMatch?.groupValues?.get(1)
+                    ?: uri.getQueryParameter("ids")?.split(",")?.firstOrNull()
+                    ?: uri.getQueryParameter("to")
+                    ?: if (uri.scheme.equals("fb-messenger", true)) uri.path.orEmpty().trim('/').takeIf { it.matches(Regex("^\\d+$")) } else null
+                if (id.isNullOrBlank() || !id.matches(Regex("^\\d+$"))) return false
+                returnBrowserToConversation(id)
                 return true
             }
             override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean {
