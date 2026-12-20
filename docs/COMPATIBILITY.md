@@ -791,3 +791,10 @@ This section supersedes the earlier E2EE group thread-ID normalization descripti
 - Regression coverage now checks AL-FCA initial sync queue values, single and batched WebSocket success/error propagation, and rejection of offline writes.
 - This is a source-level protocol-parity correction. Node.js 20/22 CI and live Messenger-visible acceptance for Inbox and Group are still required; neither a broker PUBACK nor a resolved local promise proves Seen was applied.
 - GoatBot source and lockfile remain unchanged. No npm publication, tag/release, or Railway deployment is included.
+
+## Additional MQTT handshake parity — 2026-12-20
+
+- Removed /ls_req from the subscription list. AL-FCA subscribes to the receive topics but publishes outgoing LiveSync requests to /ls_req; subscribing to the request topic was an unnecessary divergence and could cause SUBACK rejection on a publish-only topic.
+- Aligned the fallback MQTT User-Agent and Accept-Language headers with AL-FCA (the configured login User-Agent still takes precedence).
+- Added a regression assertion that the MQTT subscription list matches AL-FCA and excludes /ls_req.
+- These changes improve protocol parity but do not establish Messenger-visible Seen acceptance. CI and live Inbox/Group verification remain required.
