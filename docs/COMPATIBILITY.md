@@ -772,3 +772,12 @@ This section supersedes the earlier E2EE group thread-ID normalization descripti
 - WebSocket send errors are propagated to mqtt.js instead of being swallowed.
 - A write attempted without an open WebSocket fails explicitly; it is never reported as successfully sent.
 - Regression coverage exercises successful batched writes, asynchronous send failures, and offline writes.
+
+## Beta.14 candidate report — 2026-12-20
+
+- Package candidate: `0.2.6-beta.14` on `investigation/autoseen/logout`.
+- Carries the MQTT WebSocket write-integrity correction: batched writes wait for all WebSocket send callbacks, asynchronous/synchronous send errors propagate to the MQTT writable stream, and writes without an open socket fail instead of being acknowledged silently.
+- Regression coverage exercises successful batched writes, asynchronous send failure propagation, and writes attempted while the socket is unavailable.
+- Exact Beta.14 metadata head `adbe6c08b9f59d8b36ec5e8216033d42a25af546` passed GitHub Actions run `50591807009` on Node.js 20 and 22.
+- This is source, regression-test and CI validation. It does not establish that the transport defect was the sole cause of the reported Seen issue or that Messenger visibly accepted read receipts. Live acceptance for normal DM, regular group, E2EE DM and E2EE group remains pending.
+- No npm publication, dist-tag change, Git tag/GitHub release, Railway deployment, or GoatBot source/lockfile change is included.
