@@ -65,6 +65,7 @@ class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private val pollInFlight = AtomicBoolean(false)
     private val threadRefreshInFlight = AtomicBoolean(false)
+    private val threadRefreshCallbacks = mutableListOf<() -> Unit>()
     private val sessionRestoreStarted = AtomicBoolean(false)
 
     private lateinit var root: LinearLayout
@@ -78,6 +79,7 @@ class MainActivity : Activity() {
     private var threadItems = JSONArray()
     private val notificationEvents = mutableListOf<JSONObject>()
     private var threadListContainer: LinearLayout? = null
+    private var threadListScroll: ScrollView? = null
     private var threadRefreshIndicator: TextView? = null
     private var messageListContainer: LinearLayout? = null
     private var messageScroll: ScrollView? = null
@@ -134,8 +136,10 @@ class MainActivity : Activity() {
                                 notificationEvents.add(0, JSONObject(item.toString()))
                                 val event = item.optJSONObject("event") ?: continue
                                 val eventThread = event.optString("threadID").ifBlank { event.optString("threadId") }
-                                if (currentScreen == "conversation" && eventThread == selectedThreadId &&
-                                    (event.optString("type") == "message" || event.optString("type") == "event")) {
+                                val eventType = event.optString("type").lowercase()
+                                val looksLikeMessage = eventType == "message" || eventType == "event" ||
+                                    event.has("messageID") || event.optJSONObject("message") != null
+                                if (currentScreen == "conversation" && eventThread == selectedThreadId && looksLikeMessage) {
                                     activeMessages.put(JSONObject(event.toString()))
                                 }
                             }
@@ -145,6 +149,7 @@ class MainActivity : Activity() {
                                 try { MessageCache.save(this@MainActivity, sessionUserId, selectedThreadId, currentMessages) }
                                 catch (error: Exception) { android.util.Log.w("OmegAMessages", "Live message cache save failed", error) }
                                 renderMessages(currentMessages, scrollToBottom = true)
+                                messageScroll?.post { messageScroll?.fullScroll(View.FOCUS_DOWN) }
                             }
                             refreshThreads()
                             if (!foreground) showIncomingNotifications(incoming)
