@@ -102,6 +102,21 @@ class MainActivity : Activity() {
         window.navigationBarColor = page
         window.decorView.systemUiVisibility =
             View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.setDecorFitsSystemWindows(false)
+            window.decorView.setOnApplyWindowInsetsListener { view, insets ->
+                val bars = insets.getInsets(android.view.WindowInsets.Type.systemBars())
+                val ime = insets.getInsets(android.view.WindowInsets.Type.ime())
+                view.setPadding(0, bars.top, 0, maxOf(bars.bottom, if (insets.isVisible(android.view.WindowInsets.Type.ime())) ime.bottom else 0))
+                insets
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.setOnApplyWindowInsetsListener { view, insets ->
+                view.setPadding(0, insets.systemWindowInsetTop, 0, insets.systemWindowInsetBottom)
+                insets
+            }
+        }
 
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
