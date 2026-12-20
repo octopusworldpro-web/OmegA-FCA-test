@@ -81,6 +81,25 @@ async function handle(method, payload) {
         sqlite: (() => {
           try { return typeof require('node:sqlite').DatabaseSync === 'function'; }
           catch { return false; }
+        })(),
+        signal: (() => {
+          try {
+            const modulePath = require.resolve('@signalapp/libsignal-client');
+            const signal = require('@signalapp/libsignal-client');
+            return {
+              available: Boolean(signal && typeof signal.PrivateKey?.generate === 'function'),
+              modulePath,
+              platform: process.platform,
+              arch: process.arch
+            };
+          } catch (error) {
+            return {
+              available: false,
+              reason: safeError(error),
+              platform: process.platform,
+              arch: process.arch
+            };
+          }
         })()
       };
 
