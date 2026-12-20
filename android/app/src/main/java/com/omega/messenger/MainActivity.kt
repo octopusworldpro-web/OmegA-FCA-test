@@ -127,6 +127,7 @@ class MainActivity : Activity() {
     private var systemBackCallback: OnBackInvokedCallback? = null
     private var loginWebView: WebView? = null
     private var inAppWebView: WebView? = null
+    private var returnToBrowserAfterConversation = false
 
     private val eventPoll = object : Runnable {
         override fun run() {
@@ -266,7 +267,12 @@ class MainActivity : Activity() {
                 CookieManager.getInstance().flush()
                 showLogin(null)
             }
-            currentScreen == "conversation" -> showChats(currentFolder)
+            currentScreen == "conversation" -> {
+                if (returnToBrowserAfterConversation) {
+                    returnToBrowserAfterConversation = false
+                    showInAppBrowser("", "Facebook")
+                } else showChats(currentFolder)
+            }
             currentScreen == "debug-logs" -> showSettings()
             currentScreen == "people" || currentScreen == "settings" || currentScreen == "notifications" || currentScreen == "saved" -> showChats(currentFolder)
             currentScreen == "chats" && currentFolder != "INBOX" -> showChats("INBOX")
@@ -1561,12 +1567,15 @@ class MainActivity : Activity() {
                 gravity = if (mine) Gravity.END else Gravity.START
                 setPadding(0, dp(4), 0, dp(4))
             }
-            if (!mine) row.addView(avatarView(message.optString("senderPhoto"), message.optString("senderName"), 30),
-                LinearLayout.LayoutParams(dp(30), dp(30)).apply { gravity = Gravity.BOTTOM; setMargins(0, 0, dp(6), 0) })
+            if (!mine) row.addView(avatarView(message.optString("senderPhoto"), message.optString("senderName"), 30).apply {
+                isClickable = true
+                setOnClickListener { showSenderInfo(message) }
+            }, LinearLayout.LayoutParams(dp(30), dp(30)).apply { gravity = Gravity.BOTTOM; setMargins(0, 0, dp(6), 0) })
+            val singleEmoji = !deleted && attachments.length() == 0 && isSingleEmojiMessage(text)
             val bubble = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(13), dp(9), dp(13), dp(7))
-                background = rounded(if (message.optString("messageID") in selectedMessageIds) Color.rgb(75, 115, 165) else if (mine) Color.rgb(0, 132, 255) else if (themeMode == "LIGHT") Color.rgb(238, 240, 244) else Color.rgb(48, 48, 52), 18)
+                setPadding(if (singleEmoji) 0 else dp(13), if (singleEmoji) 0 else dp(9), if (singleEmoji) 0 else dp(13), if (singleEmoji) 0 else dp(7))
+                background = if (singleEmoji) android.graphics.drawable.ColorDrawable(Color.TRANSPARENT) else rounded(if (message.optString("messageID") in selectedMessageIds) Color.rgb(75, 115, 165) else if (mine) Color.rgb(0, 132, 255) else if (themeMode == "LIGHT") Color.rgb(238, 240, 244) else Color.rgb(36, 36, 38), 18)
                 isLongClickable = true
                 setOnClickListener { if (selectionMode) toggleMessageSelection(message.optString("messageID")) }
                 setOnLongClickListener {
@@ -1575,7 +1584,10 @@ class MainActivity : Activity() {
                 }
 
             }
-            if (!mine) bubble.addView(label(senderDisplayName(message), 12, if (themeMode == "LIGHT") Color.rgb(30, 90, 160) else Color.rgb(120, 180, 255), true))
+            if (!mine) bubble.addView(label(senderDisplayName(message), 12, if (themeMode == "LIGHT") Color.rgb(30, 90, 160) else Color.rgb(120, 180, 255), true).apply {
+                isClickable = true
+                setOnClickListener { showSenderInfo(message) }
+            })
             val replied = replyObject(message)
             if (replied != null) {
                 val quote = LinearLayout(this).apply {
@@ -1592,7 +1604,7 @@ class MainActivity : Activity() {
                 })
                 bubble.addView(quote, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, 0, 0, dp(6)) })
             }
-            if (text.isNotBlank()) bubble.addView(messageBodyView(text, message.optJSONObject("mentions"), mine))
+            if (text.isNotBlank()) bubble.addView(messageBodyView(text, message.optJSONObject("mentions"), mine, singleEmoji))
             for (a in 0 until attachments.length()) {
                 val attachment = attachments.optJSONObject(a) ?: continue
                 val type = attachment.optString("type").lowercase()
@@ -1808,15 +1820,8 @@ class MainActivity : Activity() {
                     val insertion = "@everyone "
                     editable.replace(currentAt, currentCursor, insertion)
                     val spanEnd = currentAt + "@everyone".length
-                    mentionMembers.forEach { member ->
-                        val id = member.optString("userID").ifBlank { member.optString("id") }.ifBlank { member.optString("userId") }
-                        if (id.isNotBlank() && id != sessionUserId) {
-                            editable.setSpan(
-                                MentionSpan(blue, id, "@everyone"),
-                                currentAt, spanEnd, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
-                            )
-                        }
-                    }
+                    // @everyone is one native thread mention. Never add
+                    // overlapping per-member spans to this same text range.
                     input.setSelection(currentAt + insertion.length)
                     panel.removeAllViews(); panel.visibility = View.GONE
                 }
@@ -1850,7 +1855,20 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun messageBodyView(body: String, mentions: JSONObject?, mine: Boolean): TextView {
+    private fun isSingleEmojiMessage(value: String): Boolean {
+        val trimmed = value.trim()
+        if (trimmed.isEmpty()) return false
+        val points = trimmed.codePoints().toArray()
+        if (points.isEmpty() || points.size > 8) return false
+        return points.all { point ->
+            point in 0x1F000..0x1FAFF || point in 0x2600..0x27BF ||
+                point in 0x1F1E6..0x1F1FF || point in 0x1F3FB..0x1F3FF ||
+                point == 0x200D || point == 0xFE0F || point == 0x20E3 ||
+                point in 0xE0020..0xE007F
+        }
+    }
+
+    private fun messageBodyView(body: String, mentions: JSONObject?, mine: Boolean, singleEmoji: Boolean = false): TextView {
         val styled = SpannableStringBuilder(body)
         if (mentions != null) {
             val keys = mentions.keys()
@@ -1891,7 +1909,8 @@ class MainActivity : Activity() {
         }
         return TextView(this).apply {
             text = styled
-            textSize = 15f
+            textSize = if (singleEmoji) 43f else 15f
+            gravity = if (singleEmoji) Gravity.CENTER else Gravity.START
             setTextColor(if (mine || themeMode == "DARK") Color.WHITE else ink)
             movementMethod = android.text.method.LinkMovementMethod.getInstance()
             highlightColor = Color.TRANSPARENT
@@ -2845,7 +2864,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(dp(4), dp(5), dp(4), dp(5))
             elevation = dp(12).toFloat()
-            setBackgroundColor(if (themeMode == "LIGHT") Color.WHITE else Color.rgb(13, 19, 32))
+            setBackgroundColor(if (themeMode == "LIGHT") Color.WHITE else Color.BLACK)
             // Explicit full-width layout prevents weighted tabs from collapsing
             // into content-sized columns on different Android display densities.
             layoutParams = LinearLayout.LayoutParams(
@@ -2854,7 +2873,7 @@ class MainActivity : Activity() {
             )
         }
         val items = listOf("Chats", "People", "Notifications", "Settings")
-        val icons = listOf("▣", "♙", "♢", "⚙")
+        val icons = listOf("Chats", "People", "Notifications", "Settings")
         val active = when (currentScreen) {
             "people" -> 1
             "notifications" -> 2
@@ -2881,10 +2900,8 @@ class MainActivity : Activity() {
                     }
                 }
             }
-            col.addView(label(icons[index], 22, if (selected) blue else muted, selected).apply {
-                gravity = Gravity.CENTER
-                includeFontPadding = false
-            }, LinearLayout.LayoutParams(-1, dp(29)))
+            col.addView(navigationIcon(index, if (selected) blue else muted),
+                LinearLayout.LayoutParams(dp(26), dp(26)))
             col.addView(label(item, 10, if (selected) blue else muted, selected).apply {
                 gravity = Gravity.CENTER
                 includeFontPadding = false
@@ -3312,9 +3329,9 @@ class MainActivity : Activity() {
             ink = Color.rgb(245, 245, 245)
             muted = Color.rgb(170, 170, 175)
             blue = Color.rgb(0, 132, 255)
-            page = Color.rgb(9, 13, 23)
-            surface = Color.rgb(24, 31, 46)
-            separator = Color.rgb(39, 49, 68)
+            page = Color.BLACK
+            surface = Color.rgb(28, 28, 30)
+            separator = Color.rgb(42, 42, 45)
         }
         if (persist) getSharedPreferences("omega_ui", Context.MODE_PRIVATE).edit().putString("theme", themeMode).apply()
         window.statusBarColor = page
