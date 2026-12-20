@@ -308,6 +308,11 @@ class MainActivity : Activity() {
         selectedThreadId = ""
         root.removeAllViews()
         root.addView(header("Chats", "↻") { refreshThreads() })
+        val createGroup = actionButton("+ New group").apply { textSize = 14f }
+        root.addView(createGroup, LinearLayout.LayoutParams(-1, dp(44)).apply {
+            setMargins(dp(16), dp(6), dp(16), dp(4))
+        })
+        createGroup.setOnClickListener { showNewGroupDialog() }
         root.addView(runtimeStatus)
         val search = EditText(this).apply {
             hint = "Search conversations"
@@ -944,6 +949,41 @@ class MainActivity : Activity() {
             if (item.optString("threadID") == id) return item
         }
         return null
+    }
+
+    private fun showNewGroupDialog() {
+        val title = EditText(this).apply { hint = "Group name" }
+        val members = EditText(this).apply { hint = "At least 2 Facebook user IDs, comma separated" }
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(title); addView(members)
+        }
+        android.app.AlertDialog.Builder(this).setTitle("Create group chat").setView(layout)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Create") { _, _ ->
+                val ids = members.text.toString().split(",").map { it.trim() }.filter { it.isNotBlank() }.distinct()
+                if (ids.size < 2) {
+                    toast("Enter at least two member IDs.")
+                    return@setPositiveButton
+                }
+                val payload = JSONObject().put("action", "createGroup")
+                    .put("title", title.text.toString().trim())
+                    .put("userIds", JSONArray(ids))
+                io.execute {
+                    try {
+                        val result = FcaBridgeClient.call("threadAction", payload, 60000)
+                        handler.post {
+                            toast("Group created")
+                            refreshThreads()
+                            val id = result.optString("threadId")
+                            if (id.isNotBlank()) openConversation(id, title.text.toString().ifBlank { "New group" })
+                        }
+                    } catch (error: Exception) {
+                        handler.post { toast("Could not create group: ${safeMessage(error)}") }
+                    }
+                }
+            }.show()
     }
 
     private fun showConversationMenu(thread: JSONObject?) {
