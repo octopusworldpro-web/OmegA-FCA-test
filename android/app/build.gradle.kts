@@ -31,8 +31,21 @@ android {
         }
     }
 
+    // Keep native Node.js out of a universal APK: users download only their device ABI.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "x86_64")
+            isUniversalApk = false
+        }
+    }
+
     buildTypes {
         release {
+            isMinifyEnabled = false
+        }
+        debug {
             isMinifyEnabled = false
         }
     }
