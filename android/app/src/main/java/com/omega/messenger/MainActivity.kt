@@ -83,6 +83,7 @@ class MainActivity : Activity() {
     private var selectionBar: LinearLayout? = null
     private var pendingAttachment: Uri? = null
     private var pendingAttachmentName = ""
+    private var sendOriginalImage = false
     private var attachmentPreviewRow: LinearLayout? = null
     private var composer: EditText? = null
     private var sendButton: Button? = null
@@ -886,7 +887,7 @@ class MainActivity : Activity() {
                         if (cursor.moveToFirst()) cursor.getString(0) else null
                     } ?: "attachment.bin"
                     val originalType = contentResolver.getType(attachmentUri) ?: "application/octet-stream"
-                    val optimizedImage = optimizeImageAttachment(attachmentUri, originalType)
+                    val optimizedImage = if (sendOriginalImage) null else optimizeImageAttachment(attachmentUri, originalType)
                     val bytes = optimizedImage?.first ?: (contentResolver.openInputStream(attachmentUri)?.use { input ->
                         val buffer = ByteArray(8192)
                         val output = java.io.ByteArrayOutputStream()
@@ -1193,6 +1194,16 @@ class MainActivity : Activity() {
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
             })
+            if ((contentResolver.getType(uri) ?: "").startsWith("image/")) {
+                addView(CheckBox(this@MainActivity).apply {
+                    text = "Send original (no compression)"
+                    textSize = 12f
+                    setTextColor(Color.rgb(45, 45, 50))
+                    isChecked = sendOriginalImage
+                    setOnCheckedChangeListener { _, checked -> sendOriginalImage = checked }
+                    setPadding(0, 0, 0, 0)
+                })
+            }
         }
         row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
         val remove = actionButton("✕").apply {
@@ -1200,6 +1211,7 @@ class MainActivity : Activity() {
             setOnClickListener {
                 pendingAttachment = null
                 pendingAttachmentName = ""
+                sendOriginalImage = false
                 renderAttachmentPreview()
             }
         }
@@ -1217,6 +1229,7 @@ class MainActivity : Activity() {
                     if (granted != 0) contentResolver.takePersistableUriPermission(uri, granted)
                 } catch (_: Exception) { }
                 pendingAttachment = uri
+                sendOriginalImage = false
                 pendingAttachmentName = contentResolver.query(
                     uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
                 )?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
