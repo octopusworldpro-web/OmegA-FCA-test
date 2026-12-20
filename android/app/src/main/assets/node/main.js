@@ -48,6 +48,14 @@ function enqueueEvent(event) {
   for (const wake of [...eventWaiters]) wake();
 }
 
+function resetEventStream() {
+  events.length = 0;
+  eventSequence = 0;
+  // Release any long-poll started by the previous session before a new
+  // account begins using the same Android bridge.
+  for (const wake of [...eventWaiters]) wake();
+}
+
 function requireContext() {
   if (!activeContext || !activeContext.api) throw new Error('Not logged in');
   return activeContext;
@@ -109,6 +117,7 @@ async function handle(method, payload) {
 
     case 'login': {
       await closeCurrentSession();
+      resetEventStream();
       const appState = payload.appState == null ? null : payload.appState;
       const cookie = String(payload.cookie || '').trim();
       const hasAppState = Array.isArray(appState) || (typeof appState === 'string' && appState.trim().startsWith('['));
@@ -146,8 +155,6 @@ async function handle(method, payload) {
       if (!userId) throw new Error('Facebook login returned no verified account ID');
       if (!returnedCookie) throw new Error('Facebook login succeeded but no reusable session cookie was returned');
 
-      events.length = 0;
-      eventSequence = 0;
       activeContext = context;
 
       // Authentication and identity are now verified. Enable realtime only
@@ -491,8 +498,7 @@ async function handle(method, payload) {
 
     case 'logout':
       await closeCurrentSession();
-      events.length = 0;
-      eventSequence = 0;
+      resetEventStream();
       return { loggedOut: true };
 
     default:
