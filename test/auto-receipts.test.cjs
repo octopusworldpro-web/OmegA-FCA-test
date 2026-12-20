@@ -155,6 +155,22 @@ function testAlFcaMqttProtocolParity() {
     initial_titan_sequence_id: 42,
     device_params: null
   }, "initial sync queue must retain AL-FCA's known-compatible protocol values");
+
+  const resumed = buildInitialMqttSyncQueue({
+    userID: "123456789", lastSeqId: 43, syncToken: "resume-token"
+  });
+  assert.equal(resumed.topic, "/messenger_sync_get_diffs");
+  assert.deepEqual(resumed.payload, {
+    sync_api_version: 10,
+    max_deltas_able_to_process: 1000,
+    delta_batch_size: 500,
+    encoding: "JSON",
+    entity_fbid: "123456789",
+    initial_titan_sequence_id: 43,
+    device_params: null,
+    last_seq_id: 43,
+    sync_token: "resume-token"
+  }, "resumed sync queue must retain the same AL-FCA protocol version and limits");
 }
 
 async function main() {
