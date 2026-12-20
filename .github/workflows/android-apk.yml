@@ -11,8 +11,6 @@ on:
       - "package-lock.json"
       - "scripts/**"
       - ".github/workflows/android-apk.yml"
-    tags:
-      - "v*"
 
 permissions:
   contents: write
@@ -106,6 +104,7 @@ jobs:
           test -n "$ANDROID_SIGNING_PASSWORD" || { echo "::error::Missing ANDROID_SIGNING_PASSWORD repository secret"; exit 1; }
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/omega-release.jks
           test -s android/app/omega-release.jks
+          keytool -list -keystore android/app/omega-release.jks -storepass "$ANDROID_SIGNING_PASSWORD" -alias omega-messenger >/dev/null
 
       - name: Select beta or stable release version
         id: version
@@ -133,7 +132,7 @@ jobs:
         working-directory: android
         env:
           ANDROID_SIGNING_PASSWORD: ${{ secrets.ANDROID_SIGNING_PASSWORD }}
-        run: gradle --no-daemon ${{ steps.version.outputs.build_task }} -PAPP_VERSION_CODE=${{ github.run_number }} -PAPP_VERSION_NAME=${{ steps.version.outputs.version_name }}
+        run: gradle --no-daemon ${{ steps.version.outputs.build_task }} -PAPP_VERSION_CODE=${{ github.run_id }} -PAPP_VERSION_NAME=${{ steps.version.outputs.version_name }}
 
       - name: Verify APK signature, alignment, SDK and ABI
         shell: bash
