@@ -310,6 +310,16 @@ async function handle(method, payload) {
       return { friends: safeValue(friends || []) };
     }
 
+    case 'resolveUser': {
+      const api = requireContext().api;
+      const query = String(payload.query || '').trim();
+      if (!query) throw new Error('Enter a Facebook name or user ID');
+      if (/^\\d+$/.test(query)) return { users: [{ userID: query, name: query }] };
+      if (typeof api.getUserID !== 'function') throw new Error('User search is not available');
+      const users = await api.getUserID(query);
+      return { users: safeValue(users || []) };
+    }
+
     case 'markReadAll': {
       const api = requireContext().api;
       if (typeof api.markAsReadAll !== 'function') throw new Error('Mark all as read is not available');
