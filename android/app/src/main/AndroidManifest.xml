@@ -7,7 +7,7 @@
         android:enableOnBackInvokedCallback="true"
         android:label="OmegA Messenger"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        android:theme="@android:style/Theme.Material.NoActionBar"
         android:usesCleartextTraffic="false">
         <activity
             android:name=".MainActivity"
