@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { dispatchAutomaticReceipts, createRealtimeListener, createMarkReadCommand } = require("../dist/index.js");
+const { dispatchAutomaticReceipts, createRealtimeListener, createMarkReadCommand, buildInitialMqttSyncQueue } = require("../dist/index.js");
 const { resolveMarkAsReadTransport } = require("../dist/index.js");
 const { EventEmitter } = require("node:events");
 const { buildProxy, createMqttPatchStream } = require("../dist/transport/realtime/stream.js");
@@ -56,13 +56,46 @@ async function testWebSocketBatchedWriteLifecycle() {
   });
   assert.equal(await failure, expectedError, "writev propagates WebSocket send errors");
 
+  // Single MQTT packet writes must wait for the WebSocket callback too.
+  const singleSent = [];
+  const singleProxy = buildProxy();
+  singleProxy.setTarget({
+    readyState: 1,
+    send(data, callback) {
+      singleSent.push(Buffer.from(data));
+      setImmediate(() => callback(null));
+    },
+    close() {}
+  });
+  let singleCompleted = false;
+  await new Promise((resolve, reject) => {
+    singleProxy.write(Buffer.from([0x30, 0x02, 0x00, 0x00]), (error) => {
+      if (error) reject(error);
+      else { singleCompleted = true; resolve(); }
+    });
+  });
+  assert.equal(singleCompleted, true, "single writes complete after WebSocket send callback");
+  assert.deepEqual(singleSent, [Buffer.from([0x30, 0x02, 0x00, 0x00])]);
+
+  const singleFailure = new Error("single socket send failed");
+  const singleFailingProxy = buildProxy();
+  singleFailingProxy.setTarget({
+    readyState: 1,
+    send(_data, callback) { setImmediate(() => callback(singleFailure)); },
+    close() {}
+  });
+  const singleWriteError = await new Promise((resolve) => {
+    singleFailingProxy.write(Buffer.from([0x30, 0x02]), (error) => resolve(error));
+  });
+  assert.equal(singleWriteError, singleFailure, "single write propagates asynchronous WebSocket send errors");
+
   const offlineProxy = buildProxy();
   offlineProxy.on("error", () => undefined);
   const offlineError = await new Promise((resolve) => {
     offlineProxy.write(Buffer.from([0x60, 0x01]), (error) => resolve(error));
   });
-  assert.match(offlineError.message, /not open/, "writes without an open socket must not be silently acknowledged");
-  console.log("MQTT WebSocket batched write lifecycle tests passed.");
+  assert.match(offlineError.message, /not open/, "single writes without an open socket must not be silently acknowledged");
+  console.log("MQTT WebSocket single and batched write lifecycle tests passed.");
 }
 
 async function testMqttAckPacketPatching() {
@@ -110,7 +143,22 @@ async function testMqttAckPacketPatching() {
   console.log("Facebook MQTT ACK packet patch tests passed.");
 }
 
+function testAlFcaMqttProtocolParity() {
+  const sync = buildInitialMqttSyncQueue({ userID: "123456789", lastSeqId: 42 });
+  assert.equal(sync.topic, "/messenger_sync_create_queue");
+  assert.deepEqual(sync.payload, {
+    sync_api_version: 10,
+    max_deltas_able_to_process: 1000,
+    delta_batch_size: 500,
+    encoding: "JSON",
+    entity_fbid: "123456789",
+    initial_titan_sequence_id: 42,
+    device_params: null
+  }, "initial sync queue must retain AL-FCA's known-compatible protocol values");
+}
+
 async function main() {
+  testAlFcaMqttProtocolParity();
   await testMqttAckPacketPatching();
   await testWebSocketBatchedWriteLifecycle();
   const calls = [];
