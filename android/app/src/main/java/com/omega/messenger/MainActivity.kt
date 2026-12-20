@@ -1129,12 +1129,32 @@ class MainActivity : Activity() {
         if (currentMessages.length() > 0) {
             scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
         }
+        val conversationFrame = FrameLayout(this)
+        conversationFrame.addView(scroll, FrameLayout.LayoutParams(-1, -1))
+        val oldestButton = actionButton("↑").apply {
+            contentDescription = "Go to oldest loaded messages"
+            setOnClickListener { scroll.smoothScrollTo(0, 0) }
+        }
+        val latestButton = actionButton("↓").apply {
+            contentDescription = "Go to latest message"
+            visibility = View.GONE
+            setOnClickListener { scroll.post { scroll.fullScroll(View.FOCUS_DOWN) } }
+        }
+        conversationFrame.addView(oldestButton, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.END).apply {
+            setMargins(0, dp(12), dp(12), 0)
+        })
+        conversationFrame.addView(latestButton, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.BOTTOM or Gravity.END).apply {
+            setMargins(0, 0, dp(14), dp(14))
+        })
         scroll.setOnScrollChangeListener { _, _, scrollY, _, _ ->
             if (scrollY <= dp(72) && currentScreen == "conversation" && !loadingOlderMessages && hasMoreMessages) {
                 loadOlderMessages(threadId)
             }
+            val child = scroll.getChildAt(0)
+            val atBottom = child != null && scrollY + scroll.height >= child.height - dp(48)
+            latestButton.visibility = if (atBottom) View.GONE else View.VISIBLE
         }
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(conversationFrame, LinearLayout.LayoutParams(-1, 0, 1f))
 
         mentionSuggestions = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1220,6 +1240,10 @@ class MainActivity : Activity() {
 
     private fun refreshMessages(threadId: String, onComplete: (() -> Unit)? = null) {
         if (threadId != selectedThreadId) { onComplete?.invoke(); return }
+        val wasAtBottom = messageScroll?.let { scroll ->
+            val child = scroll.getChildAt(0)
+            child != null && scroll.scrollY + scroll.height >= child.height - dp(48)
+        } ?: true
         val requestId = ++messageRefreshRequestId
         io.execute {
             try {
@@ -1253,7 +1277,7 @@ class MainActivity : Activity() {
                             gravity = Gravity.CENTER
                             setPadding(dp(8), dp(24), dp(8), dp(24))
                         })
-                    } else renderMessages(currentMessages, scrollToBottom = true)
+                    } else renderMessages(currentMessages, scrollToBottom = wasAtBottom)
                     onComplete?.invoke()
                 }
             } catch (error: Exception) {
@@ -1580,16 +1604,16 @@ class MainActivity : Activity() {
                 continue
             }
             if (text.isBlank() && attachments.length() == 0 && message.optString("type") != "message") continue
+            val singleEmoji = !deleted && attachments.length() == 0 && isSingleEmojiMessage(text)
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = if (singleEmoji) Gravity.CENTER else if (mine) Gravity.END else Gravity.START
                 setPadding(0, dp(4), 0, dp(4))
             }
-            if (!mine) row.addView(avatarView(message.optString("senderPhoto"), message.optString("senderName"), 30).apply {
+            if (!mine && !singleEmoji) row.addView(avatarView(message.optString("senderPhoto"), message.optString("senderName"), 30).apply {
                 isClickable = true
                 setOnClickListener { showSenderInfo(message) }
             }, LinearLayout.LayoutParams(dp(30), dp(30)).apply { gravity = Gravity.BOTTOM; setMargins(0, 0, dp(6), 0) })
-            val singleEmoji = !deleted && attachments.length() == 0 && isSingleEmojiMessage(text)
             val bubble = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(if (singleEmoji) 0 else dp(13), if (singleEmoji) 0 else dp(9), if (singleEmoji) 0 else dp(13), if (singleEmoji) 0 else dp(7))
@@ -1710,6 +1734,8 @@ class MainActivity : Activity() {
                         setPadding(dp(9), dp(4), dp(9), dp(4))
                     }, LinearLayout.LayoutParams(-2, -2).apply { setMargins(0, 0, dp(5), 0) })
                 }
+                reactionRow.isClickable = true
+                reactionRow.setOnClickListener { showReactionDetails(message) }
                 bubble.addView(reactionRow)
             }
             val meta = label(if (deleted) "Deleted" else formatTimestamp(message.optString("timestamp")) + "  ·  #" + message.optString("messageID").takeLast(7),
@@ -2730,6 +2756,32 @@ class MainActivity : Activity() {
                 handler.post { toast("Action failed: ${safeMessage(error)}") }
             }
         }
+    }
+
+    private fun showReactionDetails(message: JSONObject) {
+        val reactions = message.optJSONArray("reactions") ?: message.optJSONArray("messageReactions") ?: JSONArray()
+        val participants = findThread(selectedThreadId)?.optJSONArray("participants") ?: JSONArray()
+        val lines = mutableListOf<String>()
+        for (i in 0 until reactions.length()) {
+            val item = reactions.optJSONObject(i) ?: continue
+            val emoji = item.optString("emoji").ifBlank { item.optString("reaction") }
+                .ifBlank { item.optString("reactionType") }
+            val actorId = item.optString("actorID").ifBlank { item.optString("userID") }
+                .ifBlank { item.optString("userId") }
+            var actorName = if (actorId == sessionUserId) "You" else "Facebook user"
+            for (j in 0 until participants.length()) {
+                val member = participants.optJSONObject(j) ?: continue
+                val id = member.optString("userID").ifBlank { member.optString("id") }.ifBlank { member.optString("userId") }
+                if (id == actorId) {
+                    actorName = member.optString("name").ifBlank { member.optString("fullName") }.ifBlank { actorName }
+                    break
+                }
+            }
+            if (emoji.isNotBlank()) lines.add("$emoji  $actorName")
+        }
+        dialogBuilder().setTitle("Reactions")
+            .setMessage(if (lines.isEmpty()) "Reaction details are not available in the current message history." else lines.joinToString("\n"))
+            .setPositiveButton("Close", null).show()
     }
 
     private fun showMessageDetails(message: JSONObject) {
