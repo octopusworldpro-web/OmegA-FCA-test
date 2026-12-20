@@ -83,6 +83,7 @@ class MainActivity : Activity() {
     private var sendButton: Button? = null
     private var sendStatus: TextView? = null
     private var sendInFlight = false
+    private var pendingSendView: View? = null
     private val avatarCache = LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 1024 / 8).toInt())
     private var replyToMessageId: String? = null
     private var currentScreen = "loading"
@@ -764,6 +765,27 @@ class MainActivity : Activity() {
         sendButton?.text = "…"
         sendStatus?.text = "Sending message…"
         sendStatus?.visibility = View.VISIBLE
+        composer?.setText("")
+        val pending = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.END
+            setPadding(dp(12), dp(7), dp(12), dp(7))
+            background = rounded(blue, 18)
+        }
+        val pendingText = body.ifBlank { pendingAttachmentName.ifBlank { "Attachment" } }
+        pending.addView(label(pendingText, 15, Color.WHITE, false))
+        pending.addView(label("Sending…", 10, Color.rgb(220, 230, 255), false).apply {
+            setPadding(0, dp(3), 0, 0)
+        })
+        val pendingRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+            setPadding(0, dp(4), 0, dp(4))
+            addView(pending, LinearLayout.LayoutParams((resources.displayMetrics.widthPixels * 0.76f).toInt(), -2))
+        }
+        pendingSendView = pendingRow
+        messageListContainer?.addView(pendingRow)
+        messageScroll?.post { messageScroll?.fullScroll(View.FOCUS_DOWN) }
         io.execute {
             try {
                 val payload = JSONObject().put("threadId", threadId).put("body", body)
@@ -797,7 +819,8 @@ class MainActivity : Activity() {
                 }
                 FcaBridgeClient.call("send", payload, 120_000)
                 handler.post {
-                    composer?.setText("")
+                    pendingSendView?.let { messageListContainer?.removeView(it) }
+                    pendingSendView = null
                     pendingAttachment = null
                     pendingAttachmentName = ""
                     renderAttachmentPreview()
@@ -812,6 +835,9 @@ class MainActivity : Activity() {
                 }
             } catch (error: Exception) {
                 handler.post {
+                    pendingSendView?.let { messageListContainer?.removeView(it) }
+                    pendingSendView = null
+                    if (composer?.text.isNullOrBlank()) composer?.setText(body)
                     composer?.isEnabled = true
                     sendButton?.isEnabled = true
                     sendButton?.text = "➤"
