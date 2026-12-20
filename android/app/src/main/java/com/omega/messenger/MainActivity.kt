@@ -150,6 +150,10 @@ class MainActivity : Activity() {
                                     continue
                                 }
                                 val eventType = event.optString("type").lowercase()
+                                if (currentScreen == "conversation" && eventThread == selectedThreadId && isReactionEvent(event)) {
+                                    applyReactionEvent(event)
+                                    continue
+                                }
                                 val looksLikeMessage = eventType == "message" || eventType == "event" ||
                                     event.has("messageID") || event.optJSONObject("message") != null
                                 if (currentScreen == "conversation" && eventThread == selectedThreadId && looksLikeMessage) {
@@ -1258,6 +1262,58 @@ class MainActivity : Activity() {
             .joinToString("_")
         return raw.contains("unsend") || raw.contains("message_removed") ||
             raw.contains("message_deleted") || raw.contains("message_unsent")
+    }
+
+    private fun isReactionEvent(event: JSONObject): Boolean {
+        val type = event.optString("type").lowercase()
+        val logType = event.optString("logMessageType").lowercase()
+        return type.contains("reaction") || logType.contains("reaction") ||
+            event.has("reaction") || event.has("reactionEmoji")
+    }
+
+    private fun applyReactionEvent(event: JSONObject) {
+        val nested = event.optJSONObject("message") ?: event.optJSONObject("logMessageData")
+        val targetKeys = arrayOf("targetMessageID", "targetMessageId", "messageID", "messageId", "message_id", "mid")
+        var targetId = ""
+        for (key in targetKeys) {
+            targetId = event.optString(key).takeIf { it.isNotBlank() && it != "null" }.orEmpty()
+            if (targetId.isBlank()) targetId = nested?.optString(key).takeIf { !it.isNullOrBlank() && it != "null" }.orEmpty()
+            if (targetId.isNotBlank()) break
+        }
+        val reactionObject = event.optJSONObject("reaction")
+        val emoji = event.optString("reactionEmoji").ifBlank { event.optString("emoji") }
+            .ifBlank { event.optString("reaction") }.ifBlank {
+                reactionObject?.optString("emoji").orEmpty().ifBlank { reactionObject?.optString("reaction").orEmpty() }
+            }
+        if (targetId.isBlank() || emoji.isBlank()) return
+        val actorId = event.optString("actorID").ifBlank { event.optString("userID") }
+            .ifBlank { event.optString("senderID") }
+        val remove = event.optString("action").contains("remove", true) ||
+            event.optString("type").contains("remove", true)
+        val updated = JSONArray()
+        var changed = false
+        for (i in 0 until currentMessages.length()) {
+            val item = currentMessages.optJSONObject(i) ?: continue
+            val copy = JSONObject(item.toString())
+            if (copy.optString("messageID") == targetId) {
+                val reactions = copy.optJSONArray("reactions") ?: JSONArray()
+                val kept = JSONArray()
+                for (j in 0 until reactions.length()) {
+                    val old = reactions.optJSONObject(j) ?: continue
+                    val sameActor = actorId.isNotBlank() && old.optString("actorID") == actorId
+                    if (!(sameActor && old.optString("emoji") == emoji)) kept.put(old)
+                }
+                if (!remove) kept.put(JSONObject().put("emoji", emoji).put("actorID", actorId))
+                copy.put("reactions", kept)
+                changed = true
+            }
+            updated.put(copy)
+        }
+        if (!changed) return
+        currentMessages = updated
+        try { MessageCache.save(this, sessionUserId, selectedThreadId, currentMessages) }
+        catch (error: Exception) { android.util.Log.w("OmegAMessages", "Reaction cache save failed", error) }
+        renderMessages(currentMessages, scrollToBottom = false)
     }
 
     private fun applyUnsendEvent(event: JSONObject) {
