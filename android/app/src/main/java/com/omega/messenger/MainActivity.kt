@@ -809,6 +809,7 @@ class MainActivity : Activity() {
             }
 
             override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+                val wasTrackingPull = trackingPull
                 when (event.actionMasked) {
                     android.view.MotionEvent.ACTION_MOVE -> {
                         val distance = event.y - pullStartY
@@ -848,7 +849,7 @@ class MainActivity : Activity() {
                         threadRefreshIndicator?.visibility = View.GONE
                     }
                 }
-                return super.onTouchEvent(event)
+                return if (wasTrackingPull) true else super.onTouchEvent(event)
             }
         }.apply {
             isFillViewport = true
@@ -3137,11 +3138,11 @@ class MainActivity : Activity() {
     private fun showConversationMenu(thread: JSONObject?) {
         if (thread == null) return
         val options = listOf(
-            Triple("👥", "View members & details", { showConversationInfo(thread) }),
+            Triple("♙", "View members & details", { showConversationInfo(thread) }),
             Triple("✎", "Rename group", { inputDialog("Rename group", thread.optString("name"), "Save") { value -> runThreadAction("rename", JSONObject().put("title", value)) } }),
             Triple("☺", "Change chat emoji", { inputDialog("Chat emoji", "❤️", "Apply") { value -> runThreadAction("emoji", JSONObject().put("emoji", value)) } }),
-            Triple("🎨", "Change chat color", { showThreadColorDialog() }),
-            Triple("🔕", "Mute notifications", { showMuteDialog() }),
+            Triple("◉", "Change chat color", { showThreadColorDialog() }),
+            Triple("◷", "Mute notifications", { showMuteDialog() }),
             Triple("▣", if (currentFolder == "ARCHIVED") "Unarchive conversation" else "Archive conversation", { runThreadAction("archive", JSONObject().put("enabled", currentFolder != "ARCHIVED")) }),
             Triple("☷", "Create poll", { showPollDialog() }),
             Triple("＋", "Add members", { inputDialog("Member Facebook IDs (comma separated)", "", "Add") { value ->
