@@ -1,14 +1,22 @@
-name: OmegA Messenger Android CI
+name: OmegA Messenger Android APK
 
 on:
-  # APK builds run only when manually triggered from GitHub Actions.
-  workflow_dispatch:
+  # Build and publish the APK automatically when Messenger app/runtime sources change.
+  push:
+    branches: [messenger]
+    paths:
+      - "android/**"
+      - "src/**"
+      - "package.json"
+      - "package-lock.json"
+      - "scripts/**"
+      - ".github/workflows/android-apk.yml"
 
 permissions:
   contents: read
 
 concurrency:
-  group: omega-android-ci-${{ github.ref }}
+  group: omega-android-apk-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
