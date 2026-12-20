@@ -17,7 +17,6 @@ import javax.crypto.spec.GCMParameterSpec
 object MessageCache {
     private const val KEY_ALIAS = "omega_messenger_message_cache_v1"
     private const val IV_LENGTH = 12
-    private const val MAX_BYTES = 8 * 1024 * 1024
 
     private fun file(context: Context, userId: String, threadId: String): AtomicFile {
         val account = userId.filter { it.isLetterOrDigit() }.take(64)
@@ -44,7 +43,6 @@ object MessageCache {
     fun save(context: Context, userId: String, threadId: String, messages: JSONArray) {
         if (userId.isBlank() || threadId.isBlank()) return
         val plain = messages.toString().toByteArray(Charsets.UTF_8)
-        require(plain.size <= MAX_BYTES) { "Message cache is too large" }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key())
         cipher.updateAAD("$userId:$threadId".toByteArray(Charsets.UTF_8))
@@ -73,7 +71,7 @@ object MessageCache {
         val raw = try { file(context, userId, threadId).openRead().use { it.readBytes() } }
         catch (_: Exception) { return null }
         try {
-            if (raw.size < 1 + IV_LENGTH + 16 || (raw[0].toInt() and 0xff) != IV_LENGTH || raw.size > MAX_BYTES + 64) return null
+            if (raw.size < 1 + IV_LENGTH + 16 || (raw[0].toInt() and 0xff) != IV_LENGTH) return null
             val iv = raw.copyOfRange(1, 1 + IV_LENGTH)
             val encrypted = raw.copyOfRange(1 + IV_LENGTH, raw.size)
             try {
