@@ -410,7 +410,7 @@ class MainActivity : Activity() {
         headerRow.addView(titleColumn, LinearLayout.LayoutParams(0, -2, 1f))
         val details = actionButton("⋮")
         headerRow.addView(details, LinearLayout.LayoutParams(dp(42), dp(42)))
-        details.setOnClickListener { showConversationInfo(thread) }
+        details.setOnClickListener { showConversationMenu(thread) }
         root.addView(headerRow)
         root.addView(runtimeStatus)
         val scroll = ScrollView(this).apply { isFillViewport = true }
@@ -942,19 +942,186 @@ class MainActivity : Activity() {
         return null
     }
 
+    private fun showConversationMenu(thread: JSONObject?) {
+        if (thread == null) return
+        val options = arrayOf(
+            "View members & details", "Rename group", "Change chat emoji",
+            "Change chat color", "Mute notifications", "Archive conversation",
+            "Create poll", "Add members", "Change member nickname",
+            "Make/remove admin", "Remove member", "Delete conversation"
+        )
+        android.app.AlertDialog.Builder(this).setTitle("Conversation options")
+            .setItems(options) { _, which ->
+                when (options[which]) {
+                    "View members & details" -> showConversationInfo(thread)
+                    "Rename group" -> inputDialog("Rename group", thread.optString("name"), "Save") { value ->
+                        runThreadAction("rename", JSONObject().put("title", value))
+                    }
+                    "Change chat emoji" -> inputDialog("Chat emoji", "❤️", "Apply") { value ->
+                        runThreadAction("emoji", JSONObject().put("emoji", value))
+                    }
+                    "Change chat color" -> showThreadColorDialog()
+                    "Mute notifications" -> showMuteDialog()
+                    "Archive conversation" -> runThreadAction("archive", JSONObject().put("enabled", true))
+                    "Create poll" -> showPollDialog()
+                    "Add members" -> inputDialog("Member Facebook IDs (comma separated)", "", "Add") { value ->
+                        val ids = value.split(",").map { it.trim() }.filter { it.isNotBlank() }
+                        runThreadAction("addMembers", JSONObject().put("userIds", JSONArray(ids)))
+                    }
+                    "Change member nickname" -> showNicknameDialog(thread)
+                    "Make/remove admin" -> showAdminDialog(thread)
+                    "Remove member" -> showRemoveMemberDialog(thread)
+                    "Delete conversation" -> android.app.AlertDialog.Builder(this)
+                        .setMessage("Delete this conversation from your inbox?")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Delete") { _, _ ->
+                            runThreadAction("delete", JSONObject(), returnToChats = true)
+                        }.show()
+                }
+            }.show()
+    }
+
     private fun showConversationInfo(thread: JSONObject?) {
         if (thread == null) return
         val participants = thread.optJSONArray("participants") ?: JSONArray()
         val details = StringBuilder()
-        details.append(thread.optString("name")).append("\n")
-        details.append("Conversation ID: ").append(thread.optString("threadID")).append("\n")
-        details.append("Members: ").append(participants.length()).append("\n\n")
+        details.append(thread.optString("name")).append("\\n")
+        details.append("Conversation ID: ").append(thread.optString("threadID")).append("\\n")
+        details.append("Members: ").append(participants.length()).append("\\n\\n")
         for (i in 0 until participants.length()) {
             val person = participants.optJSONObject(i) ?: continue
-            details.append(person.optString("name")).append(" · ").append(person.optString("userID")).append("\n")
+            details.append(person.optString("name")).append(" · ").append(person.optString("userID")).append("\\n")
         }
         android.app.AlertDialog.Builder(this).setTitle("Conversation details")
             .setMessage(details.toString()).setPositiveButton("Close", null).show()
+    }
+
+    private fun inputDialog(title: String, hint: String, positive: String, onValue: (String) -> Unit) {
+        val input = EditText(this).apply { setText(hint); setSelection(text.length) }
+        android.app.AlertDialog.Builder(this).setTitle(title).setView(input)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton(positive) { _, _ -> onValue(input.text.toString().trim()) }.show()
+    }
+
+    private fun showThreadColorDialog() {
+        val colors = arrayOf("Default", "Blue", "Purple", "Pink", "Red", "Orange", "Green")
+        val ids = arrayOf("196241301102133", "196241301102133", "169463077092846", "244 132 156", "212 76 76", "255 138 0", "0 168 96")
+        android.app.AlertDialog.Builder(this).setTitle("Chat color")
+            .setItems(colors) { _, index ->
+                runThreadAction("color", JSONObject().put("color", ids[index]))
+            }.show()
+    }
+
+    private fun showMuteDialog() {
+        val labels = arrayOf("1 hour", "8 hours", "24 hours", "Until I turn it back on")
+        val seconds = intArrayOf(3600, 28800, 86400, 31536000)
+        android.app.AlertDialog.Builder(this).setTitle("Mute notifications")
+            .setItems(labels) { _, index ->
+                runThreadAction("mute", JSONObject().put("seconds", seconds[index]))
+            }.show()
+    }
+
+    private fun showPollDialog() {
+        val question = EditText(this).apply { hint = "Ask a question" }
+        val first = EditText(this).apply { hint = "Option 1" }
+        val second = EditText(this).apply { hint = "Option 2" }
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(question); addView(first); addView(second)
+        }
+        android.app.AlertDialog.Builder(this).setTitle("Create poll").setView(layout)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Create") { _, _ ->
+                val q = question.text.toString().trim()
+                val a = first.text.toString().trim()
+                val b = second.text.toString().trim()
+                if (q.isNotBlank() && a.isNotBlank() && b.isNotBlank()) {
+                    runThreadAction("poll", JSONObject().put("question", q).put("options", JSONArray(listOf(a, b))))
+                }
+            }.show()
+    }
+
+    private fun showNicknameDialog(thread: JSONObject) {
+        val members = thread.optJSONArray("participants") ?: JSONArray()
+        val ids = mutableListOf<String>()
+        val names = mutableListOf<String>()
+        for (i in 0 until members.length()) {
+            val member = members.optJSONObject(i) ?: continue
+            val id = member.optString("userID")
+            if (id.isNotBlank() && id != sessionUserId) {
+                ids.add(id); names.add(member.optString("name").ifBlank { id })
+            }
+        }
+        if (ids.isEmpty()) return
+        android.app.AlertDialog.Builder(this).setTitle("Choose member").setItems(names.toTypedArray()) { _, index ->
+            inputDialog("Set nickname", names[index], "Save") { nickname ->
+                runThreadAction("nickname", JSONObject().put("userId", ids[index]).put("nickname", nickname))
+            }
+        }.show()
+    }
+
+    private fun showAdminDialog(thread: JSONObject) {
+        val members = thread.optJSONArray("participants") ?: JSONArray()
+        val ids = mutableListOf<String>()
+        val names = mutableListOf<String>()
+        for (i in 0 until members.length()) {
+            val member = members.optJSONObject(i) ?: continue
+            val id = member.optString("userID")
+            if (id.isNotBlank() && id != sessionUserId) {
+                ids.add(id); names.add(member.optString("name").ifBlank { id })
+            }
+        }
+        if (ids.isEmpty()) return
+        android.app.AlertDialog.Builder(this).setTitle("Choose member")
+            .setItems(names.toTypedArray()) { _, index ->
+                val choices = arrayOf("Make admin", "Remove admin")
+                android.app.AlertDialog.Builder(this).setItems(choices) { _, action ->
+                    runThreadAction("admin", JSONObject().put("userId", ids[index]).put("enabled", action == 0))
+                }.show()
+            }.show()
+    }
+
+    private fun showRemoveMemberDialog(thread: JSONObject) {
+        val members = thread.optJSONArray("participants") ?: JSONArray()
+        val ids = mutableListOf<String>()
+        val names = mutableListOf<String>()
+        for (i in 0 until members.length()) {
+            val member = members.optJSONObject(i) ?: continue
+            val id = member.optString("userID")
+            if (id.isNotBlank() && id != sessionUserId) {
+                ids.add(id); names.add(member.optString("name").ifBlank { id })
+            }
+        }
+        if (ids.isEmpty()) return
+        android.app.AlertDialog.Builder(this).setTitle("Remove member")
+            .setItems(names.toTypedArray()) { _, index ->
+                android.app.AlertDialog.Builder(this).setMessage("Remove ${names[index]} from this group?")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Remove") { _, _ ->
+                        runThreadAction("removeMember", JSONObject().put("userId", ids[index]))
+                    }.show()
+            }.show()
+    }
+
+    private fun runThreadAction(action: String, extra: JSONObject = JSONObject(), returnToChats: Boolean = false) {
+        val payload = JSONObject().put("action", action).put("threadId", selectedThreadId)
+        val keys = extra.keys()
+        while (keys.hasNext()) { val key = keys.next(); payload.put(key, extra.opt(key)) }
+        io.execute {
+            try {
+                val result = FcaBridgeClient.call("threadAction", payload, 60000)
+                handler.post {
+                    toast("Conversation updated")
+                    if (returnToChats) showChats() else {
+                        refreshThreads()
+                        if (selectedThreadId.isNotBlank()) openConversation(selectedThreadId, selectedThreadName)
+                    }
+                }
+            } catch (error: Exception) {
+                handler.post { toast("Conversation action failed: ${safeMessage(error)}") }
+            }
+        }
     }
 
     private fun showSettings() {
