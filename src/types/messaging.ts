@@ -105,6 +105,7 @@ export interface UploadAttachmentOptions {
   concurrency?: number;
   mode?: "single" | "parallel";
   onProgress?: (loaded: number, total: number) => void;
+  signal?: AbortSignal;
 }
 
 export type UploadAttachmentMetadata = Record<string, string | number> & {
