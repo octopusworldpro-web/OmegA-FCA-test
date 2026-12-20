@@ -640,8 +640,12 @@ class MainActivity : Activity() {
     }
 
     private fun refreshThreads(onComplete: (() -> Unit)? = null) {
-        if (sessionUserId.isBlank() || !threadRefreshInFlight.compareAndSet(false, true)) {
+        if (sessionUserId.isBlank()) {
             onComplete?.invoke()
+            return
+        }
+        if (!threadRefreshInFlight.compareAndSet(false, true)) {
+            if (onComplete != null) threadRefreshCallbacks.add(onComplete)
             return
         }
         val requestedFolder = currentFolder
@@ -656,23 +660,30 @@ class MainActivity : Activity() {
                         threadItems = items
                         renderThreadRows()
                     }
-                    threadRefreshInFlight.set(false)
-                    onComplete?.invoke()
+                    finishThreadRefresh(onComplete)
                 }
             } catch (error: Exception) {
                 handler.post {
                     if (currentScreen == "chats" && currentFolder == requestedFolder && threadItems.length() == 0) {
                         toast("Could not load conversations: ${safeMessage(error)}")
                     }
-                    threadRefreshInFlight.set(false)
-                    onComplete?.invoke()
+                    finishThreadRefresh(onComplete)
                 }
             }
         }
     }
 
+    private fun finishThreadRefresh(onComplete: (() -> Unit)?) {
+        threadRefreshInFlight.set(false)
+        onComplete?.invoke()
+        val callbacks = threadRefreshCallbacks.toList()
+        threadRefreshCallbacks.clear()
+        callbacks.forEach { it.invoke() }
+    }
+
     private fun renderThreadRows() {
         val container = threadListContainer ?: return
+        val previousScrollY = threadListScroll?.scrollY ?: 0
         container.removeAllViews()
         val query = searchQuery.lowercase()
         var shown = 0
@@ -708,6 +719,10 @@ class MainActivity : Activity() {
                 if (query.isEmpty()) "No conversations were returned for this account." else "No matching conversations.",
                 14, muted, false
             ).apply { setPadding(dp(8), dp(24), dp(8), dp(24)) })
+        }
+        threadListScroll?.post {
+            val view = threadListScroll
+            if (view != null) view.scrollTo(0, previousScrollY.coerceAtMost((container.height - view.height).coerceAtLeast(0)))
         }
     }
 
