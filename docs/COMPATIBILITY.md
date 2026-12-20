@@ -745,3 +745,14 @@ This section supersedes the earlier E2EE group thread-ID normalization descripti
 - Added a regression assertion that ordinary MQTT group messages use the same AutoSeen receipt path as ordinary direct messages. Existing E2EE direct and group cases remain covered; the E2EE group test asserts exactly one read receipt and preserves the original `@g.us` JID.
 - Validation boundary: these are diagnostic and source-level regression changes. They do not change GoatBot's queue/delay behavior or the `/mark_thread` payload. A resolved local publish remains insufficient proof of Messenger-visible Seen; a fresh inbound test on the deployed build is still required to correlate bridge attachment, inbox event, AutoSeen decision, dispatch, transport result, and the Messenger UI.
 - No GoatBot source/lockfile edits, npm publication, Git tag/release, or Railway deployment are included.
+
+
+## Beta.13 candidate report — 2026-12-20
+
+- Package candidate: `0.2.6-beta.13` on `investigation/autoseen/logout`.
+- Carries the DM/group/E2EE AutoSeen diagnostic work and the E2EE inbox callback event-type narrowing.
+- The E2EE callback now accepts only `message` and `message_reply` events before reading message-specific fields, preventing the TypeScript mismatch found in the preceding CI run.
+- Exact source/test head `8916eadf59e772f9cbc5a1b772c13c425ec38f83` passed GitHub Actions run `50532290832` (#1921) on Node.js 20 and 22.
+- This version/lockfile/changelog/documentation metadata commit requires its own exact-head CI run before release validation.
+- Live Messenger-visible Seen remains unverified. Acceptance must cover normal DM, regular group, E2EE DM, and E2EE group; local transport resolution alone is not proof of Seen.
+- GoatBot source and lockfile remain unchanged. No npm publish, dist-tag update, Git tag/GitHub release, or Railway deployment is included.

@@ -1,3 +1,22 @@
+## [0.2.6-beta.13] - 2026-12-20
+
+### Diagnostics and validation
+
+- Include structured AutoSeen diagnostics across ordinary MQTT and native E2EE inbox paths, with direct/group classification and toggle-source decisions.
+- Add explicit E2EE inbox bridge attach, event validation, self-listen skip, and callback dispatch diagnostics.
+- Preserve existing GoatBot DM/group queue behavior and FCA E2EE toggle integration; no GoatBot source or lockfile changes.
+- Narrow the E2EE inbox callback to supported message and message_reply events before accessing message-specific fields.
+
+### Validation and release boundary
+
+- Source/test head `8916eadf59e772f9cbc5a1b772c13c425ec38f83` passed GitHub Actions run [#1921](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/50532290832) on Node.js 20 and 22.
+- This beta.13 metadata commit requires a fresh exact-head CI run before it is considered release-validated.
+- Diagnostics distinguish missing E2EE inbox events, callback skips, AutoSeen decisions, and local receipt transport outcomes. A resolved local publish is not proof Messenger displayed Seen.
+- Live acceptance remains pending for normal DM, regular group, E2EE DM, and E2EE group.
+- No npm publication, dist-tag change, Git tag/GitHub release, Railway deployment, or GoatBot source change is included.
+
+---
+
 ## [0.2.6-beta.12] - 2026-12-20
 
 ### Fixed
