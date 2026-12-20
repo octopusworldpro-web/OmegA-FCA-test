@@ -1886,6 +1886,12 @@ class MainActivity : Activity() {
             try {
                 FcaBridgeClient.call("messageAction", payload, 60000)
                 handler.post {
+                    if (action == "unsend" && selectedThreadId == payload.optString("threadId")) {
+                        applyUnsendEvent(JSONObject()
+                            .put("type", "message_unsend")
+                            .put("threadID", selectedThreadId)
+                            .put("messageID", messageId))
+                    }
                     toast(when (action) {
                         "unsend" -> "Message unsent"
                         "delete" -> "Message deleted"
