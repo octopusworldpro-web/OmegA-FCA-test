@@ -11,6 +11,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 object NodeRuntime {
     private const val TAG = "OmegANodeRuntime"
     private val started = AtomicBoolean(false)
+    private val bridgeVerificationStarted = AtomicBoolean(false)
     private val mainHandler = Handler(Looper.getMainLooper())
 
     @Volatile private var lastStatus: String = "Embedded Node.js runtime not started"
@@ -95,12 +96,28 @@ object NodeRuntime {
                         val version = json.optString("node", "unknown")
                         val mobile = json.optString("mobile", "unknown")
                         val sqlite = json.optBoolean("sqlite", false)
-                        val socketPath = json.optString("socketPath", "")
-                        if (socketPath.isBlank()) throw IllegalStateException("FCA local socket path missing")
-                        FcaBridgeClient.setSocketPath(socketPath)
-                        val value = "Embedded Node.js $version (mobile $mobile) • SQLite: ${if (sqlite) "available" else "unavailable"} • FCA bridge ready"
-                        Log.i(TAG, "OMEGA_NODE_RUNTIME_READY $value")
-                        publish(value, onStatus)
+                        val bridgePort = json.optInt("bridgePort", 0)
+                        val bridgeToken = json.optString("bridgeToken", "")
+                        if (bridgePort !in 1..65535 || bridgeToken.length < 32) {
+                            throw IllegalStateException("FCA bridge endpoint was not created")
+                        }
+                        FcaBridgeClient.configure(bridgePort, bridgeToken)
+                        if (bridgeVerificationStarted.compareAndSet(false, true)) {
+                            Thread({
+                                try {
+                                    val health = FcaBridgeClient.call("health", JSONObject(), 5_000)
+                                    if (health.optString("state") != "ready") {
+                                        throw IllegalStateException("FCA bridge health check failed")
+                                    }
+                                    val value = "Embedded Node.js $version (mobile $mobile) • SQLite: ${if (sqlite) "available" else "unavailable"} • FCA bridge connected"
+                                    Log.i(TAG, "OMEGA_NODE_RUNTIME_READY $value")
+                                    publish(value, onStatus)
+                                } catch (error: Exception) {
+                                    Log.e(TAG, "FCA bridge handshake failed", error)
+                                    publish("FCA bridge connection failed: ${error.message ?: error.javaClass.simpleName}", onStatus)
+                                }
+                            }, "omega-bridge-health").apply { isDaemon = true; start() }
+                        }
                         return
                     }
                 } catch (error: Exception) {
