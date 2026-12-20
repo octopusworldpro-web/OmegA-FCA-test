@@ -905,6 +905,11 @@ class MainActivity : Activity() {
         currentMessages = messages
         val container = messageListContainer ?: return
         container.removeAllViews()
+        container.addView(label("↑  Load older messages", 12, blue, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setOnClickListener { loadOlderMessages(selectedThreadId) }
+        })
         for (index in 0 until messages.length()) {
             val message = messages.optJSONObject(index) ?: continue
             val sender = message.optString("senderID")
