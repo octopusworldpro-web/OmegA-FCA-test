@@ -467,21 +467,33 @@ class MainActivity : Activity() {
         scroll.addView(threadListContainer)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(bottomBar())
+
+        // Paint the last encrypted snapshot immediately; refresh silently in the background.
+        threadItems = ThreadCache.load(this, sessionUserId, currentFolder) ?: JSONArray()
+        renderThreadRows()
         refreshThreads()
     }
 
     private fun refreshThreads() {
         if (sessionUserId.isBlank()) return
+        val requestedFolder = currentFolder
+        val requestedUser = sessionUserId
         io.execute {
             try {
-                val result = FcaBridgeClient.call("threads", JSONObject().put("limit", 60).put("folder", currentFolder))
+                val result = FcaBridgeClient.call("threads", JSONObject().put("limit", 60).put("folder", requestedFolder))
                 val items = result.optJSONArray("threads") ?: JSONArray()
+                ThreadCache.save(this, requestedUser, requestedFolder, items)
                 handler.post {
+                    if (sessionUserId != requestedUser || currentScreen != "chats" || currentFolder != requestedFolder) return@post
                     threadItems = items
                     renderThreadRows()
                 }
             } catch (error: Exception) {
-                handler.post { toast("Could not load conversations: ${safeMessage(error)}") }
+                handler.post {
+                    if (currentScreen == "chats" && currentFolder == requestedFolder && threadItems.length() == 0) {
+                        toast("Could not load conversations: ${safeMessage(error)}")
+                    }
+                }
             }
         }
     }
@@ -1077,8 +1089,10 @@ class MainActivity : Activity() {
     private fun logout() {
         polling = false
         handler.removeCallbacks(eventPoll)
+        val oldUserId = sessionUserId
         io.execute {
             try { FcaBridgeClient.call("logout") } catch (_: Exception) { }
+            try { ThreadCache.clear(this, oldUserId) } catch (_: Exception) { }
             try { SessionVault.clear(this) } catch (_: Exception) { }
             handler.post {
                 sessionUserId = ""
