@@ -815,3 +815,12 @@ This section supersedes the earlier E2EE group thread-ID normalization descripti
 - CI run 50603987505 failed during the declaration build on Node.js 20 and 22: the E2EE inbox normalizer declared its return type as the full `MqttEvent` union, then downstream diagnostic code accessed the message-only `isGroup` property. The union also includes non-message event variants such as `ReactionEvent`, which do not define `isGroup`.
 - Corrected `normalizeMessengerE2EEInboxMessage` to return the precise `MessageEvent | null` type and cast the normalized message to `MessageEvent`. Its runtime payload and behavior are unchanged; the narrower type accurately represents the function's message-only output.
 - Existing E2EE bridge tests cover both direct Inbox and Group normalization. Exact-commit CI validation is pending; no Seen acceptance, release, publication, or deployment is claimed.
+
+## Beta.15 candidate report — 2026-12-20
+
+- Package candidate: `0.2.6-beta.15` on `investigation/autoseen/logout`.
+- Carries the complete Seen stage diagnostics across standard Inbox, Group, and native E2EE Inbox.
+- Fixes the E2EE normalizer type mismatch by returning `MessageEvent | null`; runtime behavior and normalized payload remain unchanged.
+- Source/test head `fa1a96418944baad6cf76d1d7f6b2b5fa234016a` passed GitHub Actions run `50604179069` (#1957) on Node.js 20 and 22. The Beta.15 metadata commit requires a fresh exact-head CI run.
+- Live Messenger-visible Seen remains unverified; Inbox and Group acceptance must be tested after installing this candidate.
+- No GoatBot source/lockfile changes, npm publication, dist-tag update, Git tag/release, or Railway deployment is included.

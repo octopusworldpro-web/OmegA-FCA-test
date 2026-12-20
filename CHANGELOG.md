@@ -1,3 +1,20 @@
+## [0.2.6-beta.15] - 2026-12-20
+
+### Fixed and diagnostics
+
+- Carry forward the complete Seen diagnostic pipeline for standard Inbox, Group, and native E2EE Inbox paths.
+- Correct the E2EE inbox normalizer's return type from the broad `MqttEvent` union to `MessageEvent | null`, accurately expressing that it emits message events only and allowing message-specific `isGroup` diagnostics to type-check.
+- Keep runtime payloads, receipt routing, transport behavior, and GoatBot source unchanged; this is a type-safety correction, not a claim that Messenger-visible Seen is fixed.
+
+### Validation and release boundary
+
+- Source/test head `fa1a96418944baad6cf76d1d7f6b2b5fa234016a` passed GitHub Actions run [#1957](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/50604179069) on Node.js 20 and 22, including build/tests, TypeScript, lint, package dry-run, security/dependency audit, and SQLite native source build.
+- Beta.15 package metadata commit requires its own exact-head CI run before it is considered release-validated.
+- Live Inbox and Group Seen acceptance remains pending. A resolved MQTT publish callback is broker-level acknowledgement, not proof that Messenger displayed Seen.
+- No npm publication, dist-tag change, Git tag/GitHub release, Railway deployment, or GoatBot source/lockfile change is included.
+
+---
+
 ## [0.2.6-beta.14] - 2026-12-20
 
 ### Fixed
