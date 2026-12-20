@@ -324,7 +324,10 @@ class MainActivity : Activity() {
 
     private fun showLoading() {
         currentScreen = "loading"
+        root.animate().cancel()
         root.removeAllViews()
+        root.alpha = 0.94f
+        root.animate().alpha(1f).setDuration(170).start()
         root.addView(header("OmegA Messenger", null))
         root.addView(runtimeStatus)
         root.addView(label("Starting the embedded FCA runtime. Sign-in will appear when it is ready…", 15, muted, false).apply {
@@ -336,7 +339,10 @@ class MainActivity : Activity() {
     private fun showRuntimeError(message: String) {
         currentScreen = "runtime-error"
         polling = false
+        root.animate().cancel()
         root.removeAllViews()
+        root.alpha = 0.94f
+        root.animate().alpha(1f).setDuration(170).start()
         root.addView(header("OmegA Messenger", null))
         root.addView(runtimeStatus)
         root.addView(label("The embedded FCA runtime is not ready.", 19, ink, true).apply {
@@ -422,7 +428,10 @@ class MainActivity : Activity() {
         polling = false
         handler.removeCallbacks(eventPoll)
         selectedThreadId = ""
+        root.animate().cancel()
         root.removeAllViews()
+        root.alpha = 0.94f
+        root.animate().alpha(1f).setDuration(170).start()
         root.addView(header("OmegA Messenger", null))
         root.addView(runtimeStatus)
 
@@ -533,7 +542,10 @@ class MainActivity : Activity() {
         currentScreen = "facebook-web-login"
         polling = false
         handler.removeCallbacks(eventPoll)
+        root.animate().cancel()
         root.removeAllViews()
+        root.alpha = 0.94f
+        root.animate().alpha(1f).setDuration(170).start()
         root.addView(header("Facebook sign-in", null))
 
         val webView = WebView(this)
@@ -620,7 +632,10 @@ class MainActivity : Activity() {
         currentScreen = "chats"
         currentFolder = folder
         selectedThreadId = ""
+        root.animate().cancel()
         root.removeAllViews()
+        root.alpha = 0.94f
+        root.animate().alpha(1f).setDuration(170).start()
 
         val top = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -957,7 +972,10 @@ class MainActivity : Activity() {
         messageRefreshRequestId++
         selectionMode = false
         selectedMessageIds.clear()
+        root.animate().cancel()
         root.removeAllViews()
+        root.alpha = 0.94f
+        root.animate().alpha(1f).setDuration(170).start()
         val thread = findThread(threadId)
         val participants = thread?.optJSONArray("participants") ?: JSONArray()
         val uniqueMentionIds = mutableSetOf<String>()
@@ -2321,7 +2339,10 @@ class MainActivity : Activity() {
             return
         }
         currentScreen = "saved"
+        root.animate().cancel()
         root.removeAllViews()
+        root.alpha = 0.94f
+        root.animate().alpha(1f).setDuration(170).start()
         val top = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -2869,7 +2890,10 @@ class MainActivity : Activity() {
 
     private fun showPeople() {
         currentScreen = "people"
+        root.animate().cancel()
         root.removeAllViews()
+        root.alpha = 0.94f
+        root.animate().alpha(1f).setDuration(170).start()
         root.addView(header("People", "↻") { showPeople() })
         root.addView(runtimeStatus)
         val scroll = ScrollView(this)
@@ -3214,7 +3238,10 @@ class MainActivity : Activity() {
 
     private fun showNotifications() {
         currentScreen = "notifications"
+        root.animate().cancel()
         root.removeAllViews()
+        root.alpha = 0.94f
+        root.animate().alpha(1f).setDuration(170).start()
         root.addView(header("Notifications", "↻") { showNotifications() })
         root.addView(runtimeStatus)
         val scroll = ScrollView(this)
@@ -3292,7 +3319,10 @@ class MainActivity : Activity() {
             return
         }
         currentScreen = "in-app-browser"
+        root.animate().cancel()
         root.removeAllViews()
+        root.alpha = 0.94f
+        root.animate().alpha(1f).setDuration(170).start()
         root.addView(header(title, "‹") {
             inAppWebView?.stopLoading()
             inAppWebView?.destroy()
@@ -3344,7 +3374,10 @@ class MainActivity : Activity() {
 
     private fun showSettings() {
         currentScreen = "settings"
+        root.animate().cancel()
         root.removeAllViews()
+        root.alpha = 0.94f
+        root.animate().alpha(1f).setDuration(170).start()
         root.addView(header("Settings", "‹") { showChats() })
         root.addView(runtimeStatus)
         root.addView(label("Account", 18, ink, true).apply { setPadding(dp(18), dp(18), dp(18), dp(6)) })
@@ -3427,7 +3460,10 @@ class MainActivity : Activity() {
 
     private fun showDebugLogs() {
         currentScreen = "debug-logs"
+        root.animate().cancel()
         root.removeAllViews()
+        root.alpha = 0.94f
+        root.animate().alpha(1f).setDuration(170).start()
         root.addView(header("Debug Logs", "‹") { showSettings() })
         root.addView(label("Private on-device diagnostics. Credentials and request payloads are not intentionally recorded.", 12, muted, false).apply {
             setPadding(dp(18), dp(2), dp(18), dp(10))
@@ -3615,7 +3651,11 @@ class MainActivity : Activity() {
         textSize = 14f
         isAllCaps = false
         setTextColor(Color.WHITE)
-        background = rounded(blue, 24)
+        background = android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(Color.argb(48, 255, 255, 255)),
+            rounded(blue, 24),
+            null
+        )
         minHeight = dp(44)
         minimumHeight = dp(44)
         stateListAnimator = null
