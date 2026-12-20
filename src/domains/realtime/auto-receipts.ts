@@ -1,5 +1,6 @@
 export interface AutomaticReceiptMessage {
   threadID?: string | number;
+  isGroup?: boolean;
   /** Original native E2EE JID; AL-FCA preserves group @g.us JIDs on read receipts. */
   e2eeThreadID?: string;
   messageID?: string | number;
