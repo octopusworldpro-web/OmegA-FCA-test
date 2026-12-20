@@ -60,10 +60,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 class MainActivity : Activity() {
     private val ink = Color.rgb(245, 245, 245)
     private val muted = Color.rgb(170, 170, 175)
-    private val blue = Color.rgb(8, 102, 255)
-    private val page = Color.BLACK
-    private val surface = Color.rgb(35, 35, 37)
-    private val separator = Color.rgb(45, 45, 48)
+    private val blue = Color.rgb(0, 132, 255)
+    private val page = Color.rgb(9, 13, 23)
+    private val surface = Color.rgb(24, 31, 46)
+    private val separator = Color.rgb(39, 49, 68)
     private val io = Executors.newSingleThreadExecutor()
     private val eventIo = Executors.newSingleThreadExecutor()
     private val progressIo = Executors.newSingleThreadExecutor()
@@ -97,6 +97,7 @@ class MainActivity : Activity() {
     private var currentMessages = JSONArray()
     private var messageRefreshRequestId = 0
     private var lastConversationRefreshAt = 0L
+    private var conversationRefreshInProgress = false
     private var loadingOlderMessages = false
     private var hasMoreMessages = true
     private val selectedMessageIds = linkedSetOf<String>()
@@ -608,7 +609,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(20), dp(12), dp(16), dp(10))
         }
-        top.addView(label("messenger", 30, ink, true), LinearLayout.LayoutParams(0, -2, 1f))
+        top.addView(label("messenger", 30, Color.rgb(42, 157, 255), true), LinearLayout.LayoutParams(0, -2, 1f))
         val saved = label("▣", 24, ink, true).apply {
             gravity = Gravity.CENTER
             setOnClickListener { showSavedItems() }
@@ -959,9 +960,60 @@ class MainActivity : Activity() {
         headerRow.addView(details, LinearLayout.LayoutParams(dp(42), dp(42)))
         details.setOnClickListener { showConversationMenu(thread) }
         root.addView(headerRow)
+        val conversationRefreshIndicator = label("⟳  Updating messages…", 11, muted, false).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(5), 0, dp(5))
+            visibility = View.GONE
+        }
+        root.addView(conversationRefreshIndicator)
         selectionBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(4), dp(10), dp(4)); visibility = View.GONE }
         root.addView(selectionBar)
-        val scroll = ScrollView(this).apply { isFillViewport = true }
+        val scroll = object : ScrollView(this) {
+            private var pullStartY = 0f
+            private var pullStartX = 0f
+            private var pullTriggered = false
+
+            override fun onInterceptTouchEvent(event: android.view.MotionEvent): Boolean {
+                when (event.actionMasked) {
+                    android.view.MotionEvent.ACTION_DOWN -> {
+                        pullStartY = event.y
+                        pullStartX = event.x
+                        pullTriggered = false
+                    }
+                    android.view.MotionEvent.ACTION_MOVE -> {
+                        val distance = event.y - pullStartY
+                        if (!conversationRefreshInProgress && !pullTriggered && scrollY <= 0 &&
+                            distance > dp(76) && distance > kotlin.math.abs(event.x - pullStartX) * 1.2f) {
+                            pullTriggered = true
+                            conversationRefreshInProgress = true
+                            conversationRefreshIndicator.visibility = View.VISIBLE
+                            refreshMessages(threadId) {
+                                conversationRefreshInProgress = false
+                                if (threadId == selectedThreadId) conversationRefreshIndicator.visibility = View.GONE
+                            }
+                            return true
+                        }
+                    }
+                    android.view.MotionEvent.ACTION_UP,
+                    android.view.MotionEvent.ACTION_CANCEL -> {
+                        pullStartY = 0f
+                        pullStartX = 0f
+                        pullTriggered = false
+                    }
+                }
+                return super.onInterceptTouchEvent(event)
+            }
+
+            override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+                if (event.actionMasked == android.view.MotionEvent.ACTION_UP ||
+                    event.actionMasked == android.view.MotionEvent.ACTION_CANCEL) {
+                    pullStartY = 0f
+                    pullStartX = 0f
+                    pullTriggered = false
+                }
+                return super.onTouchEvent(event)
+            }
+        }.apply { isFillViewport = true }
         messageListContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(8), dp(12), dp(12))
@@ -1438,6 +1490,54 @@ class MainActivity : Activity() {
                         loadImage(thumb, image)
                     }
                 }
+            }
+            val reactionCounts = linkedMapOf<String, Int>()
+            fun addReaction(emojiValue: String, countValue: Int = 1) {
+                val emoji = emojiValue.trim()
+                if (emoji.isNotBlank() && countValue > 0) reactionCounts[emoji] = (reactionCounts[emoji] ?: 0) + countValue
+            }
+            val reactionSource = message.opt("reactions") ?: message.opt("messageReactions")
+                ?: message.opt("reactionSummary") ?: message.opt("reactionsSummary")
+            when (reactionSource) {
+                is JSONArray -> for (reactionIndex in 0 until reactionSource.length()) {
+                    val item = reactionSource.optJSONObject(reactionIndex)
+                    if (item != null) {
+                        val emoji = item.optString("reaction").ifBlank { item.optString("emoji") }
+                            .ifBlank { item.optString("reactionType") }.ifBlank { item.optString("type") }
+                        addReaction(emoji, item.optInt("count", 1).coerceAtLeast(1))
+                    } else if (reactionSource.opt(reactionIndex) is String) {
+                        addReaction(reactionSource.optString(reactionIndex))
+                    }
+                }
+                is JSONObject -> {
+                    val nested = reactionSource.optJSONObject("reactions") ?: reactionSource
+                    val keys = nested.keys()
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        val value = nested.opt(key)
+                        if (value is Number) addReaction(key, value.toInt())
+                        else if (value is JSONObject) {
+                            val emoji = value.optString("emoji").ifBlank { key }
+                            addReaction(emoji, value.optInt("count", 1).coerceAtLeast(1))
+                        }
+                    }
+                }
+                is String -> addReaction(reactionSource)
+            }
+            if (reactionCounts.isNotEmpty()) {
+                val reactionRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, dp(4), 0, 0)
+                }
+                reactionCounts.forEach { (emoji, count) ->
+                    reactionRow.addView(label("$emoji $count", 11, if (mine) Color.WHITE else ink, true).apply {
+                        gravity = Gravity.CENTER
+                        background = rounded(if (mine) Color.rgb(0, 105, 205) else Color.rgb(37, 48, 68), 14)
+                        setPadding(dp(9), dp(4), dp(9), dp(4))
+                    }, LinearLayout.LayoutParams(-2, -2).apply { setMargins(0, 0, dp(5), 0) })
+                }
+                bubble.addView(reactionRow)
             }
             val meta = label(if (deleted) "Deleted" else formatTimestamp(message.optString("timestamp")) + "  ·  #" + message.optString("messageID").takeLast(7),
                 9, if (deleted) muted else if (mine) Color.rgb(225, 240, 255) else muted, false)
