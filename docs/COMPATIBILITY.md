@@ -809,3 +809,9 @@ This section supersedes the earlier E2EE group thread-ID normalization descripti
 - MQTT publish callback resolution is explicitly labeled as broker/local transport acknowledgement, not proof that Messenger displayed Seen.
 - Regression tests assert receipt diagnostic evaluation and dispatch completion markers. Node.js 20/22 CI and live Inbox/Group log correlation remain required.
 - No GoatBot source changes, npm publication, tag/release, or Railway deployment are included.
+
+## Seen diagnostic build type-safety correction — 2026-12-20
+
+- CI run 50603987505 failed during the declaration build on Node.js 20 and 22: the E2EE inbox normalizer declared its return type as the full `MqttEvent` union, then downstream diagnostic code accessed the message-only `isGroup` property. The union also includes non-message event variants such as `ReactionEvent`, which do not define `isGroup`.
+- Corrected `normalizeMessengerE2EEInboxMessage` to return the precise `MessageEvent | null` type and cast the normalized message to `MessageEvent`. Its runtime payload and behavior are unchanged; the narrower type accurately represents the function's message-only output.
+- Existing E2EE bridge tests cover both direct Inbox and Group normalization. Exact-commit CI validation is pending; no Seen acceptance, release, publication, or deployment is claimed.
