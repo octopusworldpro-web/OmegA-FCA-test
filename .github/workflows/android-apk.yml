@@ -1,17 +1,8 @@
 name: OmegA Messenger Android CI
 
 on:
+  # APK builds run only when manually triggered from GitHub Actions.
   workflow_dispatch:
-  push:
-    branches: [messenger]
-    paths:
-      - "android/**"
-      - ".github/workflows/android-apk.yml"
-  pull_request:
-    branches: [messenger]
-    paths:
-      - "android/**"
-      - ".github/workflows/android-apk.yml"
 
 permissions:
   contents: read
