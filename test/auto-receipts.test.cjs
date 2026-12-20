@@ -7,10 +7,64 @@ const path = require("node:path");
 const { dispatchAutomaticReceipts, createRealtimeListener, createMarkReadCommand } = require("../dist/index.js");
 const { resolveMarkAsReadTransport } = require("../dist/index.js");
 const { EventEmitter } = require("node:events");
-const { createMqttPatchStream } = require("../dist/transport/realtime/stream.js");
+const { buildProxy, createMqttPatchStream } = require("../dist/transport/realtime/stream.js");
 
 async function flush() {
   await new Promise((resolve) => setImmediate(resolve));
+}
+
+async function testWebSocketBatchedWriteLifecycle() {
+  const sent = [];
+  const proxy = buildProxy();
+  proxy.setTarget({
+    readyState: 1,
+    send(data, callback) {
+      sent.push(Buffer.from(data));
+      setImmediate(() => callback(null));
+    },
+    close() {}
+  });
+  proxy.cork();
+  proxy.write(Buffer.from([0x10, 0x01]));
+  proxy.write(Buffer.from([0x20, 0x02]));
+  let completed = false;
+  const success = new Promise((resolve, reject) => {
+    proxy.uncork();
+    proxy.once("error", reject);
+    proxy.write(Buffer.from([0x30, 0x03]), (error) => {
+      if (error) reject(error);
+      else { completed = true; resolve(); }
+    });
+  });
+  await success;
+  assert.equal(completed, true, "batched MQTT writes complete after WebSocket send callbacks");
+  assert.deepEqual(sent, [
+    Buffer.from([0x10, 0x01]),
+    Buffer.from([0x20, 0x02]),
+    Buffer.from([0x30, 0x03])
+  ]);
+
+  const expectedError = new Error("socket send failed");
+  const failingProxy = buildProxy();
+  failingProxy.setTarget({
+    readyState: 1,
+    send(_data, callback) { setImmediate(() => callback(expectedError)); },
+    close() {}
+  });
+  failingProxy.cork();
+  const failure = new Promise((resolve) => {
+    failingProxy.write(Buffer.from([0x40, 0x01]));
+    failingProxy.write(Buffer.from([0x50, 0x01]), (error) => resolve(error));
+    failingProxy.uncork();
+  });
+  assert.equal(await failure, expectedError, "WebSocket send errors propagate through batched writes");
+
+  const offlineProxy = buildProxy();
+  let offlineError;
+  offlineProxy.write(Buffer.from([0x60, 0x01]), (error) => { offlineError = error; });
+  await flush();
+  assert.match(offlineError.message, /not open/, "writes without an open socket must not be silently acknowledged");
+  console.log("MQTT WebSocket batched write lifecycle tests passed.");
 }
 
 async function testMqttAckPacketPatching() {
@@ -60,6 +114,7 @@ async function testMqttAckPacketPatching() {
 
 async function main() {
   await testMqttAckPacketPatching();
+  await testWebSocketBatchedWriteLifecycle();
   const calls = [];
   const warnings = [];
   const api = {
