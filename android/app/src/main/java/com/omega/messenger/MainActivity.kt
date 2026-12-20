@@ -1507,8 +1507,8 @@ class MainActivity : Activity() {
             elevation = dp(12).toFloat()
             setBackgroundColor(Color.BLACK)
         }
-        val items = listOf("Chats", "People", "Notifications", "Menu")
-        val icons = listOf("▣", "♙", "♢", "☰")
+        val items = listOf("Chats", "People", "Notifications", "Settings")
+        val icons = listOf("▣", "♙", "♢", "⚙")
         val active = when (currentScreen) {
             "people" -> 1
             "notifications" -> 2
@@ -1530,7 +1530,7 @@ class MainActivity : Activity() {
                         "Chats" -> showChats("INBOX")
                         "People" -> showPeople()
                         "Notifications" -> showNotifications()
-                        "Menu" -> showSettings()
+                        "Settings" -> showSettings()
                     }
                 }
             }
