@@ -99,12 +99,12 @@ async function handle(method, payload) {
         (typeof api.getCurrentUserID === 'function' ? api.getCurrentUserID() : '') ||
         context.userID || context.fbid || ''
       );
-      const cookie = String(
+      const returnedCookie = String(
         context.cookieString ||
         (typeof api.getCookies === 'function' ? api.getCookies() : '') || ''
       );
       if (!userId) throw new Error('Facebook login returned no verified account ID');
-      if (!cookie) throw new Error('Facebook login succeeded but no reusable session cookie was returned');
+      if (!returnedCookie) throw new Error('Facebook login succeeded but no reusable session cookie was returned');
 
       events.length = 0;
       eventSequence = 0;
@@ -114,7 +114,7 @@ async function handle(method, payload) {
       } catch (error) {
         enqueueEvent({ type: 'error', message: 'Realtime listener could not start: ' + safeError(error) });
       }
-      return { userId, cookie };
+      return { userId, cookie: returnedCookie };
     }
 
     case 'threads': {
