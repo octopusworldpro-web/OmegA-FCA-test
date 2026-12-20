@@ -225,7 +225,7 @@ async function handle(method, payload) {
           const bytes = Buffer.from(String(payload.attachmentBase64), 'base64');
           if (!bytes.length || bytes.length > 20 * 1024 * 1024) throw new Error('Attachment must be between 1 byte and 20 MB');
           const filename = String(payload.attachmentName || 'attachment.bin').replace(/[\\/\\r\\n]/g, '_').slice(0, 180);
-          const contentType = String(payload.attachmentType || 'application/octet-stream').slice(0, 120);
+          const contentType = /\.wav$/i.test(filename) ? 'audio/wav' : String(payload.attachmentType || 'application/octet-stream').slice(0, 120);
           uploadProgress = { active: true, loaded: 0, total: bytes.length, cancelable: true };
           const controller = new AbortController();
           uploadAbortController = controller;
