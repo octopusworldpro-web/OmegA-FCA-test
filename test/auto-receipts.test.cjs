@@ -8,6 +8,7 @@ const { dispatchAutomaticReceipts, createRealtimeListener, createMarkReadCommand
 const { resolveMarkAsReadTransport } = require("../dist/index.js");
 const { EventEmitter } = require("node:events");
 const { buildProxy, createMqttPatchStream } = require("../dist/transport/realtime/stream.js");
+const { topics } = require("../dist/transport/realtime/topics.js");
 
 async function flush() {
   await new Promise((resolve) => setImmediate(resolve));
@@ -144,6 +145,13 @@ async function testMqttAckPacketPatching() {
 }
 
 function testAlFcaMqttProtocolParity() {
+  const expectedSubscriptions = [
+    "/legacy_web", "/webrtc", "/rtc_multi", "/onevc", "/br_sr", "/sr_res",
+    "/t_ms", "/thread_typing", "/orca_typing_notifications", "/notify_disconnect",
+    "/orca_presence", "/inbox", "/mercury", "/messaging_events",
+    "/orca_message_notifications", "/pp", "/webrtc_response", "/ls_resp"
+  ];
+  assert.deepEqual(topics, expectedSubscriptions, "MQTT subscriptions must match AL-FCA; /ls_req is publish-only");
   const sync = buildInitialMqttSyncQueue({ userID: "123456789", lastSeqId: 42 });
   assert.equal(sync.topic, "/messenger_sync_create_queue");
   assert.deepEqual(sync.payload, {
