@@ -255,7 +255,7 @@ async function handle(method, payload) {
       const message = { body: String(payload.body || '') };
       if (payload.replyToMessage) message.replyToMessage = String(payload.replyToMessage);
       if (Array.isArray(payload.mentions)) {
-        const mentions = payload.mentions.slice(0, 50).map((mention) => ({
+        const mentions = payload.mentions.slice(0, 500).map((mention) => ({
           id: String(mention && mention.id || ''),
           tag: String(mention && mention.tag || ''),
           fromIndex: Number(mention && mention.fromIndex)
