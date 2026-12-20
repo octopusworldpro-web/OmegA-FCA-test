@@ -72,7 +72,6 @@ class MainActivity : Activity() {
     private var pendingAttachment: Uri? = null
     private var composer: EditText? = null
     private var replyToMessageId: String? = null
-    private var activeScreen = "CHATS"
     private var currentScreen = "loading"
 
     private val eventPoll = object : Runnable {
@@ -151,26 +150,15 @@ class MainActivity : Activity() {
         }
     }
 
-    @Deprecated("Use system back navigation; retained for Android 11+ compatibility")
-    override fun onBackPressed() {
-        when {
-            selectionMode -> exitSelectionMode()
-            activeScreen == "CONVERSATION" -> showChats(currentFolder)
-            activeScreen == "PEOPLE" || activeScreen == "SETTINGS" -> showChats(currentFolder)
-            activeScreen == "CHATS" && currentFolder != "INBOX" -> showChats("INBOX")
-            else -> super.onBackPressed()
-        }
-    }
-
     @Deprecated("Use system back navigation")
     override fun onBackPressed() {
         when {
             selectionMode -> exitSelectionMode()
             currentScreen == "conversation" -> showChats(currentFolder)
-            currentScreen == "people" || currentScreen == "settings" -> showChats()
+            currentScreen == "people" || currentScreen == "settings" -> showChats(currentFolder)
             currentScreen == "chats" && currentFolder != "INBOX" -> showChats("INBOX")
             currentScreen == "chats" -> moveTaskToBack(true)
-            else -> moveTaskToBack(true)
+            else -> super.onBackPressed()
         }
     }
 
