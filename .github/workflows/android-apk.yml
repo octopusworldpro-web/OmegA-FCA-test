@@ -11,9 +11,12 @@ on:
       - "package-lock.json"
       - "scripts/**"
       - ".github/workflows/android-apk.yml"
+  push:
+    tags:
+      - "v*"
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: omega-android-apk-${{ github.ref }}
@@ -109,31 +112,64 @@ jobs:
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/omega-release.jks
           test -s android/app/omega-release.jks
 
-      - name: Build debug APK with persistent signature
+      - name: Select beta or stable release version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            VERSION_NAME="${GITHUB_REF#refs/tags/v}"
+            BUILD_TASK="assembleRelease"
+            APK_DIR="android/app/build/outputs/apk/release"
+            CHANNEL="stable"
+          else
+            VERSION_NAME="0.1.0-beta.${GITHUB_RUN_NUMBER}"
+            BUILD_TASK="assembleDebug"
+            APK_DIR="android/app/build/outputs/apk/debug"
+            CHANNEL="beta"
+          fi
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "build_task=$BUILD_TASK" >> "$GITHUB_OUTPUT"
+          echo "apk_dir=$APK_DIR" >> "$GITHUB_OUTPUT"
+          echo "channel=$CHANNEL" >> "$GITHUB_OUTPUT"
+          echo "Building $CHANNEL version $VERSION_NAME"
+
+      - name: Build APK with persistent signature
         working-directory: android
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: gradle --no-daemon assembleDebug -PAPP_VERSION_CODE=${{ github.run_number }}
+        run: gradle --no-daemon ${{ steps.version.outputs.build_task }} -PAPP_VERSION_CODE=${{ github.run_number }} -PAPP_VERSION_NAME=${{ steps.version.outputs.version_name }}
 
       - name: Verify APK signature, alignment, SDK and ABI
         shell: bash
+        env:
+          APK_DIR: ${{ steps.version.outputs.apk_dir }}
         run: |
           set -euo pipefail
-          APK="$(find android/app/build/outputs/apk/debug -maxdepth 1 -type f -name '*arm64-v8a-debug.apk' -print -quit)"
+          APK="$(find "$APK_DIR" -maxdepth 1 -type f -name '*.apk' -print -quit)"
           test -n "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -v 4 "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -E "^(package:|sdkVersion:|targetSdkVersion:|native-code:)"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -q "native-code: 'arm64-v8a'"
 
-      # Publish the ARM64 APK for physical Android devices.
-      - name: Upload debug APK
+      - name: Upload beta APK artifact
+        if: steps.version.outputs.channel == 'beta'
         uses: actions/upload-artifact@v4
         with:
-          name: omega-messenger-debug-apk
-          path: android/app/build/outputs/apk/debug/*.apk
+          name: omega-messenger-beta-${{ steps.version.outputs.version_name }}
+          path: ${{ steps.version.outputs.apk_dir }}/*.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish stable GitHub Release
+        if: steps.version.outputs.channel == 'stable'
+        uses: softprops/action-gh-release@v2
+        with:
+          name: OmegA Messenger v${{ steps.version.outputs.version_name }}
+          generate_release_notes: true
+          files: ${{ steps.version.outputs.apk_dir }}/*.apk
+
 
