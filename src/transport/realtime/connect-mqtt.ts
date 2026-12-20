@@ -4,7 +4,7 @@
  */
 import formatMod from "../../utils/format";
 import { getFacebookAuthFailureReason, getMqttReconnectDelay, isDefinitiveFacebookAuthError, parseMqttJsonPayload } from "../../domains/realtime/reconnect-policy";
-import { buildMqttWebSocketUrl, getMqttWebSocketHost } from "./mqtt-url";
+import { buildMqttWebSocketUrl, getMqttWebSocketHost, getMqttRegionHeader } from "./mqtt-url";
 import { buildInitialMqttSyncQueue, normalizeMqttSyncState, validateMqttSubscriptionAck } from "./sync-protocol";
 import { consumeMqttTaskResponse } from "./task-registry";
 import { disposePreviousMqttClient } from "./client-lifecycle";
@@ -131,6 +131,9 @@ function createListenMqtt(deps: Loose) {
       reconnectPeriod: 0,
       connectTimeout: 12000
     };
+    const regionHeader = getMqttRegionHeader(ctx.region);
+    if (regionHeader) options.wsOptions.headers["X-MSGR-Region"] = regionHeader;
+
     if (ctx.globalOptions.proxy !== undefined) {
       const agent = new HttpsProxyAgent(ctx.globalOptions.proxy);
       options.wsOptions.agent = agent;
