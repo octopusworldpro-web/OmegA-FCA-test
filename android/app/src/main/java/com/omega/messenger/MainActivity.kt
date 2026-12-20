@@ -5,7 +5,6 @@ import android.app.Activity
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
-import android.app.DownloadManager
 import android.content.Context
 import android.content.ClipboardManager
 import android.content.ContentValues
@@ -249,7 +248,7 @@ class MainActivity : Activity() {
                 showLogin(null)
             }
             currentScreen == "conversation" -> showChats(currentFolder)
-            currentScreen == "people" || currentScreen == "settings" || currentScreen == "notifications" -> showChats(currentFolder)
+            currentScreen == "people" || currentScreen == "settings" || currentScreen == "notifications" || currentScreen == "saved" -> showChats(currentFolder)
             currentScreen == "chats" && currentFolder != "INBOX" -> showChats("INBOX")
             currentScreen == "chats" -> moveTaskToBack(true)
             else -> finish()
@@ -1957,9 +1956,9 @@ class MainActivity : Activity() {
             val item = attachments.optJSONObject(i) ?: continue
             val type = item.optString("type").lowercase()
             val keys = if (type.contains("video") || type.contains("audio")) {
-                listOf("playableUrl", "url", "previewUrl")
+                listOf("downloadUrl", "playableUrl", "url", "sourceUrl", "previewUrl")
             } else {
-                listOf("url", "playableUrl", "previewUrl")
+                listOf("downloadUrl", "url", "sourceUrl", "playableUrl", "largePreviewUrl", "previewUrl")
             }
             val url = keys.map { item.optString(it) }.firstOrNull {
                 it.startsWith("https://", ignoreCase = true)
