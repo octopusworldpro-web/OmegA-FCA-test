@@ -1069,6 +1069,21 @@ class MainActivity : Activity() {
         val attachmentUri = pendingAttachment
         val attachmentName = pendingAttachmentName
         val originalImage = sendOriginalImage
+        val mentionPayload = JSONArray()
+        val editableAtSend = composer?.text
+        if (editableAtSend is Spannable) {
+            val spans = editableAtSend.getSpans(0, editableAtSend.length, MentionSpan::class.java)
+            for (span in spans) {
+                val start = editableAtSend.getSpanStart(span)
+                val end = editableAtSend.getSpanEnd(span)
+                if (start >= 0 && end > start && end <= body.length) {
+                    val tag = body.substring(start, end)
+                    if (tag.startsWith("@") && tag.length > 1) {
+                        mentionPayload.put(JSONObject().put("id", span.userId).put("tag", tag).put("fromIndex", start))
+                    }
+                }
+            }
+        }
         if ((body.isBlank() && attachmentUri == null) || sendInFlight) return
         sendInFlight = true
         uploadCancelRequested = false
@@ -1126,21 +1141,6 @@ class MainActivity : Activity() {
         io.execute {
             try {
                 val payload = JSONObject().put("threadId", threadId).put("body", body)
-                val mentionPayload = JSONArray()
-                val editable = composer?.text
-                if (editable is Spannable) {
-                    val spans = editable.getSpans(0, editable.length, MentionSpan::class.java)
-                    for (span in spans) {
-                        val start = editable.getSpanStart(span)
-                        val end = editable.getSpanEnd(span)
-                        if (start >= 0 && end > start && end <= body.length) {
-                            val tag = body.substring(start, end)
-                            if (tag.startsWith("@") && tag.length > 1) {
-                                mentionPayload.put(JSONObject().put("id", span.userId).put("tag", tag).put("fromIndex", start))
-                            }
-                        }
-                    }
-                }
                 if (mentionPayload.length() > 0) payload.put("mentions", mentionPayload)
                 replyToMessageId?.let { payload.put("replyToMessage", it) }
                 if (attachmentUri != null) {
