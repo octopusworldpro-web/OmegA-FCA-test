@@ -190,8 +190,10 @@ function createListenMqtt(deps: Loose) {
     mqttClient.on("connect", function (connack?: Loose) {
       const returnCode = connack && (connack.returnCode ?? connack.reasonCode);
       if (typeof returnCode === "number" && returnCode !== 0) {
+        logger(`SEEN_DIAG stage=mqtt_connack_rejected returnCode=${returnCode}`, "error");
         logger(`mqtt CONNACK rejected returnCode=${returnCode}`, "error");
       } else {
+        logger(`SEEN_DIAG stage=mqtt_connack_accepted clientIdFormat=uuid clientIdLength=${connectionClientId.length}`, "info");
         logger(`mqtt CONNACK accepted clientIdFormat=uuid clientIdLength=${connectionClientId.length}`, "info");
       }
       if (!isActiveClient(mqttClient)) {
@@ -244,6 +246,7 @@ function createListenMqtt(deps: Loose) {
           { topic: "/set_client_settings", payload: { make_user_available_when_in_foreground: true } }
         ];
         const startTmsTimeout = () => {
+        logger("SEEN_DIAG stage=mqtt_sync_wait_begin topic=/t_ms", "info");
         let rTimeout: NodeJS.Timeout | null = setTimeout(function () {
           rTimeout = null;
           if (ctx._ending) {
@@ -253,6 +256,7 @@ function createListenMqtt(deps: Loose) {
           if (!isActiveClient(mqttClient)) {
             return;
           }
+          logger("SEEN_DIAG stage=mqtt_sync_wait_timeout topic=/t_ms", "error");
           logger(`mqtt t_ms timeout, cycling in ~${d}ms`, "warn");
           try {
             if (mqttClient && mqttClient.connected) {
@@ -277,6 +281,7 @@ function createListenMqtt(deps: Loose) {
             ctx._rTimeout = null;
           }
           ctx._mqttReconnectAttempts = 0;
+          logger("SEEN_DIAG stage=mqtt_sync_ready topic=/t_ms", "info");
           if (ctx.globalOptions.emitReady) globalCallback({ type: "ready", error: null });
           delete ctx.tmsWait;
         };

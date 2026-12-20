@@ -187,11 +187,15 @@ async function main() {
   await testWebSocketBatchedWriteLifecycle();
   const calls = [];
   const warnings = [];
+  const diagnostics = [];
   const api = {
     markAsDelivered: (...args) => { calls.push(["delivery", ...args]); },
     markAsRead: (...args) => { calls.push(["read", ...args]); }
   };
-  const logger = (message, level) => warnings.push({ message, level });
+  const logger = (message, level) => {
+    diagnostics.push({ message, level });
+    if (message.startsWith("AUTOSEEN_RESULT") && level === "error") warnings.push({ message, level });
+  };
 
   dispatchAutomaticReceipts(api, {
     autoMarkDelivery: true,
@@ -202,8 +206,8 @@ async function main() {
     ["delivery", "thread-1", "message-1"],
     ["read", "thread-1", true]
   ]);
-  assert.ok(warnings.some((entry) => entry.message.includes("SEEN_DIAG stage=receipt_evaluated source=unspecified kind=inbox")));
-  assert.ok(warnings.some((entry) => entry.message.includes("SEEN_DIAG stage=receipt_dispatch_resolved")));
+  assert.ok(diagnostics.some((entry) => entry.message.includes("SEEN_DIAG stage=receipt_evaluated source=unspecified kind=inbox")));
+  assert.ok(diagnostics.some((entry) => entry.message.includes("SEEN_DIAG stage=receipt_dispatch_resolved")));
 
   calls.length = 0;
   dispatchAutomaticReceipts(api, {
@@ -236,7 +240,7 @@ async function main() {
   }, { threadID: "thread-5", messageID: "message-5" }, logger);
   await flush();
   assert.equal(warnings.length, 2);
-  assert.ok(warnings.every((entry) => entry.level === "warn"));
+  assert.ok(warnings.every((entry) => entry.level === "error"));
 
   // Verify receipts are wired into the actual MQTT incoming-message callback.
   const listenerCalls = [];

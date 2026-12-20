@@ -47,6 +47,7 @@ export function dispatchAutomaticReceipts(
       });
     } catch (error: Loose) {
       const detail = error?.message ? String(error.message) : String(error);
+      logger(`SEEN_DIAG stage=receipt_dispatch_threw source=${source} name=${name} kind=${kind} threadID=${readThreadID} error=${detail}`, "error");
       logger(`AUTOSEEN_RESULT name=${name} threadID=${readThreadID} result=threw error=${detail}`, "error");
     }
   };
@@ -59,6 +60,7 @@ export function dispatchAutomaticReceipts(
     if (typeof api.markAsRead === "function") {
       dispatch("read", () => api.markAsRead(readThreadID, true));
     } else {
+      logger(`SEEN_DIAG stage=receipt_skipped source=${source} kind=${kind} reason=mark_as_read_unavailable`, "error");
       logger("AUTOSEEN_SKIP reason=markAsRead_unavailable", "error");
     }
   } else {

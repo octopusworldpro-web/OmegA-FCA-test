@@ -455,6 +455,7 @@ export function createRealtimeListener(deps: RealtimeListenerDeps) {
       const originalCallback: ListenerCallback = function (error, message) {
         if (!error && message && (message.type === "message" || message.type === "message_reply")) {
           const isE2EE = "isE2EE" in message && message.isE2EE === true;
+          logger(`SEEN_DIAG stage=listener_callback_received source=${isE2EE ? "e2ee" : "mqtt"} kind=${message.isGroup ? "group" : "inbox"} threadID=${message.e2eeThreadID || message.threadID || "missing"}`, "info");
           const botAutoSeen = isE2EE ? readBotAutoSeenToggle() : null;
           const autoMarkRead = isE2EE
             ? (botAutoSeen ?? !!ctx.globalOptions?.autoMarkRead)
@@ -466,7 +467,8 @@ export function createRealtimeListener(deps: RealtimeListenerDeps) {
               autoMarkRead,
               // Native E2EE stanzas already receive their protocol delivery ACK.
               // Only the conversation read receipt is dispatched through FCA here.
-              autoMarkDelivery: !isE2EE && !!ctx.globalOptions?.autoMarkDelivery
+              autoMarkDelivery: !isE2EE && !!ctx.globalOptions?.autoMarkDelivery,
+              source: isE2EE ? "e2ee_listener_callback" : "mqtt_listener_callback"
             },
             message,
             logger
