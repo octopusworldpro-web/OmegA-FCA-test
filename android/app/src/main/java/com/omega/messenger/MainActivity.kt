@@ -1326,6 +1326,7 @@ class MainActivity : Activity() {
         io.execute {
             try { FcaBridgeClient.call("logout") } catch (_: Exception) { }
             try { ThreadCache.clear(this, oldUserId) } catch (_: Exception) { }
+            try { MessageCache.clear(this, oldUserId) } catch (_: Exception) { }
             try { SessionVault.clear(this) } catch (_: Exception) { }
             handler.post {
                 sessionUserId = ""
