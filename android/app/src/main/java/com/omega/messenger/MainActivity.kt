@@ -504,12 +504,7 @@ class MainActivity : Activity() {
                     showMessageActions(message, mine, text)
                     true
                 }
-                setOnClickListener {
-                    if (replyToMessageId != null) {
-                        composer?.setText(text)
-                        composer?.setSelection(composer?.text?.length ?: 0)
-                    }
-                }
+
             }
             if (!mine) bubble.addView(label(message.optString("senderName").ifBlank { "Facebook user" }, 12, Color.rgb(45, 100, 170), true))
             if (text.isNotBlank()) bubble.addView(label(text, 15, if (mine) Color.WHITE else ink, false))
@@ -670,13 +665,22 @@ class MainActivity : Activity() {
     }
 
     private fun showForwardDialog(messageId: String) {
-        val input = EditText(this).apply { hint = "Destination conversation ID" }
-        android.app.AlertDialog.Builder(this).setTitle("Forward message")
-            .setMessage("Enter the destination conversation ID.")
-            .setView(input).setNegativeButton("Cancel", null)
-            .setPositiveButton("Forward") { _, _ ->
-                val target = input.text.toString().trim()
-                if (target.isNotBlank()) runMessageAction(messageId, "forward", JSONObject().put("targetThreadId", target))
+        val ids = mutableListOf<String>()
+        val names = mutableListOf<String>()
+        for (i in 0 until threadItems.length()) {
+            val thread = threadItems.optJSONObject(i) ?: continue
+            val id = thread.optString("threadID")
+            if (id.isBlank() || id == selectedThreadId) continue
+            ids.add(id)
+            names.add(thread.optString("name").ifBlank { participantTitle(thread.optJSONArray("participants") ?: JSONArray()) })
+        }
+        if (ids.isEmpty()) {
+            toast("No other conversations available to forward to.")
+            return
+        }
+        android.app.AlertDialog.Builder(this).setTitle("Forward to…")
+            .setItems(names.toTypedArray()) { _, index ->
+                runMessageAction(messageId, "forward", JSONObject().put("targetThreadId", ids[index]))
             }.show()
     }
 
