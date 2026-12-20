@@ -281,7 +281,8 @@ async function handle(method, payload) {
         const mentions = payload.mentions.slice(0, 500).map((mention) => ({
           id: String(mention && mention.id || ''),
           tag: String(mention && mention.tag || ''),
-          fromIndex: Number(mention && mention.fromIndex)
+          fromIndex: Number(mention && mention.fromIndex),
+          type: mention && mention.type === 't' ? 't' : 'p'
         })).filter((mention) =>
           /^\d+$/.test(mention.id) &&
           /^@[^\s@][^\r\n]{0,99}$/.test(mention.tag) &&
