@@ -12,6 +12,7 @@ import android.database.Cursor
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -21,6 +22,8 @@ import android.provider.OpenableColumns
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
@@ -33,6 +36,7 @@ import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.net.URL
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -363,8 +367,10 @@ class MainActivity : Activity() {
             val title = thread.optString("name").takeIf { it.isNotBlank() && it != "null" }
                 ?: participantTitle(participants)
             val preview = thread.optString("snippet").takeIf { it.isNotBlank() && it != "null" } ?: "No messages yet"
+            val avatarUrl = thread.optString("imageSrc").takeIf { it.startsWith("http") } ?: participantAvatar(participants)
+            val isGroup = thread.optBoolean("isGroup", participants.length() > 2)
             if (query.isNotEmpty() && !title.lowercase().contains(query) && !preview.lowercase().contains(query)) continue
-            container.addView(chatRow(title, preview, thread.optInt("unreadCount", 0) > 0) {
+            container.addView(chatRow(title, preview, thread.optInt("unreadCount", 0) > 0, avatarUrl, isGroup) {
                 openConversation(id, title)
             })
             shown++
@@ -458,32 +464,59 @@ class MainActivity : Activity() {
             val sender = message.optString("senderID")
             val mine = sender.isNotBlank() && sender == sessionUserId
             val body = message.optString("body").takeIf { it != "null" }.orEmpty()
-            val snippet = message.optString("snippet").takeIf { it != "null" }.orEmpty()
-            val text = if (body.isNotBlank()) body else snippet
-            val attachments = message.optJSONArray("attachments")
-            val attachmentCount = attachments?.length() ?: 0
-            if (text.isBlank() && attachmentCount == 0 && message.optString("type") != "message") continue
-
-            val bubble = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(13), dp(9), dp(13), dp(9))
-                background = rounded(if (mine) Color.rgb(224, 240, 255) else Color.rgb(242, 244, 248), 18)
-            }
-            if (text.isNotBlank()) bubble.addView(label(text, 15, ink, false))
-            if (attachmentCount > 0) {
-                bubble.addView(label("📎 $attachmentCount attachment(s)", 13, blue, true).apply {
-                    setPadding(0, dp(4), 0, 0)
-                })
-            }
+            val text = if (body.isNotBlank()) body else message.optString("snippet").takeIf { it != "null" }.orEmpty()
+            val attachments = message.optJSONArray("attachments") ?: JSONArray()
+            if (text.isBlank() && attachments.length() == 0 && message.optString("type") != "message") continue
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = if (mine) Gravity.END else Gravity.START
                 setPadding(0, dp(4), 0, dp(4))
             }
-            row.addView(bubble, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { width = (resources.displayMetrics.widthPixels * 0.78f).toInt() })
+            if (!mine) row.addView(avatarView(message.optString("senderPhoto"), message.optString("senderName"), 30),
+                LinearLayout.LayoutParams(dp(30), dp(30)).apply { gravity = Gravity.BOTTOM; setMargins(0, 0, dp(6), 0) })
+            val bubble = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(13), dp(9), dp(13), dp(7))
+                background = rounded(if (mine) Color.rgb(0, 132, 255) else Color.rgb(240, 242, 245), 18)
+            }
+            if (!mine) bubble.addView(label(message.optString("senderName").ifBlank { "Facebook user" }, 12, Color.rgb(45, 100, 170), true))
+            if (text.isNotBlank()) bubble.addView(label(text, 15, if (mine) Color.WHITE else ink, false))
+            for (a in 0 until attachments.length()) {
+                val attachment = attachments.optJSONObject(a) ?: continue
+                val type = attachment.optString("type").lowercase()
+                val url = listOf("previewUrl", "thumbnailUrl", "url", "playableUrl").map { attachment.optString(it) }
+                    .firstOrNull { it.startsWith("http") }.orEmpty()
+                val filename = attachment.optString("filename").ifBlank { attachment.optString("name") }
+                if (type.contains("photo") || type.contains("image") || type.contains("sticker") || type.contains("animated")) {
+                    if (url.isNotBlank()) {
+                        val image = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setOnClickListener { openMedia(url) } }
+                        bubble.addView(image, LinearLayout.LayoutParams(-1, dp(210)).apply { setMargins(0, dp(5), 0, dp(5)) })
+                        loadImage(url, image)
+                    } else bubble.addView(label("Photo attachment", 13, if (mine) Color.WHITE else ink, false))
+                } else {
+                    val title = when {
+                        type.contains("video") -> "▶ Video"
+                        type.contains("audio") -> "♫ Audio"
+                        type.contains("file") -> "📄 " + filename.ifBlank { "File" }
+                        type.contains("share") -> attachment.optString("title").ifBlank { "Shared link" }
+                        else -> "📎 " + filename.ifBlank { "Attachment" }
+                    }
+                    bubble.addView(label(title, 14, if (mine) Color.WHITE else blue, true).apply {
+                        setPadding(dp(4), dp(9), dp(4), dp(9))
+                        if (url.isNotBlank()) setOnClickListener { openMedia(url) }
+                    })
+                    val thumb = attachment.optString("thumbnailUrl").ifBlank { attachment.optString("previewUrl") }
+                    if (type.contains("video") && thumb.startsWith("http")) {
+                        val image = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setOnClickListener { if (url.isNotBlank()) openMedia(url) } }
+                        bubble.addView(image, LinearLayout.LayoutParams(-1, dp(150)))
+                        loadImage(thumb, image)
+                    }
+                }
+            }
+            val meta = label(formatTimestamp(message.optString("timestamp")) + "  ·  #" + message.optString("messageID").takeLast(7),
+                9, if (mine) Color.rgb(225, 240, 255) else muted, false)
+            bubble.addView(meta.apply { gravity = Gravity.END; setPadding(0, dp(5), 0, 0) })
+            row.addView(bubble, LinearLayout.LayoutParams((resources.displayMetrics.widthPixels * 0.76f).toInt(), -2))
             container.addView(row)
         }
         messageScroll?.post { messageScroll?.fullScroll(View.FOCUS_DOWN) }
@@ -659,7 +692,7 @@ class MainActivity : Activity() {
             setPadding(dp(18), dp(8), dp(18), dp(8))
         }
 
-    private fun chatRow(name: String, preview: String, unread: Boolean, onClick: () -> Unit): View {
+    private fun chatRow(name: String, preview: String, unread: Boolean, avatarUrl: String, isGroup: Boolean, onClick: () -> Unit): View {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -668,13 +701,14 @@ class MainActivity : Activity() {
             isFocusable = true
             setOnClickListener { onClick() }
         }
-        row.addView(circle(name.take(1).uppercase(), blue, 54, 21), LinearLayout.LayoutParams(dp(54), dp(54)))
+        row.addView(avatarView(avatarUrl, name, 54), LinearLayout.LayoutParams(dp(54), dp(54)))
         val textColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), 0, dp(8), 0)
         }
-        textColumn.addView(label(name, 16, ink, true))
+        textColumn.addView(label(name, 16, ink, true).apply { maxLines = 1 })
         textColumn.addView(label(preview, 13, muted, false).apply { maxLines = 1 })
+        if (isGroup) textColumn.addView(label("Group conversation", 10, muted, false))
         row.addView(textColumn, LinearLayout.LayoutParams(0, -2, 1f))
         if (unread) row.addView(label("●", 11, blue, true).apply { setPadding(dp(4), 0, dp(4), 0) })
         return row
@@ -737,6 +771,55 @@ class MainActivity : Activity() {
         })
         logoutButton.setOnClickListener { logout() }
     }
+
+
+    private fun avatarView(url: String, name: String, size: Int): FrameLayout {
+        val frame = FrameLayout(this)
+        frame.addView(circle(name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?", blue, size, 19),
+            FrameLayout.LayoutParams(-1, -1))
+        if (url.startsWith("http")) {
+            val image = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; background = rounded(Color.rgb(230, 234, 240), size / 2) }
+            frame.addView(image, FrameLayout.LayoutParams(-1, -1))
+            loadImage(url, image)
+        }
+        return frame
+    }
+
+    private fun loadImage(url: String, view: ImageView) {
+        view.tag = url
+        io.execute {
+            try {
+                val connection = URL(url).openConnection()
+                connection.connectTimeout = 10000
+                connection.readTimeout = 15000
+                connection.setRequestProperty("User-Agent", "Mozilla/5.0")
+                val bitmap = connection.getInputStream().use { BitmapFactory.decodeStream(it) }
+                if (bitmap != null) handler.post { if (view.tag == url) view.setImageBitmap(bitmap) }
+            } catch (_: Exception) { }
+        }
+    }
+
+    private fun participantAvatar(participants: JSONArray): String {
+        for (i in 0 until participants.length()) {
+            val p = participants.optJSONObject(i) ?: continue
+            if (p.optString("userID") != sessionUserId) {
+                val url = p.optString("profilePicture")
+                if (url.startsWith("http")) return url
+            }
+        }
+        return ""
+    }
+
+    private fun openMedia(url: String) {
+        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+        catch (_: Exception) { toast("Cannot open this attachment.") }
+    }
+
+    private fun formatTimestamp(raw: String): String = try {
+        val value = raw.toLong()
+        val millis = if (value < 1000000000000L) value * 1000 else value
+        java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(java.util.Date(millis))
+    } catch (_: Exception) { "" }
 
     private fun actionButton(text: String): Button = Button(this).apply {
         this.text = text
