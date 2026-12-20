@@ -128,6 +128,8 @@ class MainActivity : Activity() {
     private var loginWebView: WebView? = null
     private var inAppWebView: WebView? = null
     private var returnToBrowserAfterConversation = false
+    private var browserOriginConversationId = ""
+    private var browserOriginConversationName = ""
 
     private val eventPoll = object : Runnable {
         override fun run() {
@@ -1978,7 +1980,7 @@ class MainActivity : Activity() {
                             styled.setSpan(object : android.text.style.ClickableSpan() {
                                 override fun onClick(widget: View) {
                                     if (userId == selectedThreadId) showConversationInfo(findThread(selectedThreadId))
-                                    else openFacebookProfile(userId)
+                                    else openFacebookProfileInApp(userId)
                                 }
                                 override fun updateDrawState(ds: android.text.TextPaint) {
                                     ds.color = if (mine) Color.rgb(220, 240, 255) else blue
@@ -2335,7 +2337,7 @@ class MainActivity : Activity() {
             toast("ID copied")
         }))
         if (id.isNotBlank() && id != sessionUserId) {
-            options.add(Triple("👤", "View Facebook profile", { openFacebookProfile(id) }))
+            options.add(Triple("👤", "View Facebook profile", { openFacebookProfileInApp(id) }))
             options.add(Triple("✉", "Message $name", { openConversation(id, name) }))
         }
         showMessengerSheet(name, options)
@@ -3541,7 +3543,14 @@ class MainActivity : Activity() {
         root.removeAllViews()
         root.alpha = 0.94f
         root.animate().alpha(1f).setDuration(170).start()
-        root.addView(header(title, "‹") { showSettings() })
+        root.addView(header(title, "‹") {
+            val originId = browserOriginConversationId
+            val originName = browserOriginConversationName
+            browserOriginConversationId = ""
+            browserOriginConversationName = ""
+            if (originId.isNotBlank()) openConversation(originId, originName.ifBlank { "Conversation" })
+            else showSettings()
+        })
         val browserActions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -3635,9 +3644,23 @@ class MainActivity : Activity() {
         clipboard.setPrimaryClip(ClipData.newPlainText("$title link", url))
     }
 
+    private fun openFacebookProfileInApp(userId: String) {
+        if (!userId.matches(Regex("^\\d+$"))) { toast("Invalid Facebook profile ID"); return }
+        if (currentScreen == "conversation") {
+            browserOriginConversationId = selectedThreadId
+            browserOriginConversationName = selectedThreadName
+        } else {
+            browserOriginConversationId = ""
+            browserOriginConversationName = ""
+        }
+        showInAppBrowser("https://www.facebook.com/profile.php?id=$userId", "Facebook Profile")
+    }
+
     private fun openFacebookProfile(userId: String) {
         if (!userId.matches(Regex("^\\d+$"))) { toast("Invalid Facebook profile ID"); return }
-        showInAppBrowser("https://www.facebook.com/profile.php?id=$userId", "Facebook Profile")
+        val appIntent = Intent(Intent.ACTION_VIEW, Uri.parse("fb://profile/$userId")).setPackage("com.facebook.katana")
+        try { startActivity(appIntent) }
+        catch (_: Exception) { openExternalInChrome("https://www.facebook.com/profile.php?id=$userId") }
     }
 
     private fun openExternalInChrome(url: String) {
