@@ -1424,9 +1424,9 @@ class MainActivity : Activity() {
                 if (uploadCancelRequested) throw IOException("Attachment upload canceled")
                 FcaBridgeClient.call("send", payload, 120_000)
                 handler.post {
+                    pendingProgressLabel?.text = "Sent"
                     stopUploadProgressPolling()
                     stopUploadForegroundService()
-                    pendingProgressLabel?.text = "Sent"
                     // Keep the optimistic bubble visible until the server history confirms it.
                     // Do not clear a newer attachment selected while this upload was running.
                     if (pendingAttachment == attachmentUri) {
