@@ -781,3 +781,13 @@ This section supersedes the earlier E2EE group thread-ID normalization descripti
 - Exact Beta.14 metadata head `adbe6c08b9f59d8b36ec5e8216033d42a25af546` passed GitHub Actions run `50591807009` on Node.js 20 and 22.
 - This is source, regression-test and CI validation. It does not establish that the transport defect was the sole cause of the reported Seen issue or that Messenger visibly accepted read receipts. Live acceptance for normal DM, regular group, E2EE DM and E2EE group remains pending.
 - No npm publication, dist-tag change, Git tag/GitHub release, Railway deployment, or GoatBot source/lockfile change is included.
+
+## MQTT read-receipt protocol parity follow-up — 2026-12-20
+
+- Fresh Beta.14 Railway logs show ordinary group messages reaching the GoatBot read queue and markAsRead() publishing /mark_thread; the MQTT publish callback resolves, but that callback only confirms broker-level QoS acknowledgement and not Messenger-visible Seen.
+- Compared the MQTT setup and sync queue against AL-FCA src/mqtt/listenMqtt.js. The /mark_thread topic and JSON payload already match AL-FCA exactly, so that payload was not changed.
+- Corrected two concrete setup mismatches against AL-FCA: MQTT username aid is serialized as the string 219994525426954, and the initial sync queue uses sync_api_version: 10 with max_deltas_able_to_process: 1000 (rather than the divergent OmegA values).
+- Completed the earlier WebSocket write-integrity correction: both single-packet _write and batched _writev now wait for WebSocket send callbacks and reject writes when the socket is unavailable. Previously only _writev had this protection; ordinary single-packet MQTT writes could still be silently acknowledged and dropped.
+- Regression coverage now checks AL-FCA initial sync queue values, single and batched WebSocket success/error propagation, and rejection of offline writes.
+- This is a source-level protocol-parity correction. Node.js 20/22 CI and live Messenger-visible acceptance for Inbox and Group are still required; neither a broker PUBACK nor a resolved local promise proves Seen was applied.
+- GoatBot source and lockfile remain unchanged. No npm publication, tag/release, or Railway deployment is included.
