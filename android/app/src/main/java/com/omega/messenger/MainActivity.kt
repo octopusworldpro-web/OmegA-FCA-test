@@ -1837,15 +1837,39 @@ class MainActivity : Activity() {
                 while (from < body.length) {
                     val index = body.indexOf(value, from, ignoreCase = false)
                     if (index < 0) break
-                    styled.setSpan(ForegroundColorSpan(if (mine) Color.rgb(220, 240, 255) else blue), index, index + value.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    from = index + value.length
+                    val end = index + value.length
+                    styled.setSpan(
+                        ForegroundColorSpan(if (mine) Color.rgb(220, 240, 255) else blue),
+                        index, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+                    )
+                    styled.setSpan(
+                        android.text.style.StyleSpan(Typeface.BOLD),
+                        index, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+                    )
+                    styled.setSpan(object : android.text.style.ClickableSpan() {
+                        override fun onClick(widget: View) {
+                            if (userId == selectedThreadId) {
+                                showConversationInfo(findThread(selectedThreadId))
+                            } else if (userId.matches(Regex("^\\d+$"))) {
+                                showInAppBrowser("https://www.facebook.com/profile.php?id=$userId", "Facebook profile")
+                            }
+                        }
+                        override fun updateDrawState(ds: android.text.TextPaint) {
+                            ds.color = if (mine) Color.rgb(220, 240, 255) else blue
+                            ds.isUnderlineText = false
+                            ds.isFakeBoldText = true
+                        }
+                    }, index, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    from = end
                 }
             }
         }
         return TextView(this).apply {
             text = styled
             textSize = 15f
-            setTextColor(Color.WHITE)
+            setTextColor(if (mine || themeMode == "DARK") Color.WHITE else ink)
+            movementMethod = android.text.method.LinkMovementMethod.getInstance()
+            highlightColor = Color.TRANSPARENT
             includeFontPadding = true
         }
     }
