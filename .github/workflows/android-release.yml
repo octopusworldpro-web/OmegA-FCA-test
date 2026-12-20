@@ -131,15 +131,6 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -E "^(package:|sdkVersion:|targetSdkVersion:|native-code:)"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -q "native-code: 'arm64-v8a'"
 
-      - name: Upload beta APK artifact
-        if: false
-        uses: actions/upload-artifact@v4
-        with:
-          name: omega-messenger-beta-${{ steps.version.outputs.version_name }}
-          path: ${{ steps.version.outputs.apk_dir }}/*.apk
-          if-no-files-found: error
-          retention-days: 14
-
       - name: Publish stable GitHub Release
         if: steps.version.outputs.channel == 'stable'
         uses: softprops/action-gh-release@v2
