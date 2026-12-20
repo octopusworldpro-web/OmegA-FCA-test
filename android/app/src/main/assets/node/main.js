@@ -156,7 +156,22 @@ async function handle(method, payload) {
       const limit = Math.min(100, Math.max(1, Number(payload.limit) || 40));
       const timestamp = payload.before == null ? null : Number(payload.before);
       const messages = await api.getThreadHistory(threadId, limit, timestamp);
-      return { messages: safeValue(messages || []) };
+      const rows = Array.isArray(messages) ? messages : [];
+      const senderIds = [...new Set(rows.map((message) => String(message && message.senderID || '')).filter(Boolean))];
+      if (senderIds.length && typeof api.getUserInfo === 'function') {
+        try {
+          const users = await api.getUserInfo(senderIds);
+          for (const message of rows) {
+            const user = users && users[String(message.senderID)];
+            if (!user) continue;
+            message.senderName = user.name || user.firstName || 'Facebook user';
+            message.senderPhoto = user.thumbSrc || user.profileUrl || '';
+          }
+        } catch {
+          // Keep message history available even if optional sender profile enrichment fails.
+        }
+      }
+      return { messages: safeValue(rows) };
     }
 
     case 'send': {
