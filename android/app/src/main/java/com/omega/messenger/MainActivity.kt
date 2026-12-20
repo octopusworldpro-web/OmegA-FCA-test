@@ -220,7 +220,7 @@ class MainActivity : Activity() {
         })
 
         val cookieInput = EditText(this).apply {
-            hint = "c_user=…; xs=…; datr=…"
+            hint = "Facebook AppState JSON or c_user=…; xs=…"
             textSize = 14f
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                 android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
@@ -256,10 +256,17 @@ class MainActivity : Activity() {
             status.text = "Validating the session with FCA…"
             io.execute {
                 try {
-                    val result = FcaBridgeClient.call(
-                        "login",
-                        JSONObject().put("cookie", cookieValue)
-                    )
+                    val loginPayload = JSONObject()
+                    if (cookieValue.startsWith("[")) {
+                        // Preserve AppState cookie metadata (domain/path/expiry) instead of
+                        // mis-sending a JSON array as one malformed Cookie header value.
+                        val parsed = JSONArray(cookieValue)
+                        if (parsed.length() == 0) throw IOException("AppState is empty")
+                        loginPayload.put("appState", parsed)
+                    } else {
+                        loginPayload.put("cookie", cookieValue)
+                    }
+                    val result = FcaBridgeClient.call("login", loginPayload)
                     val cookie = result.optString("cookie")
                     val userId = result.optString("userId")
                     if (cookie.isBlank() || userId.isBlank()) throw IOException("Login did not return a reusable session")
