@@ -505,7 +505,17 @@ class MainActivity : Activity() {
                         }
                         output.toByteArray()
                     } ?: throw IOException("Could not read selected attachment")
+                    val attachmentName = contentResolver.query(
+                        attachmentUri,
+                        arrayOf(OpenableColumns.DISPLAY_NAME),
+                        null, null, null
+                    )?.use { cursor ->
+                        if (cursor.moveToFirst()) cursor.getString(0) else null
+                    } ?: "attachment.bin"
+                    val attachmentType = contentResolver.getType(attachmentUri) ?: "application/octet-stream"
                     payload.put("attachmentBase64", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
+                    payload.put("attachmentName", attachmentName)
+                    payload.put("attachmentType", attachmentType)
                     bytes.fill(0)
                 }
                 FcaBridgeClient.call("send", payload, 120_000)
