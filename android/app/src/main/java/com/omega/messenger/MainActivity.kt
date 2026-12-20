@@ -14,7 +14,9 @@ import android.database.Cursor
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.util.LruCache
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -34,6 +36,7 @@ import android.window.OnBackInvokedDispatcher
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -77,6 +80,10 @@ class MainActivity : Activity() {
     private var pendingAttachmentName = ""
     private var attachmentPreviewRow: LinearLayout? = null
     private var composer: EditText? = null
+    private var sendButton: Button? = null
+    private var sendStatus: TextView? = null
+    private var sendInFlight = false
+    private val avatarCache = LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 1024 / 8).toInt())
     private var replyToMessageId: String? = null
     private var currentScreen = "loading"
     private var systemBackCallback: OnBackInvokedCallback? = null
@@ -440,20 +447,27 @@ class MainActivity : Activity() {
         }
         listHeader.addView(label(if (currentFolder == "PENDING") "Message requests" else "Chats", 19, ink, true),
             LinearLayout.LayoutParams(0, -2, 1f))
-        val markAll = label("⋯", 25, muted, true).apply {
-            gravity = Gravity.CENTER
-            setOnClickListener {
-                io.execute {
-                    try {
-                        FcaBridgeClient.call("markReadAll", JSONObject(), 60000)
-                        handler.post { toast("All conversations marked as read"); refreshThreads() }
-                    } catch (error: Exception) {
-                        handler.post { toast("Could not mark all as read: " + safeMessage(error)) }
-                    }
+        val markAll = actionButton("Mark all as read").apply {
+            textSize = 12f
+            minHeight = dp(36)
+            minimumHeight = dp(36)
+            setPadding(dp(10), 0, dp(10), 0)
+        }
+        markAll.setOnClickListener {
+            markAll.isEnabled = false
+            markAll.text = "Marking…"
+            io.execute {
+                try {
+                    FcaBridgeClient.call("markReadAll", JSONObject(), 60000)
+                    handler.post { toast("All conversations marked as read"); refreshThreads() }
+                } catch (error: Exception) {
+                    handler.post { toast("Could not mark all as read: " + safeMessage(error)) }
+                } finally {
+                    handler.post { markAll.isEnabled = true; markAll.text = "Mark all as read" }
                 }
             }
         }
-        listHeader.addView(markAll, LinearLayout.LayoutParams(dp(36), dp(34)))
+        listHeader.addView(markAll, LinearLayout.LayoutParams(-2, dp(36)))
         root.addView(listHeader)
 
         val scroll = ScrollView(this).apply {
@@ -620,7 +634,13 @@ class MainActivity : Activity() {
         composerRow.addView(composer, LinearLayout.LayoutParams(0, -2, 1f).apply {
             setMargins(dp(8), 0, dp(8), 0)
         })
+        sendStatus = label("", 11, muted, false).apply {
+            visibility = View.GONE
+            setPadding(dp(14), 0, dp(8), 0)
+        }
+        composerRow.addView(sendStatus, LinearLayout.LayoutParams(0, -2, 1f))
         val send = actionButton("➤")
+        sendButton = send
         composerRow.addView(send, LinearLayout.LayoutParams(dp(46), dp(46)))
         root.addView(composerRow)
 
@@ -737,8 +757,13 @@ class MainActivity : Activity() {
         val threadId = selectedThreadId
         val body = composer?.text?.toString().orEmpty()
         val attachmentUri = pendingAttachment
-        if (body.isBlank() && attachmentUri == null) return
+        if ((body.isBlank() && attachmentUri == null) || sendInFlight) return
+        sendInFlight = true
         composer?.isEnabled = false
+        sendButton?.isEnabled = false
+        sendButton?.text = "…"
+        sendStatus?.text = "Sending message…"
+        sendStatus?.visibility = View.VISIBLE
         io.execute {
             try {
                 val payload = JSONObject().put("threadId", threadId).put("body", body)
@@ -778,12 +803,21 @@ class MainActivity : Activity() {
                     renderAttachmentPreview()
                     replyToMessageId = null
                     composer?.isEnabled = true
+                    sendButton?.isEnabled = true
+                    sendButton?.text = "➤"
+                    sendStatus?.text = "Sent"
+                    sendInFlight = false
                     refreshMessages(threadId)
                     refreshThreads()
                 }
             } catch (error: Exception) {
                 handler.post {
                     composer?.isEnabled = true
+                    sendButton?.isEnabled = true
+                    sendButton?.text = "➤"
+                    sendStatus?.text = "Not sent"
+                    sendStatus?.visibility = View.VISIBLE
+                    sendInFlight = false
                     toast("Message not sent: ${safeMessage(error)}")
                 }
             }
@@ -1545,7 +1579,7 @@ class MainActivity : Activity() {
         frame.addView(circle(name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?", blue, size, 19),
             FrameLayout.LayoutParams(-1, -1))
         if (url.startsWith("http")) {
-            val image = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; background = rounded(Color.rgb(230, 234, 240), size / 2) }
+            val image = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
             frame.addView(image, FrameLayout.LayoutParams(-1, -1))
             loadImage(url, image)
         }
@@ -1554,6 +1588,10 @@ class MainActivity : Activity() {
 
     private fun loadImage(url: String, view: ImageView) {
         view.tag = url
+        avatarCache.get(url)?.let { cached ->
+            view.setImageBitmap(cached)
+            return
+        }
         io.execute {
             try {
                 val connection = URL(url).openConnection()
@@ -1561,7 +1599,12 @@ class MainActivity : Activity() {
                 connection.readTimeout = 15000
                 connection.setRequestProperty("User-Agent", "Mozilla/5.0")
                 val bitmap = connection.getInputStream().use { BitmapFactory.decodeStream(it) }
-                if (bitmap != null) handler.post { if (view.tag == url) view.setImageBitmap(bitmap) }
+                if (bitmap != null) {
+                    avatarCache.put(url, bitmap)
+                    handler.post {
+                        if (view.tag == url) view.setImageBitmap(bitmap)
+                    }
+                }
             } catch (_: Exception) { }
         }
     }
