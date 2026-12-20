@@ -420,6 +420,7 @@ class MainActivity : Activity() {
             }
             val userId = response.optString("userId").trim()
             handler.post {
+                syncFacebookCookies(response.optString("cookie").ifBlank { stored.cookie })
                 sessionUserId = userId
                 latestEventId = 0L
                 notificationEvents.clear()
@@ -518,6 +519,7 @@ class MainActivity : Activity() {
                     SessionVault.save(this, cookie, userId)
                     handler.post {
                         cookieInput.setText("")
+                        syncFacebookCookies(cookie)
                         sessionUserId = userId
                         latestEventId = 0L
                         notificationEvents.clear()
@@ -542,6 +544,20 @@ class MainActivity : Activity() {
         })
         val scroll = ScrollView(this).apply { addView(content) }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+    }
+
+    private fun syncFacebookCookies(cookieHeader: String) {
+        val manager = CookieManager.getInstance()
+        manager.setAcceptCookie(true)
+        cookieHeader.split(";").forEach { raw ->
+            val pair = raw.trim()
+            val separatorIndex = pair.indexOf('=')
+            if (separatorIndex <= 0) return@forEach
+            val name = pair.substring(0, separatorIndex).trim()
+            if (name.isBlank()) return@forEach
+            manager.setCookie("https://www.facebook.com", "$pair; Domain=.facebook.com; Path=/; Secure")
+        }
+        manager.flush()
     }
 
     private fun showFacebookWebLogin() {
@@ -614,8 +630,9 @@ class MainActivity : Activity() {
                         loginWebView?.stopLoading()
                         loginWebView?.destroy()
                         loginWebView = null
-                        CookieManager.getInstance().removeAllCookies(null)
-                        CookieManager.getInstance().flush()
+                        // Keep the shared WebView cookie jar so Facebook browser and
+                        // native FCA inbox remain signed in to the same account.
+                        syncFacebookCookies(savedCookie)
                         sessionUserId = userId
                         latestEventId = 0L
                         notificationEvents.clear()
