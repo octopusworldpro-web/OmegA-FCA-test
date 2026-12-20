@@ -139,7 +139,10 @@ function createListenMqtt(deps: Loose) {
       options.wsOptions.agent = agent;
     }
 
+    logger(`SEEN_DIAG stage=mqtt_websocket_connect_begin regionPresent=${Boolean(ctx.region)} proxyEnabled=${Boolean(ctx.globalOptions.proxy)}`, "info");
     const websocket = new WebSocket(host, options.wsOptions);
+    websocket.on("open", () => logger("SEEN_DIAG stage=mqtt_websocket_open", "info"));
+    websocket.on("error", (error: Loose) => logger(`SEEN_DIAG stage=mqtt_websocket_error error=${error?.message || String(error)}`, "error"));
     websocket.on("close", (code: number, reason: Buffer) => {
       logger(`mqtt websocket closed code=${code} reasonBytes=${Buffer.byteLength(reason || Buffer.alloc(0))}`, "warn");
     });
@@ -202,6 +205,7 @@ function createListenMqtt(deps: Loose) {
 
       const d = (ctx._mqttOpt && ctx._mqttOpt.reconnectDelayMs) || DEFAULT_RECONNECT_DELAY_MS;
       const topicList = topics.slice() as string[];
+      logger(`SEEN_DIAG stage=mqtt_subscribe_begin topicCount=${topicList.length}`, "info");
 
       /**
        * Subscribe là async; publish sync queue trước SUBACK → Facebook trả
@@ -212,6 +216,7 @@ function createListenMqtt(deps: Loose) {
           return;
         }
         const subAck = validateMqttSubscriptionAck(topicList, subErr, granted);
+        logger(`SEEN_DIAG stage=mqtt_suback_result ok=${subAck.ok} grantedCount=${Array.isArray(granted) ? granted.length : 0} error=${subAck.reason || "none"}`, subAck.ok ? "info" : "error");
         if (!subAck.ok) {
           const sm = subAck.reason || "MQTT subscription was not acknowledged";
           logger(`mqtt subscribe error: ${sm}`, "error");
@@ -282,16 +287,19 @@ function createListenMqtt(deps: Loose) {
             return;
           }
           const item = outbound[index];
+          logger(`SEEN_DIAG stage=mqtt_sync_publish_begin index=${index + 1} total=${outbound.length} topic=${item.topic}`, "info");
           mqttClient.publish(item.topic, JSON.stringify(item.payload), { qos: 1, retain: false }, (publishErr?: Error | null) => {
             if (!isActiveClient(mqttClient)) return;
             if (publishErr) {
               const message = publishErr.message || String(publishErr);
+              logger(`SEEN_DIAG stage=mqtt_sync_publish_failed topic=${item.topic} error=${message}`, "error");
               logger("mqtt publish " + item.topic + " failed: " + message, "error");
               try { if (mqttClient.connected) mqttClient.end(true); } catch (_) { }
               if (ctx.globalOptions.autoReconnect && !ctx._ending && !ctx._stopRequested) scheduleReconnect(d);
               else globalCallback({ type: "stop_listen", error: message }, null);
               return;
             }
+            logger(`SEEN_DIAG stage=mqtt_sync_publish_resolved index=${index + 1} total=${outbound.length} topic=${item.topic}`, "info");
             publishNext(index + 1);
           });
         };
@@ -306,17 +314,21 @@ function createListenMqtt(deps: Loose) {
     mqttClient.on("message", function (topic: string, message: Loose) {
       if (ctx._ending || ctx.mqttClient !== mqttClient) return;
       try {
+        logger(`SEEN_DIAG stage=mqtt_inbound_frame topic=${topic} bytes=${Buffer.isBuffer(message) ? message.length : Buffer.byteLength(String(message ?? ""))}`, "info");
         const jsonMessage = parseMqttJsonPayload(message);
         if (!jsonMessage) {
+          logger(`SEEN_DIAG stage=mqtt_inbound_parse_failed topic=${topic}`, "error");
           logger(`mqtt message ignored: invalid JSON object on topic ${topic}`, "warn");
           return;
         }
+        logger(`SEEN_DIAG stage=mqtt_inbound_parsed topic=${topic} type=${String(jsonMessage.type || "none")} deltaCount=${Array.isArray(jsonMessage.deltas) ? jsonMessage.deltas.length : 0}`, "info");
 
         if (jsonMessage.type === "jewel_requests_add") {
           globalCallback(null, { type: "friend_request_received", actorFbId: jsonMessage.from.toString(), timestamp: Date.now().toString() });
         } else if (jsonMessage.type === "jewel_requests_remove_old") {
           globalCallback(null, { type: "friend_request_cancel", actorFbId: jsonMessage.from.toString(), timestamp: Date.now().toString() });
         } else if (topic === "/t_ms") {
+          logger(`SEEN_DIAG stage=mqtt_sync_response_received deltaCount=${Array.isArray(jsonMessage.deltas) ? jsonMessage.deltas.length : 0} firstSeq=${jsonMessage.firstDeltaSeqId ?? "missing"} lastSeq=${jsonMessage.lastIssuedSeqId ?? "missing"}`, "info");
           logger("mqtt /t_ms received", "info");
           if (ctx.tmsWait && typeof ctx.tmsWait == "function") ctx.tmsWait();
           const syncState = normalizeMqttSyncState(jsonMessage, { lastSeqId: ctx.lastSeqId, syncToken: ctx.syncToken });
@@ -324,7 +336,15 @@ function createListenMqtt(deps: Loose) {
           ctx.syncToken = syncState.syncToken;
           if (Array.isArray(jsonMessage.deltas)) {
             for (const dlt of jsonMessage.deltas) {
-              if (dlt && typeof dlt === "object") parseDelta(defaultFuncs, api, ctx, globalCallback, { delta: dlt });
+              if (dlt && typeof dlt === "object") {
+                logger(`SEEN_DIAG stage=mqtt_delta_dispatch class=${String(dlt.class || "unknown")}`, "info");
+                try {
+                  parseDelta(defaultFuncs, api, ctx, globalCallback, { delta: dlt });
+                  logger(`SEEN_DIAG stage=mqtt_delta_parser_returned class=${String(dlt.class || "unknown")}`, "info");
+                } catch (error: Loose) {
+                  logger(`SEEN_DIAG stage=mqtt_delta_parser_failed class=${String(dlt.class || "unknown")} error=${error?.message || String(error)}`, "error");
+                }
+              }
             }
           }
         } else if (topic === "/thread_typing" || topic === "/orca_typing_notifications") {

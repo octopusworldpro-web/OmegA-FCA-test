@@ -41,8 +41,10 @@ export function createMarkReadCommand(deps: MarkReadCommandDeps) {
     logger(`MARK_READ_REQUEST threadID=${normalizedThreadID || "missing"} read=${shouldRead} mqttConnected=${String(ctx.mqttClient?.connected)} pageIDPresent=${Boolean(ctx.globalOptions?.pageID || ctx.options?.pageID)}`, "info");
     try {
       transport = resolveMarkAsReadTransport(ctx);
+      logger(`SEEN_DIAG stage=transport_selected transport=${transport} threadID=${normalizedThreadID} kind=${normalizedThreadID.includes("@g.us") ? "group" : "inbox"} read=${shouldRead}`, "info");
 
       if (transport === "page-http") {
+        logger(`SEEN_DIAG stage=page_http_request_begin threadID=${normalizedThreadID}`, "info");
         const resData = await changeReadStatusViaMercury({
           defaultFuncs,
           ctx,
@@ -60,11 +62,13 @@ export function createMarkReadCommand(deps: MarkReadCommandDeps) {
           return error;
         }
 
+        logger(`SEEN_DIAG stage=page_http_request_resolved threadID=${normalizedThreadID}`, "info");
         logger(`MARK_READ_RESULT transport=page-http threadID=${normalizedThreadID} result=resolved`, "info");
         cb();
         return null;
       }
 
+      logger(`SEEN_DIAG stage=mqtt_mark_thread_publish_begin threadID=${normalizedThreadID} connected=${Boolean(ctx.mqttClient?.connected)} qos=1`, "info");
       await publishRealtimeMessage({
         client: ctx.mqttClient as Loose,
         topic: "/mark_thread",
@@ -76,11 +80,13 @@ export function createMarkReadCommand(deps: MarkReadCommandDeps) {
         requireConnected: true
       });
 
+      logger(`SEEN_DIAG stage=mqtt_mark_thread_publish_resolved threadID=${normalizedThreadID} brokerAck=callback_resolved`, "info");
       logger(`MARK_READ_RESULT transport=mqtt threadID=${normalizedThreadID} result=publish_resolved`, "info");
       cb();
       return null;
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
+      logger(`SEEN_DIAG stage=mark_read_failed transport=${transport} threadID=${normalizedThreadID || "missing"} error=${detail}`, "error");
       logger(`MARK_READ_RESULT transport=${transport} threadID=${normalizedThreadID || "missing"} result=rejected error=${detail}`, "error");
       logError?.("markAsRead", error);
       cb(error);

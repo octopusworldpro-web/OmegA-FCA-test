@@ -35,23 +35,33 @@ function emitThreadInfoEvent(ctx: Loose, globalCallback: Loose, payload: Loose) 
 function createParseDelta(deps: Loose) {
   const { parseAndCheckLogin } = deps;
   return function parseDelta(defaultFuncs: Loose, api: Loose, ctx: Loose, globalCallback: Loose, { delta }: { delta: Loose }) {
+    const deltaClass = String(delta?.class || "unknown");
+    logger(`SEEN_DIAG stage=delta_received class=${deltaClass}`, "info");
     if (delta.class === "NewMessage") {
+      logger("SEEN_DIAG stage=new_message_delta", "info");
       const resolveAttachmentUrl = (i: number) => {
         if (!delta.attachments || i === delta.attachments.length || getType(delta.attachments) !== "Array") {
           let fmtMsg;
           try {
             fmtMsg = formatDeltaMessage(delta);
           } catch (err) {
+            logger(`SEEN_DIAG stage=message_normalize_failed error=${err instanceof Error ? err.message : String(err)}`, "error");
             return;
           }
           if (fmtMsg) {
-            if (!ctx.globalOptions.selfListen && fmtMsg.senderID === ctx.userID) return;
+            logger(`SEEN_DIAG stage=message_normalized type=${fmtMsg.isGroup ? "group" : "inbox"} threadID=${fmtMsg.threadID || "missing"} selfMessage=${String(fmtMsg.senderID === ctx.userID)}`, "info");
+            if (!ctx.globalOptions.selfListen && fmtMsg.senderID === ctx.userID) {
+              logger("SEEN_DIAG stage=message_filtered reason=self_listen_disabled", "info");
+              return;
+            }
             if (typeof ctx._updateThreadFromMessage === "function") {
               try {
                 ctx._updateThreadFromMessage(fmtMsg);
               } catch { }
             }
-            dispatchAutomaticReceipts(api, ctx.globalOptions || {}, fmtMsg, logger);
+            logger(`SEEN_DIAG stage=receipt_pipeline_entered source=mqtt_delta kind=${fmtMsg.isGroup ? "group" : "inbox"} threadID=${fmtMsg.threadID || "missing"}`, "info");
+            dispatchAutomaticReceipts(api, { ...(ctx.globalOptions || {}), source: "mqtt_delta" }, fmtMsg, logger);
+            logger(`SEEN_DIAG stage=callback_emit source=mqtt_delta kind=${fmtMsg.isGroup ? "group" : "inbox"} threadID=${fmtMsg.threadID || "missing"}`, "info");
             globalCallback(null, fmtMsg);
           }
         } else {

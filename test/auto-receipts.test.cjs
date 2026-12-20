@@ -202,6 +202,8 @@ async function main() {
     ["delivery", "thread-1", "message-1"],
     ["read", "thread-1", true]
   ]);
+  assert.ok(warnings.some((entry) => entry.message.includes("SEEN_DIAG stage=receipt_evaluated source=unspecified kind=inbox")));
+  assert.ok(warnings.some((entry) => entry.message.includes("SEEN_DIAG stage=receipt_dispatch_resolved")));
 
   calls.length = 0;
   dispatchAutomaticReceipts(api, {

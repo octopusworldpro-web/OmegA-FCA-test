@@ -798,3 +798,14 @@ This section supersedes the earlier E2EE group thread-ID normalization descripti
 - Aligned the fallback MQTT User-Agent and Accept-Language headers with AL-FCA (the configured login User-Agent still takes precedence).
 - Added a regression assertion that the MQTT subscription list matches AL-FCA and excludes /ls_req.
 - These changes improve protocol parity but do not establish Messenger-visible Seen acceptance. CI and live Inbox/Group verification remain required.
+
+
+## Seen diagnostic pipeline coverage — 2026-12-20
+
+- Added stage-by-stage `SEEN_DIAG` markers for MQTT WebSocket connect/open/error, topic subscription and SUBACK validation, initial/resumed sync publishes, `/t_ms` response sequence/delta counts, inbound frame parsing, delta dispatch, and parser failures.
+- Added message normalization/filter/callback stages for standard Inbox and Group events, plus E2EE inbox receipt/normalization stages.
+- Added receipt evaluation, enabled/disabled/skip decisions, dispatch begin/resolved/rejected markers, selected read transport, Page HTTP request stages, and MQTT `/mark_thread` publish begin/resolved/failure markers.
+- Logs contain stage names, safe thread identifiers, message category, protocol topic, counts, and error text only. Message body, message ID, cookies, tokens, encryption keys, and raw MQTT payloads are not logged.
+- MQTT publish callback resolution is explicitly labeled as broker/local transport acknowledgement, not proof that Messenger displayed Seen.
+- Regression tests assert receipt diagnostic evaluation and dispatch completion markers. Node.js 20/22 CI and live Inbox/Group log correlation remain required.
+- No GoatBot source changes, npm publication, tag/release, or Railway deployment are included.

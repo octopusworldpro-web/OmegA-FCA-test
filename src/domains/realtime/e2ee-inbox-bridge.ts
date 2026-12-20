@@ -59,12 +59,14 @@ export function attachE2EEInboxBridge(
   };
   if (typeof messenger.on === "function") messenger.on("inbox_diagnostic", onDiagnostic);
   const onMessage = (message: MessengerE2EEInboxMessage) => {
+    logger(`SEEN_DIAG stage=e2ee_message_received kind=${message?.isGroup === true ? "group" : "inbox"} threadPresent=${Boolean(message?.threadId)} senderPresent=${Boolean(message?.senderId)}`, "info");
     const event = normalizeMessengerE2EEInboxMessage(message);
     if (!event) {
       logger(`E2EE_INBOX_IGNORED reason=invalid_or_unsupported group=${message?.isGroup === true}`, "warn");
       return;
     }
     try {
+      logger(`SEEN_DIAG stage=e2ee_message_normalized kind=${event.isGroup ? "group" : "inbox"} threadID=${event.threadID}`, "info");
       logger(`E2EE_INBOX_RECEIVED type=${message.isGroup === true ? "group" : "direct"} threadJID=${typeof message.threadId === "string" ? message.threadId.trim() : "missing"} normalizedThreadID=${event.threadID} senderID=${event.senderID || "missing"}`, "info");
       if (typeof messenger.flushPendingMessages === "function") messenger.flushPendingMessages();
       dispatch(event);
