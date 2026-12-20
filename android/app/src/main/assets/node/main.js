@@ -238,7 +238,7 @@ async function handle(method, payload) {
       const api = requireContext().api;
       const action = String(payload.action || '');
       const threadId = String(payload.threadId || '').trim();
-      if (!threadId) throw new Error('threadId is required');
+      if (action !== 'createGroup' && !threadId) throw new Error('threadId is required');
       if (action === 'rename') await api.setTitle(String(payload.title || ''), threadId);
       else if (action === 'mute') await api.muteThread(threadId, Number(payload.seconds) || 3600);
       else if (action === 'archive') await api.changeArchivedStatus(threadId, Boolean(payload.enabled));
