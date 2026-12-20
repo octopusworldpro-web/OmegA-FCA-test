@@ -61,6 +61,8 @@ export interface SendMessageMention {
   id: string | number;
   tag: string;
   fromIndex?: number;
+  /** "t" represents a group-thread mention such as @everyone; "p" is a person mention. */
+  type?: "p" | "t";
 }
 
 export interface MentionPayload {
