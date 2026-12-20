@@ -387,11 +387,29 @@ class MainActivity : Activity() {
         selectedThreadId = threadId
         selectedThreadName = title
         root.removeAllViews()
-        root.addView(header(title, "‹") { showChats() })
-        root.addView(runtimeStatus)
-        root.addView(label("End-to-end encryption is not enabled in this build.", 11, muted, false).apply {
-            setPadding(dp(16), dp(4), dp(16), dp(8))
+        val thread = findThread(threadId)
+        val participants = thread?.optJSONArray("participants") ?: JSONArray()
+        val headerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        val back = actionButton("‹")
+        headerRow.addView(back, LinearLayout.LayoutParams(dp(42), dp(42)))
+        back.setOnClickListener { showChats() }
+        val photo = thread?.optString("imageSrc").orEmpty().ifBlank { participantAvatar(participants) }
+        headerRow.addView(avatarView(photo, title, 42), LinearLayout.LayoutParams(dp(42), dp(42)).apply {
+            setMargins(dp(8), 0, dp(10), 0)
         })
+        val titleColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        titleColumn.addView(label(title, 17, ink, true).apply { maxLines = 1 })
+        titleColumn.addView(label(if (thread?.optBoolean("isGroup", false) == true) "${participants.length()} members" else "Active conversation", 11, muted, false))
+        headerRow.addView(titleColumn, LinearLayout.LayoutParams(0, -2, 1f))
+        val details = actionButton("⋮")
+        headerRow.addView(details, LinearLayout.LayoutParams(dp(42), dp(42)))
+        details.setOnClickListener { showConversationInfo(thread) }
+        root.addView(headerRow)
+        root.addView(runtimeStatus)
         val scroll = ScrollView(this).apply { isFillViewport = true }
         messageListContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -739,7 +757,7 @@ class MainActivity : Activity() {
                 setOnClickListener {
                     when (item) {
                         "Chats" -> refreshThreads()
-                        "People" -> toast("People directory is not available in this build.")
+                        "People" -> showPeople()
                         "Settings" -> showSettings()
                     }
                 }
@@ -749,6 +767,64 @@ class MainActivity : Activity() {
             bar.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
         }
         return bar
+    }
+
+    private fun showPeople() {
+        root.removeAllViews()
+        root.addView(header("People", "‹") { showChats() })
+        root.addView(runtimeStatus)
+        val scroll = ScrollView(this)
+        val list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(16))
+        }
+        val seen = HashSet<String>()
+        for (i in 0 until threadItems.length()) {
+            val thread = threadItems.optJSONObject(i) ?: continue
+            val participants = thread.optJSONArray("participants") ?: continue
+            for (j in 0 until participants.length()) {
+                val person = participants.optJSONObject(j) ?: continue
+                val id = person.optString("userID")
+                val name = person.optString("name").ifBlank { "Facebook user" }
+                if (id.isBlank() || id == sessionUserId || !seen.add(id)) continue
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, dp(8), 0, dp(8))
+                }
+                row.addView(avatarView(person.optString("profilePicture"), name, 44),
+                    LinearLayout.LayoutParams(dp(44), dp(44)))
+                row.addView(label("$name\n$id", 13, ink, true).apply { setPadding(dp(12), 0, 0, 0) },
+                    LinearLayout.LayoutParams(0, -2, 1f))
+                list.addView(row)
+            }
+        }
+        if (seen.isEmpty()) list.addView(label("No people found in loaded conversations.", 14, muted, false))
+        scroll.addView(list)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+    }
+
+    private fun findThread(id: String): JSONObject? {
+        for (i in 0 until threadItems.length()) {
+            val item = threadItems.optJSONObject(i) ?: continue
+            if (item.optString("threadID") == id) return item
+        }
+        return null
+    }
+
+    private fun showConversationInfo(thread: JSONObject?) {
+        if (thread == null) return
+        val participants = thread.optJSONArray("participants") ?: JSONArray()
+        val details = StringBuilder()
+        details.append(thread.optString("name")).append("\n")
+        details.append("Conversation ID: ").append(thread.optString("threadID")).append("\n")
+        details.append("Members: ").append(participants.length()).append("\n\n")
+        for (i in 0 until participants.length()) {
+            val person = participants.optJSONObject(i) ?: continue
+            details.append(person.optString("name")).append(" · ").append(person.optString("userID")).append("\n")
+        }
+        android.app.AlertDialog.Builder(this).setTitle("Conversation details")
+            .setMessage(details.toString()).setPositiveButton("Close", null).show()
     }
 
     private fun showSettings() {
