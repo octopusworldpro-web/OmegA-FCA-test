@@ -65,6 +65,10 @@ class MainActivity : Activity() {
     private var messageScroll: ScrollView? = null
     private var searchQuery = ""
     private var currentFolder = "INBOX"
+    private var currentMessages = JSONArray()
+    private val selectedMessageIds = linkedSetOf<String>()
+    private var selectionMode = false
+    private var selectionBar: LinearLayout? = null
     private var pendingAttachment: Uri? = null
     private var composer: EditText? = null
     private var replyToMessageId: String? = null
@@ -466,6 +470,8 @@ class MainActivity : Activity() {
     private fun openConversation(threadId: String, title: String) {
         selectedThreadId = threadId
         selectedThreadName = title
+        selectionMode = false
+        selectedMessageIds.clear()
         root.removeAllViews()
         val thread = findThread(threadId)
         val participants = thread?.optJSONArray("participants") ?: JSONArray()
@@ -489,6 +495,8 @@ class MainActivity : Activity() {
         headerRow.addView(details, LinearLayout.LayoutParams(dp(42), dp(42)))
         details.setOnClickListener { showConversationMenu(thread) }
         root.addView(headerRow)
+        selectionBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(4), dp(10), dp(4)); visibility = View.GONE }
+        root.addView(selectionBar)
         root.addView(runtimeStatus)
         val scroll = ScrollView(this).apply { isFillViewport = true }
         messageListContainer = LinearLayout(this).apply {
@@ -555,6 +563,7 @@ class MainActivity : Activity() {
     }
 
     private fun renderMessages(messages: JSONArray) {
+        currentMessages = messages
         val container = messageListContainer ?: return
         container.removeAllViews()
         for (index in 0 until messages.length()) {
@@ -575,10 +584,11 @@ class MainActivity : Activity() {
             val bubble = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(13), dp(9), dp(13), dp(7))
-                background = rounded(if (mine) Color.rgb(0, 132, 255) else Color.rgb(240, 242, 245), 18)
+                background = rounded(if (message.optString("messageID") in selectedMessageIds) Color.rgb(110, 180, 255) else if (mine) Color.rgb(0, 132, 255) else Color.rgb(240, 242, 245), 18)
                 isLongClickable = true
+                setOnClickListener { if (selectionMode) toggleMessageSelection(message.optString("messageID")) }
                 setOnLongClickListener {
-                    showMessageActions(message, mine, text)
+                    if (selectionMode) toggleMessageSelection(message.optString("messageID")) else showMessageActions(message, mine, text)
                     true
                 }
 
@@ -692,7 +702,7 @@ class MainActivity : Activity() {
             toast("This message has no usable ID.")
             return
         }
-        val options = mutableListOf("Copy", "Reply", "Forward", "React", "Pin message", "Message details")
+        val options = mutableListOf("Select messages", "Copy", "Reply", "Forward", "React", "Pin message", "Message details")
         if (mine) {
             options.add("Edit")
             options.add("Unsend for everyone")
@@ -702,6 +712,7 @@ class MainActivity : Activity() {
             .setTitle("Message")
             .setItems(options.toTypedArray()) { _, which ->
                 when (options[which]) {
+                    "Select messages" -> { selectionMode = true; selectedMessageIds.clear(); selectedMessageIds.add(messageId); updateSelectionBar(); renderMessages(currentMessages) }
                     "Copy" -> {
                         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         clipboard.setPrimaryClip(ClipData.newPlainText("Message", body))
@@ -722,6 +733,65 @@ class MainActivity : Activity() {
                     "Message details" -> showMessageDetails(message)
                 }
             }.show()
+    }
+
+    private fun toggleMessageSelection(messageId: String) {
+        if (messageId.isBlank()) return
+        if (!selectedMessageIds.add(messageId)) selectedMessageIds.remove(messageId)
+        if (selectedMessageIds.isEmpty()) selectionMode = false
+        updateSelectionBar()
+        renderMessages(currentMessages)
+    }
+
+    private fun updateSelectionBar() {
+        val bar = selectionBar ?: return
+        bar.removeAllViews()
+        bar.visibility = if (selectionMode) View.VISIBLE else View.GONE
+        if (!selectionMode) return
+        bar.addView(label(selectedMessageIds.size.toString() + " selected", 13, ink, true), LinearLayout.LayoutParams(0, -2, 1f))
+        val copy = actionButton("Copy").apply { textSize = 11f }
+        val delete = actionButton("Delete").apply { textSize = 11f; background = rounded(Color.rgb(190, 55, 55), 20) }
+        val cancel = actionButton("Cancel").apply { textSize = 11f; background = rounded(muted, 20) }
+        bar.addView(copy); bar.addView(delete); bar.addView(cancel)
+        copy.setOnClickListener {
+            val selected = mutableListOf<String>()
+            for (i in 0 until currentMessages.length()) {
+                val item = currentMessages.optJSONObject(i) ?: continue
+                if (item.optString("messageID") in selectedMessageIds) {
+                    val body = item.optString("body").takeIf { it != "null" }.orEmpty()
+                    if (body.isNotBlank()) selected.add(body)
+                }
+            }
+            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("Messages", selected.joinToString("\\n")))
+            exitSelectionMode()
+            toast("Selected messages copied")
+        }
+        delete.setOnClickListener {
+            android.app.AlertDialog.Builder(this).setMessage("Delete " + selectedMessageIds.size + " selected messages?")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Delete") { _, _ -> deleteSelectedMessages() }.show()
+        }
+        cancel.setOnClickListener { exitSelectionMode() }
+    }
+
+    private fun exitSelectionMode() {
+        selectionMode = false
+        selectedMessageIds.clear()
+        updateSelectionBar()
+        renderMessages(currentMessages)
+    }
+
+    private fun deleteSelectedMessages() {
+        val ids = selectedMessageIds.toList()
+        io.execute {
+            try {
+                FcaBridgeClient.call("messageAction", JSONObject().put("action", "delete").put("messageIds", JSONArray(ids)).put("threadId", selectedThreadId), 60000)
+                handler.post { exitSelectionMode(); toast("Selected messages deleted"); refreshMessages(selectedThreadId) }
+            } catch (error: Exception) {
+                handler.post { toast("Bulk delete failed: " + safeMessage(error)) }
+            }
+        }
     }
 
     private fun showReactionDialog(messageId: String) {
