@@ -365,9 +365,10 @@ class MainActivity : Activity() {
         })
     }
 
-    private fun requireBetaFirstLaunchPassword() {
+    private fun requireBetaFirstLaunchPassword(installedCode: Long) {
         val prefs = getSharedPreferences("omega_beta_access", Context.MODE_PRIVATE)
-        if (prefs.getBoolean("password_verified", false)) {
+        if (prefs.getLong("verified_version_code", -1L) == installedCode &&
+            prefs.getString("verified_password_hash", "") == BuildConfig.BETA_ACCESS_PASSWORD_SHA256) {
             startMessengerRuntime()
             return
         }
@@ -404,7 +405,7 @@ class MainActivity : Activity() {
             setPadding(0, dp(18), 0, dp(5))
         })
         card.addView(label(
-            "Enter the password provided by the developer. You only need to do this once on this installation.",
+            "Enter the current password provided by the developer. Beta access is verified again after every Beta version update.",
             13, muted, false
         ).apply {
             setLineSpacing(dp(3).toFloat(), 1f)
@@ -490,7 +491,11 @@ class MainActivity : Activity() {
                     .joinToString("") { "%02x".format(it.toInt() and 0xff) }
             } catch (_: Exception) { "" }
             if (enteredHash.equals(expectedHash, ignoreCase = true)) {
-                prefs.edit().putBoolean("password_verified", true).apply()
+                prefs.edit()
+                    .putLong("verified_version_code", installedCode)
+                    .putString("verified_password_hash", expectedHash)
+                    .remove("password_verified")
+                    .apply()
                 dialog.dismiss()
                 startMessengerRuntime()
             } else {
@@ -709,7 +714,7 @@ class MainActivity : Activity() {
                     else {
                         scheduleBetaExpiry(latest, installedCode)
                         scheduleBetaReleaseMonitor(installedCode)
-                        requireBetaFirstLaunchPassword()
+                        requireBetaFirstLaunchPassword(installedCode)
                     }
                 }
             } catch (error: Exception) {
@@ -735,7 +740,7 @@ class MainActivity : Activity() {
                     if (locked && cachedLatestCode > installedCode) showBetaLockedScreen()
                     else {
                         android.util.Log.w("OmegAUpdates", "Beta expiry check unavailable; continuing with cached state", error)
-                        requireBetaFirstLaunchPassword()
+                        requireBetaFirstLaunchPassword(installedCode)
                     }
                 }
             }
