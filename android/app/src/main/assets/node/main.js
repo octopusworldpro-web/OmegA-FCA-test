@@ -13,6 +13,10 @@ if (!statusPath) throw new Error('OMEGA_RUNTIME_STATUS_PATH was not provided by 
 const bridgeToken = crypto.randomBytes(32).toString('hex');
 const events = [];
 const eventWaiters = new Set();
+// Cache sender profile enrichment so each conversation refresh does not issue
+// another profile request for the same people.
+const senderProfileCache = new Map();
+const SENDER_PROFILE_TTL_MS = 15 * 60 * 1000;
 let eventSequence = 0;
 let activeContext = null;
 let uploadProgress = null;
@@ -260,18 +264,34 @@ async function handle(method, payload) {
       const messages = await api.getThreadHistory(threadId, limit, timestamp);
       const rows = Array.isArray(messages) ? messages : [];
       const senderIds = [...new Set(rows.map((message) => String(message && message.senderID || '')).filter(Boolean))];
-      if (senderIds.length && typeof api.getUserInfo === 'function') {
+      const now = Date.now();
+      const missingSenderIds = senderIds.filter((id) => {
+        const cached = senderProfileCache.get(id);
+        if (cached && cached.expiresAt > now) return false;
+        if (cached) senderProfileCache.delete(id);
+        return true;
+      });
+      if (missingSenderIds.length && typeof api.getUserInfo === 'function') {
         try {
-          const users = await api.getUserInfo(senderIds);
-          for (const message of rows) {
-            const user = users && users[String(message.senderID)];
+          const users = await api.getUserInfo(missingSenderIds);
+          for (const id of missingSenderIds) {
+            const user = users && users[id];
             if (!user) continue;
-            message.senderName = user.name || user.firstName || 'Facebook user';
-            message.senderPhoto = user.thumbSrc || user.profileUrl || '';
+            senderProfileCache.set(id, {
+              name: user.name || user.fullName || user.firstName || '',
+              photo: user.thumbSrc || user.profileUrl || '',
+              expiresAt: now + SENDER_PROFILE_TTL_MS
+            });
           }
         } catch {
           // Keep message history available even if optional sender profile enrichment fails.
         }
+      }
+      for (const message of rows) {
+        const cached = senderProfileCache.get(String(message.senderID || ''));
+        if (!cached || cached.expiresAt <= Date.now()) continue;
+        if (!message.senderName) message.senderName = cached.name || 'Facebook user';
+        if (!message.senderPhoto) message.senderPhoto = cached.photo;
       }
       return { messages: safeValue(rows) };
     }
