@@ -4332,35 +4332,35 @@ class MainActivity : Activity() {
         settingsContent.addView(label("App Updates", 18, ink, true).apply {
             setPadding(dp(18), dp(10), dp(18), dp(8))
         })
-        val updateChannel = getSharedPreferences("omega_updates", Context.MODE_PRIVATE)
-            .getString("channel", "stable") ?: "stable"
-        val updateChannelRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(14), dp(2), dp(14), dp(8))
-        }
-        listOf("stable" to "Stable", "beta" to "Beta").forEach { (channel, title) ->
-            val choice = Button(this).apply {
-                text = title
-                isAllCaps = false
-                setTextColor(Color.WHITE)
-                background = rounded(if (updateChannel == channel) blue else surface, 22)
-                setOnClickListener {
-                    getSharedPreferences("omega_updates", Context.MODE_PRIVATE).edit()
-                        .putString("channel", channel).apply()
-                    showSettings()
-                }
+        val updatePrefs = getSharedPreferences("omega_updates", Context.MODE_PRIVATE)
+        val installBeta = updatePrefs.getString("channel", "stable") == "beta"
+        val betaOption = android.widget.CheckBox(this).apply {
+            text = "Install Beta Version"
+            isChecked = installBeta
+            textSize = 14f
+            setTextColor(ink)
+            buttonTintList = android.content.res.ColorStateList.valueOf(blue)
+            setPadding(dp(14), dp(4), dp(14), dp(4))
+            setOnCheckedChangeListener { _, checked ->
+                updatePrefs.edit().putString("channel", if (checked) "beta" else "stable").apply()
+                showSettings()
             }
-            updateChannelRow.addView(choice, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
-                setMargins(dp(4), 0, dp(4), 0)
-            })
         }
-        settingsContent.addView(updateChannelRow)
+        settingsContent.addView(betaOption, LinearLayout.LayoutParams(-1, dp(48)).apply {
+            setMargins(dp(10), dp(2), dp(10), dp(2))
+        })
+        if (installBeta) {
+            settingsContent.addView(label(
+                "Beta is a preview build. The first time you open an installed Beta version, enter the one-time password from Developer Contact.",
+                12, muted, false
+            ).apply { setPadding(dp(18), 0, dp(18), dp(10)) })
+        }
         val updateButton = actionButton("Check for Updates")
         settingsContent.addView(updateButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
             setMargins(dp(18), dp(2), dp(18), dp(8))
         })
         updateButton.setOnClickListener { checkForMessengerUpdate(updateButton) }
-        settingsContent.addView(label("Channel: ${if (updateChannel == "beta") "Beta" else "Stable"} · Updates are downloaded from the official OmegA release repository.", 12, muted, false).apply {
+        settingsContent.addView(label("Channel: ${if (installBeta) "Beta" else "Stable"} · Stable is the default update channel.", 12, muted, false).apply {
             setPadding(dp(18), dp(0), dp(18), dp(12))
         })
         settingsContent.addView(label("Facebook", 18, ink, true).apply {
@@ -4478,9 +4478,12 @@ class MainActivity : Activity() {
             setPadding(0, dp(18), 0, dp(4))
         })
         card.addView(label("Version ${release.versionName}", 14, blue, true))
-        card.addView(label("A newer version of OmegA messenger is available. Update to get the latest improvements.", 13, muted, false).apply {
-            setPadding(0, dp(8), 0, dp(18))
-        })
+        card.addView(label(
+            if (channel.equals("beta", true))
+                "A newer Beta version is available. Beta installation requires a one-time password the first time you open the app. If you don't know it, contact the developer."
+            else "A newer Stable version of OmegA messenger is available. Update to get the latest improvements.",
+            13, muted, false
+        ).apply { setPadding(0, dp(8), 0, dp(18)) })
 
         val notesPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -4546,7 +4549,11 @@ class MainActivity : Activity() {
                 .putLong("pending_download_id", downloadId).apply()
             val progressDialog = android.app.ProgressDialog(this).apply {
                 setTitle("Downloading OmegA Messenger")
-                setMessage("Preparing download…")
+                setMessage(
+                    if (release.channel == "beta")
+                        "Preparing Beta download…\n\nReminder: Beta requires a one-time password on first launch. Get it from Developer Contact if needed."
+                    else "Preparing download…"
+                )
                 setProgressStyle(android.app.ProgressDialog.STYLE_HORIZONTAL)
                 max = 10000
                 progress = 0
