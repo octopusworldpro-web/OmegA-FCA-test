@@ -335,6 +335,12 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         foreground = true
+        val sessionInvalid = getSharedPreferences("omega_session", Context.MODE_PRIVATE)
+            .getBoolean("facebook_session_invalid", false)
+        if (sessionInvalid) {
+            logout("Facebook session expired or a security checkpoint was detected. Sign in again to continue.")
+            return
+        }
         if (sessionUserId.isNotBlank()) {
             sendBackgroundServiceAction(BackgroundMessagingService.ACTION_FOREGROUND)
             startPolling()
@@ -1070,6 +1076,7 @@ class MainActivity : Activity() {
             }
             val userId = response.optString("userId").trim()
             handler.post {
+                getSharedPreferences("omega_session", Context.MODE_PRIVATE).edit().remove("facebook_session_invalid").apply()
                 syncFacebookCookies(response.optString("cookie").ifBlank { stored.cookie })
                 sessionUserId = userId
                 latestEventId = 0L
@@ -1205,6 +1212,7 @@ class MainActivity : Activity() {
                     handler.post {
                         cookieInput.setText("")
                         syncFacebookCookies(cookie)
+                        getSharedPreferences("omega_session", Context.MODE_PRIVATE).edit().remove("facebook_session_invalid").apply()
                         sessionUserId = userId
                         latestEventId = 0L
                         notificationEvents.clear()
@@ -4244,6 +4252,7 @@ class MainActivity : Activity() {
         selectedThreadId = ""
         latestEventId = 0L
         notificationEvents.clear()
+        getSharedPreferences("omega_session", Context.MODE_PRIVATE).edit().remove("facebook_session_invalid").apply()
         io.execute {
             try { FcaBridgeClient.call("logout") } catch (_: Exception) { }
             try { ThreadCache.clear(this, oldUserId) } catch (_: Exception) { }
