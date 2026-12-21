@@ -73,8 +73,8 @@ function requireContext() {
 function facebookSessionFailure(error) {
   const code = Number(error && (error.errorCode || error.code || error.statusCode));
   const message = String(error && error.message || error || '').toLowerCase();
-  if (code === 190 || code === 401) return true;
-  return ['checkpoint', 'session expired', 'invalid session', 'invalid cookie', 'login required', 'not logged in', 'authentication failed', 'user must log in', 'oauth exception', 'www.facebook.com/login'].some((part) => message.includes(part));
+  if ([190, 401, 459, 1357001].includes(code)) return true;
+  return ['checkpoint', 'checkpoint required', 'session expired', 'invalid session', 'invalid cookie', 'login required', 'not logged in', 'authentication failed', 'user must log in', 'oauth exception', 'security check', 'confirm your identity', 'verify your identity', 'www.facebook.com/login'].some((part) => message.includes(part));
 }
 
 async function invalidateCurrentSession(error) {
@@ -195,7 +195,13 @@ async function handle(method, payload) {
         });
       }
       try {
-        mqttListener = listenMqtt(context, (event) => enqueueEvent(event));
+        mqttListener = listenMqtt(context, (event) => {
+          if (facebookSessionFailure(event)) {
+            invalidateCurrentSession(event).catch(() => {});
+            return;
+          }
+          enqueueEvent(event);
+        });
       } catch (error) {
         enqueueEvent({ type: 'error', message: 'Realtime listener could not start: ' + safeError(error) });
       }
