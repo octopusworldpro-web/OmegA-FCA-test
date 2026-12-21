@@ -48,6 +48,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import android.webkit.CookieManager
+import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import org.json.JSONArray
@@ -1194,6 +1195,14 @@ class MainActivity : Activity() {
         manager.flush()
     }
 
+    private fun isAllowedFacebookLoginUrl(uri: Uri): Boolean {
+        val host = uri.host?.lowercase().orEmpty()
+        return uri.scheme.equals("https", ignoreCase = true) &&
+            (host == "facebook.com" || host.endsWith(".facebook.com")) &&
+            (uri.port == -1 || uri.port == 443) &&
+            uri.userInfo == null
+    }
+
     private fun showFacebookWebLogin() {
         currentScreen = "facebook-web-login"
         polling = false
@@ -1215,11 +1224,14 @@ class MainActivity : Activity() {
         webView.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
         val status = label("Open Facebook and complete sign-in, including any CAPTCHA or checkpoint.", 12, muted, false)
         webView.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
-                val uri = Uri.parse(url)
-                val host = uri.host?.lowercase().orEmpty()
-                return uri.scheme != "https" || !(host == "facebook.com" || host.endsWith(".facebook.com"))
-            }
+            override fun shouldOverrideUrlLoading(
+                view: WebView,
+                request: android.webkit.WebResourceRequest
+            ): Boolean = !isAllowedFacebookLoginUrl(request.url)
+
+            @Suppress("DEPRECATION")
+            override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean =
+                !isAllowedFacebookLoginUrl(Uri.parse(url))
 
             override fun onPageFinished(view: WebView, url: String) {
                 status.text = if (url.contains("checkpoint", ignoreCase = true) || url.contains("two_factor", ignoreCase = true)) {
@@ -3895,6 +3907,7 @@ class MainActivity : Activity() {
             notification
                 .setSmallIcon(android.R.drawable.sym_action_chat)
                 .setContentTitle(conversationName)
+                .setVisibility(android.app.Notification.VISIBILITY_PRIVATE)
                 .setContentText(content)
                 .setStyle(android.app.Notification.BigTextStyle().bigText(content))
                 .setContentIntent(pending)
@@ -3928,17 +3941,37 @@ class MainActivity : Activity() {
         handler.removeCallbacks(eventPoll)
         stopService(Intent(this, BackgroundMessagingService::class.java))
         val oldUserId = sessionUserId
+        sessionUserId = ""
+        selectedThreadId = ""
+        latestEventId = 0L
+        notificationEvents.clear()
         io.execute {
             try { FcaBridgeClient.call("logout") } catch (_: Exception) { }
             try { ThreadCache.clear(this, oldUserId) } catch (_: Exception) { }
             try { MessageCache.clear(this, oldUserId) } catch (_: Exception) { }
             try { SessionVault.clear(this) } catch (_: Exception) { }
             handler.post {
-                sessionUserId = ""
-                selectedThreadId = ""
-                latestEventId = 0L
-                notificationEvents.clear()
-                showLogin(null)
+                val cookieManager = CookieManager.getInstance()
+                cookieManager.removeAllCookies {
+                    cookieManager.flush()
+                    WebStorage.getInstance().deleteAllData()
+                    loginWebView?.let { view ->
+                        view.stopLoading()
+                        view.clearHistory()
+                        view.clearCache(true)
+                        view.destroy()
+                    }
+                    loginWebView = null
+                    inAppWebView?.let { view ->
+                        view.stopLoading()
+                        view.clearHistory()
+                        view.clearCache(true)
+                        view.destroy()
+                    }
+                    inAppWebView = null
+                    (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancelAll()
+                    showLogin(null)
+                }
             }
         }
     }

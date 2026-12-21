@@ -111,7 +111,7 @@ class BackgroundMessagingService : Service() {
                     startPollingIfNeeded()
                 } catch (error: Exception) {
                     updateServiceNotification("Reconnect needed • open OmegA Messenger")
-                    android.util.Log.w("OmegaBackground", "Background session restore failed", error)
+                    android.util.Log.w("OmegaBackground", "Background session restore failed")
                 }
             }
         }
@@ -133,7 +133,7 @@ class BackgroundMessagingService : Service() {
                     if (!appVisible && items.length() > 0) showIncomingNotifications(items)
                 } catch (error: Exception) {
                     if (pollGeneration.get() == generation && !appVisible) {
-                        android.util.Log.w("OmegaBackground", "Message event poll failed", error)
+                        android.util.Log.w("OmegaBackground", "Message event poll failed")
                         try { Thread.sleep(1_500) } catch (_: InterruptedException) { }
                     }
                 }
@@ -156,7 +156,7 @@ class BackgroundMessagingService : Service() {
                     val notificationId = reply.optInt("notificationId")
                     (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(notificationId)
                 } catch (error: Exception) {
-                    android.util.Log.e("OmegaBackground", "Notification reply failed", error)
+                    android.util.Log.e("OmegaBackground", "Notification reply failed")
                 }
             }
         }
@@ -238,6 +238,7 @@ class BackgroundMessagingService : Service() {
             val builder = Notification.Builder(this, MESSAGE_CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.sym_action_chat)
                 .setContentTitle(threadName)
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setContentText(preview)
                 .setStyle(Notification.BigTextStyle().bigText(preview))
                 .setContentIntent(openIntent)

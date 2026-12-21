@@ -21,7 +21,7 @@ let mqttListener = null;
 
 function safeValue(value) {
   return JSON.parse(JSON.stringify(value, (key, item) => {
-    if (/^(?:cookie|appstate|password|access_token|fb_dtsg|authorization)$/i.test(key)) return undefined;
+    if (/^(?:cookie|cookies|appstate|password|passwd|access[_-]?token|refresh[_-]?token|fb_dtsg|authorization|token|bridgetoken|session|c_user|xs|fr|datr)$/i.test(key)) return undefined;
     if (typeof item === 'bigint') return item.toString();
     if (Buffer.isBuffer(item)) return { type: 'Buffer', base64: item.toString('base64') };
     if (item && item.type === 'Buffer' && Array.isArray(item.data)) {
@@ -35,7 +35,12 @@ function safeError(error) {
   const message = error && typeof error.message === 'string'
     ? error.message
     : String(error || 'Unknown FCA error');
-  return message.replace(/[\r\n\t]+/g, ' ').replace(/(c_user|xs|fr|datr)=([^;\s]+)/gi, '$1=[redacted]').replace(/(password|pass)=([^&\s]+)/gi, '$1=[redacted]').slice(0, 500);
+  return message
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/(c_user|xs|fr|datr|sb|wd)=([^;\s&]+)/gi, '$1=[redacted]')
+    .replace(/(password|passwd|pass|cookie|appstate|access[_-]?token|refresh[_-]?token|fb_dtsg|authorization|bridgeToken|session)=([^;\s&]+)/gi, '$1=[redacted]')
+    .replace(/Bearer\s+[^\s,;]+/gi, 'Bearer [redacted]')
+    .slice(0, 500);
 }
 
 function enqueueEvent(event) {
@@ -166,9 +171,9 @@ async function handle(method, payload) {
           selfListenEvent: true,
           listenEvents: true,
           listenTyping: true,
-          updatePresence: true,
+          updatePresence: false,
           autoReconnect: true,
-          online: true,
+          online: false,
           emitReady: true
         });
       }
