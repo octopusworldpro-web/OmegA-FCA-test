@@ -33,6 +33,13 @@ The Android app must be independently installable as an APK. A GoatBot runtime i
 - Display message states only when the underlying FCA events or responses reliably confirm them.
 - Handle login expiry and recoverable connection errors without silently losing user data.
 
+### Human-controlled messaging behavior
+- OmegA Messenger is a manually operated messaging client, not an autonomous messaging bot.
+- Outbound messages may be sent only after an explicit user action in the composer or an explicit notification Reply action.
+- Background work is limited to session maintenance, receiving events, refreshing local state, and user-requested uploads/replies; incoming events must never trigger an unsolicited outbound message or automatic reply.
+- Do not add fake typing, fabricated activity, randomized human-like delays, or mechanisms intended to evade platform detection. No implementation can guarantee how Facebook classifies a third-party client.
+- Keep presence updates disabled unless a transparent, user-controlled setting is added and independently reviewed.
+
 ### Attachments and notifications
 - Plan support for image, video, and file attachments.
 - Verify upload, send, receive, and download behavior independently before marking each media type supported.
