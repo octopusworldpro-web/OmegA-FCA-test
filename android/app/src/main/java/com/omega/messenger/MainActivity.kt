@@ -1531,8 +1531,19 @@ class MainActivity : Activity() {
             val preview = thread.optString("snippet").takeIf { it.isNotBlank() && it != "null" } ?: "No messages yet"
             val avatarUrl = thread.optString("imageSrc").takeIf { it.startsWith("http") } ?: participantAvatar(participants)
             val isGroup = thread.optBoolean("isGroup", participants.length() > 2)
+            val unreadCount = thread.optInt("unreadCount", thread.optInt("unreadMessages", 0)).coerceAtLeast(0)
+            val lastMessage = thread.optJSONObject("lastMessage")
+            val timestampRaw = listOf(
+                thread.optString("lastMessageTimestamp"),
+                thread.optString("lastMessageTime"),
+                thread.optString("updatedTime"),
+                thread.optString("timestamp"),
+                thread.optString("snippetTimestamp"),
+                lastMessage?.optString("timestamp").orEmpty()
+            ).firstOrNull { it.isNotBlank() && it != "null" }.orEmpty()
+            val timeLabel = formatConversationTimestamp(timestampRaw)
             if (query.isNotEmpty() && remoteSearchResults == null && !title.lowercase().contains(query) && !preview.lowercase().contains(query)) continue
-            container.addView(chatRow(title, preview, thread.optInt("unreadCount", 0) > 0, avatarUrl, isGroup) {
+            container.addView(chatRow(title, preview, unreadCount, timeLabel, avatarUrl, isGroup) {
                 openConversation(id, title)
             })
             if (currentFolder == "PENDING" || currentFolder == "OTHER") {
@@ -2371,7 +2382,9 @@ class MainActivity : Activity() {
                     android.view.MotionEvent.ACTION_UP -> {
                         val dx = event.rawX - downX
                         val dy = event.rawY - downY
-                        if (dx >= dp(72) && dx > kotlin.math.abs(dy) * 1.35f && !selectionMode) {
+                        val correctDirection = if (mine) dx <= -dp(72) else dx >= dp(72)
+                        if (correctDirection && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.35f && !selectionMode) {
+                            bubble.animate().translationX(0f).setDuration(120).start()
                             setReplyTarget(message)
                             return@setOnTouchListener true
                         }
@@ -2742,7 +2755,7 @@ class MainActivity : Activity() {
         }
         pending.addView(label(pendingText, 15, Color.WHITE, false))
         pendingProgressLabel = label(
-            if (attachmentUri != null) "Sending: 0 MB / 0 MB" else "Sending…",
+            if (attachmentUri != null) "Preparing attachment…" else "Sending…",
             10,
             Color.rgb(220, 230, 255),
             false
@@ -2798,6 +2811,7 @@ class MainActivity : Activity() {
                         .put("senderName", target.optString("senderName"))
                         .put("body", target.optString("body").ifBlank { target.optString("snippet") }))
                 }
+                var attachmentTotalBytes = 0L
                 if (attachmentUri != null) {
                     val originalName = contentResolver.query(
                         attachmentUri,
@@ -2826,7 +2840,11 @@ class MainActivity : Activity() {
                         originalName.substringBeforeLast('.', originalName) + ".webp"
                     } else originalName
                     val attachmentType = optimizedImage?.second ?: if (originalName.endsWith(".wav", true)) "audio/wav" else originalType
-                    handler.post { startUploadProgressPolling(bytes.size.toLong()) }
+                    attachmentTotalBytes = bytes.size.toLong()
+                    handler.post {
+                        pendingProgressLabel?.text = "Sending: 0 KB / ${formatUploadSize(attachmentTotalBytes)}"
+                        pendingUploadProgressBar?.progress = 0
+                    }
                     payload.put("attachmentBase64", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
                     payload.put("attachmentName", attachmentName)
                     payload.put("attachmentType", attachmentType)
@@ -2834,7 +2852,18 @@ class MainActivity : Activity() {
                 }
                 if (uploadCancelRequested) throw IOException("Attachment upload canceled")
                 AppDebugLog.record("INFO", "MENTION", "Outgoing send: mentionCount=${mentionPayload.length()}, attachment=${attachmentUri != null}, bodyLength=${body.length}")
-                FcaBridgeClient.call("send", payload, 120_000)
+                FcaBridgeClient.call("send", payload, 120_000) { loadedBytes, totalBytes ->
+                    if (attachmentUri != null && attachmentTotalBytes > 0L && totalBytes > 0L) {
+                        val fraction = (loadedBytes.toDouble() / totalBytes.toDouble()).coerceIn(0.0, 1.0)
+                        val shownLoaded = (attachmentTotalBytes * fraction).toLong().coerceIn(0L, attachmentTotalBytes)
+                        val percent = (fraction * 100.0).toInt().coerceIn(0, 99)
+                        handler.post {
+                            pendingProgressLabel?.text =
+                                "Sending: ${formatUploadSize(shownLoaded)} / ${formatUploadSize(attachmentTotalBytes)} · $percent%"
+                            pendingUploadProgressBar?.progress = percent
+                        }
+                    }
+                }
                 handler.post {
                     pendingProgressLabel?.text = "Sent"
                     stopUploadProgressPolling()
@@ -3733,36 +3762,74 @@ class MainActivity : Activity() {
             setPadding(dp(18), dp(8), dp(18), dp(8))
         }
 
-    private fun chatRow(name: String, preview: String, unread: Boolean, avatarUrl: String, isGroup: Boolean, onClick: () -> Unit): View {
+    private fun chatRow(
+        name: String,
+        preview: String,
+        unreadCount: Int,
+        timestamp: String,
+        avatarUrl: String,
+        isGroup: Boolean,
+        onClick: () -> Unit
+    ): View {
+        val unread = unreadCount > 0
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(5), dp(12), dp(5), dp(12))
+            setPadding(dp(5), dp(10), dp(7), dp(10))
+            minimumHeight = dp(76)
             isClickable = true
             isFocusable = true
-            background = android.util.TypedValue().let {
-                val out = android.util.TypedValue()
-                theme.resolveAttribute(android.R.attr.selectableItemBackground, out, true)
-                if (out.resourceId != 0) getDrawable(out.resourceId) else null
-            }
+            background = selectableBackground()
             setOnClickListener {
                 animate().alpha(0.88f).setDuration(70).withEndAction { alpha = 1f; onClick() }.start()
             }
         }
-        row.addView(avatarView(avatarUrl, name, 58), LinearLayout.LayoutParams(dp(58), dp(58)))
+        row.addView(avatarView(avatarUrl, name, 56), LinearLayout.LayoutParams(dp(56), dp(56)))
         val textColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(13), 0, dp(8), 0)
+            setPadding(dp(13), 0, dp(7), 0)
         }
-        textColumn.addView(label(name, 16, ink, unread).apply { maxLines = 1 })
-        textColumn.addView(label(preview, 14, if (unread) ink else muted, unread).apply {
+        val titleLine = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        titleLine.addView(label(name, 15, ink, unread).apply {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        if (timestamp.isNotBlank()) titleLine.addView(label(timestamp, 10, if (unread) blue else muted, unread).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(5), 0, 0, 0)
+        })
+        textColumn.addView(titleLine)
+        val previewLine = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        previewLine.addView(label(preview, 13, if (unread) ink else muted, unread).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        if (unread) {
+            val countText = if (unreadCount > 99) "99+" else unreadCount.toString()
+            previewLine.addView(TextView(this).apply {
+                text = countText
+                textSize = 10f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+                setTextColor(Color.WHITE)
+                setPadding(dp(6), dp(3), dp(6), dp(3))
+                background = rounded(blue, 14)
+                minWidth = dp(20)
+            }, LinearLayout.LayoutParams(-2, dp(20)).apply { leftMargin = dp(6) })
+        }
+        textColumn.addView(previewLine.apply { setPadding(0, dp(4), 0, 0) })
+        if (isGroup) textColumn.addView(label("GROUP", 9, muted, true).apply {
+            letterSpacing = 0.06f
             setPadding(0, dp(3), 0, 0)
         })
-        if (isGroup) textColumn.addView(label("Group", 10, muted, false))
         row.addView(textColumn, LinearLayout.LayoutParams(0, -2, 1f))
-        if (unread) row.addView(circle("", blue, 9, 1))
         return row
     }
 
@@ -5008,6 +5075,21 @@ class MainActivity : Activity() {
         val millis = if (value < 1000000000000L) value * 1000 else value
         java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(java.util.Date(millis))
     } catch (_: Exception) { "" }
+
+    private fun formatConversationTimestamp(raw: String): String {
+        if (raw.isBlank() || raw == "null") return ""
+        formatTimestamp(raw).takeIf { it.isNotBlank() }?.let { return it }
+        return try {
+            val parsed = java.time.Instant.parse(raw).toEpochMilli()
+            val date = java.util.Date(parsed)
+            val now = java.util.Calendar.getInstance()
+            val then = java.util.Calendar.getInstance().apply { time = date }
+            val sameDay = now.get(java.util.Calendar.YEAR) == then.get(java.util.Calendar.YEAR) &&
+                now.get(java.util.Calendar.DAY_OF_YEAR) == then.get(java.util.Calendar.DAY_OF_YEAR)
+            if (sameDay) java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(date)
+            else java.text.SimpleDateFormat("MMM d", java.util.Locale.getDefault()).format(date)
+        } catch (_: Exception) { "" }
+    }
 
     private fun selectableBackground(): android.graphics.drawable.Drawable? {
         val out = android.util.TypedValue()
