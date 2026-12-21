@@ -4234,7 +4234,7 @@ class MainActivity : Activity() {
 
     private fun isFacebookSessionFailure(error: Throwable?): Boolean {
         val message = (error?.message ?: "").lowercase()
-        return listOf("checkpoint", "session expired", "invalid session", "invalid cookie", "login required", "not logged in", "authentication failed", "user must log in", "oauth exception", "error code 190").any { message.contains(it) }
+        return listOf("checkpoint", "checkpoint required", "session expired", "invalid session", "invalid cookie", "login required", "not logged in", "authentication failed", "user must log in", "oauth exception", "error code 190", "error code 459", "1357001").any { message.contains(it) }
     }
 
     private fun isFacebookSecurityCheckpointUrl(rawUrl: String): Boolean {
