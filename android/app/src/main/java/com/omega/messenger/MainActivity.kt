@@ -368,7 +368,7 @@ class MainActivity : Activity() {
         root.addView(label("Messaging service is not ready.", 19, ink, true).apply {
             setPadding(dp(20), dp(28), dp(20), dp(8))
         })
-        root.addView(label(message, 13, Color.rgb(190, 55, 55), false).apply {
+        root.addView(label(message.replace("FCA", "messaging service", ignoreCase = true), 13, Color.rgb(190, 55, 55), false).apply {
             setPadding(dp(20), dp(4), dp(20), dp(16))
         })
         root.addView(label(
