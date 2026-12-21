@@ -2,10 +2,8 @@ package com.omega.messenger
 
 import org.json.JSONObject
 import java.io.BufferedReader
-import java.io.BufferedWriter
 import java.io.IOException
 import java.io.InputStreamReader
-import java.io.OutputStreamWriter
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -53,7 +51,7 @@ object FcaBridgeClient {
                 output.write(requestBytes)
                 output.flush()
             } else {
-                val chunkSize = 16 * 1024
+                val chunkSize = 64 * 1024
                 var offset = 0
                 while (offset < requestBytes.size) {
                     val count = minOf(chunkSize, requestBytes.size - offset)
