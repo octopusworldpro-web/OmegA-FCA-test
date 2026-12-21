@@ -100,6 +100,7 @@ class MainActivity : Activity() {
     private var lastConversationRefreshAt = 0L
     private var conversationRefreshInProgress = false
     private var loadingOlderMessages = false
+    private var jumpingToOldestLoadedMessages = false
     private var hasMoreMessages = true
     private val selectedMessageIds = linkedSetOf<String>()
     private var selectionMode = false
@@ -1136,7 +1137,7 @@ class MainActivity : Activity() {
         conversationFrame.addView(scroll, FrameLayout.LayoutParams(-1, -1))
         val oldestButton = actionButton("↑").apply {
             contentDescription = "Go to oldest loaded messages"
-            setOnClickListener { loadAllOlderMessages(threadId) }
+            setOnClickListener { jumpToOldestLoadedMessages(scroll) }
         }
         val latestButton = actionButton("↓").apply {
             contentDescription = "Go to latest message"
@@ -1150,7 +1151,7 @@ class MainActivity : Activity() {
             setMargins(0, 0, dp(14), dp(14))
         })
         scroll.setOnScrollChangeListener { _, _, scrollY, _, _ ->
-            if (scrollY <= dp(72) && currentScreen == "conversation" && !loadingOlderMessages && hasMoreMessages) {
+            if (scrollY <= dp(72) && currentScreen == "conversation" && !jumpingToOldestLoadedMessages && !loadingOlderMessages && hasMoreMessages) {
                 loadOlderMessages(threadId)
             }
             val child = scroll.getChildAt(0)
@@ -1297,22 +1298,13 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun loadAllOlderMessages(threadId: String) {
-        if (threadId != selectedThreadId) return
-        if (loadingOlderMessages) {
-            handler.postDelayed({ loadAllOlderMessages(threadId) }, 180)
-            return
-        }
-        if (!hasMoreMessages) {
-            messageScroll?.smoothScrollTo(0, 0)
-            return
-        }
-        loadOlderMessages(threadId) {
-            if (threadId == selectedThreadId) {
-                if (hasMoreMessages) loadAllOlderMessages(threadId)
-                else messageScroll?.smoothScrollTo(0, 0)
-            }
-        }
+    private fun jumpToOldestLoadedMessages(scroll: ScrollView) {
+        if (currentScreen != "conversation") return
+        // Jump only within the messages already in memory; do not fetch another page.
+        // Suppress the near-top pagination listener for this immediate programmatic jump.
+        jumpingToOldestLoadedMessages = true
+        scroll.scrollTo(0, 0)
+        jumpingToOldestLoadedMessages = false
     }
 
     private fun loadOlderMessages(threadId: String, onComplete: (() -> Unit)? = null) {
