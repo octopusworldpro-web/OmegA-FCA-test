@@ -184,7 +184,16 @@ No feature in this document is considered implemented merely because it is liste
 ## Post-stable prerelease line — 2026-12-21
 
 - Stable baseline: `0.1.0` (tag `v0.1.0`); keep this version and `latest-stable.json` unchanged during Beta development.
-- Next prerelease line: `0.1.1-beta.N`, where `N` is the Android Beta workflow run number.
+- Next prerelease line: `0.1.2-beta.N`, where `N` is the Android Beta workflow run number.
 - The Beta workflow remains an automatic debug-APK prerelease publisher and updates only `latest-beta.json`; it does not publish or overwrite Stable releases.
 - Gradle's fallback app version is `0.1.1-beta.1`; CI supplies the actual run-numbered version for every Beta build.
 - The one-time `[stable-release]` commit marker is not part of ordinary development commits. Do not reuse it for Beta pushes.
+
+
+## Version and APK validation correction — 2026-12-21
+
+- Beta development has moved to 0.1.2-beta.N; Stable candidate is 0.1.2 and is not published by Beta builds.
+- Both Android publishing workflows calculate versionCode as greater than the current UTC epoch value and greater than the highest versionCode in both published channel manifests. This prevents a Stable APK from being a downgrade relative to a newer Beta APK.
+- Before publishing, both workflows verify the APK signature, zip alignment, package ID, exact version name/code, Android SDK metadata, arm64 ABI, ZIP integrity, and SHA-256.
+- The Beta workflow publishes only latest-beta.json; the Stable workflow publishes only latest-stable.json. Stable remains a separate release after Beta acceptance.
+- APK installation and in-app acceptance still require a physical-device check; CI metadata/signature validation alone is not a claim of device acceptance.
