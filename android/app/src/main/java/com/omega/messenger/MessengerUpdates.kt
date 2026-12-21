@@ -1,122 +1,84 @@
 package com.omega.messenger
-
 import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
 import android.os.Environment
-import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
-
 internal data class MessengerRelease(
-    val versionName: String,
-    val versionCode: Long,
-    val notes: String,
-    val apkUrl: String,
-    val channel: String,
-    val publishedAtMillis: Long,
-    val serverNowMillis: Long
+    val versionName: String, val versionCode: Long, val notes: String, val apkUrl: String,
+    val channel: String, val publishedAtMillis: Long, val serverNowMillis: Long
 )
-
 internal object MessengerUpdates {
     private const val OWNER = "nirzon-islam"
     private const val REPO = "OmegA-Messenger-Releases"
-    private const val API = "https://api.github.com/repos/$OWNER/$REPO"
-
+    private const val MANIFEST_BASE = "https://raw.githubusercontent.com/$OWNER/$REPO/main/latest-"
     fun latest(channel: String): MessengerRelease {
-        val response = if (channel == "beta") getJson("$API/releases?per_page=30") else getJson("$API/releases/latest")
-        val releases = if (channel == "beta") response.payload as? JSONArray
-            ?: throw IllegalStateException("GitHub returned an invalid release list")
-        else JSONArray().put(response.payload as? JSONObject
-            ?: throw IllegalStateException("GitHub returned an invalid release"))
-        val wanted = if (channel == "beta") "beta-" else "v"
-        for (i in 0 until releases.length()) {
-            val release = releases.optJSONObject(i) ?: continue
-            val tag = release.optString("tag_name")
-            if (channel == "beta" && (!release.optBoolean("prerelease") || !tag.startsWith(wanted))) continue
-            if (channel == "stable" && (release.optBoolean("prerelease") || !tag.startsWith(wanted))) continue
-            val assets = release.optJSONArray("assets") ?: JSONArray()
-            val assetName = if (channel == "beta") "omega-messenger-beta.apk" else "omega-messenger-stable.apk"
-            for (j in 0 until assets.length()) {
-                val asset = assets.optJSONObject(j) ?: continue
-                if (asset.optString("name") != assetName) continue
-                val body = release.optString("body")
-                val code = Regex("(?m)^OOMEGA_VERSION_CODE:\\s*(\\d+)\\s*$")
-                    .find(body)?.groupValues?.getOrNull(1)?.toLongOrNull()
-                    ?: release.optLong("created_at_code", 0L)
-                if (code <= 0L) throw IllegalStateException("Release is missing OOMEGA_VERSION_CODE metadata")
-                return MessengerRelease(
-                    versionName = tag.removePrefix("v").removePrefix("beta-"),
-                    versionCode = code,
-                    notes = body,
-                    apkUrl = asset.optString("browser_download_url"),
-                    channel = channel,
-                    publishedAtMillis = try { java.time.Instant.parse(release.optString("published_at")).toEpochMilli() }
-                        catch (_: Exception) { throw IllegalStateException("Release is missing a valid published_at timestamp") },
-                    serverNowMillis = response.serverNowMillis
-                )
+        val normalizedChannel = channel.lowercase(java.util.Locale.ROOT)
+        require(normalizedChannel == "stable" || normalizedChannel == "beta") { "Unsupported update channel" }
+        val address = "$MANIFEST_BASE$normalizedChannel.json"
+        android.util.Log.i("OmegAUpdates", "Checking $normalizedChannel update manifest")
+        AppDebugLog.record("INFO", "UPDATES", "Checking $normalizedChannel update manifest")
+        val connection = URL(address).openConnection() as HttpURLConnection
+        try {
+            connection.connectTimeout = 12000
+            connection.readTimeout = 15000
+            connection.requestMethod = "GET"
+            connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("Cache-Control", "no-cache")
+            connection.setRequestProperty("User-Agent", "OmegA-Messenger-Android")
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (status !in 200..299) {
+                val detail = when (status) {
+                    HttpURLConnection.HTTP_NOT_FOUND -> "No $normalizedChannel release manifest has been published yet"
+                    HttpURLConnection.HTTP_UNAVAILABLE, HttpURLConnection.HTTP_GATEWAY_TIMEOUT -> "Update service is temporarily unavailable (HTTP $status)"
+                    else -> "Update manifest request failed (HTTP $status)"
+                }
+                val diagnostic = "$detail; endpoint=${URL(address).path}; response=${response.replace(Regex("[\\r\\n\\t]+"), " ").take(240)}"
+                android.util.Log.e("OmegAUpdates", diagnostic)
+                AppDebugLog.record("ERROR", "UPDATES", diagnostic)
+                throw IllegalStateException(detail)
             }
-        }
-        throw IllegalStateException("No $channel release with the expected APK was found")
+            val manifest = JSONObject(response)
+            val manifestChannel = manifest.optString("channel").lowercase(java.util.Locale.ROOT)
+            if (manifestChannel != normalizedChannel) throw IllegalStateException("Update manifest channel mismatch")
+            val versionName = manifest.optString("versionName").trim()
+            val versionCode = manifest.optLong("versionCode", 0L)
+            val notes = manifest.optString("notes", "")
+            val apkUrl = manifest.optString("apkUrl", "")
+            val publishedAtMillis = manifest.optLong("publishedAtMillis", 0L)
+            val parsedApk = try { Uri.parse(apkUrl) } catch (_: Exception) { null }
+            if (versionName.isBlank() || versionCode <= 0L || publishedAtMillis <= 0L ||
+                parsedApk?.scheme != "https" || parsedApk.host != "github.com" ||
+                !parsedApk.path.orEmpty().contains("/releases/download/")) {
+                throw IllegalStateException("Update manifest is incomplete or contains an invalid APK URL")
+            }
+            val serverNowMillis = connection.getHeaderFieldDate("Date", System.currentTimeMillis())
+            AppDebugLog.record("INFO", "UPDATES", "Found $normalizedChannel version $versionName (code=$versionCode); publishedAt=$publishedAtMillis")
+            android.util.Log.i("OmegAUpdates", "Found $normalizedChannel version $versionName (code=$versionCode)")
+            return MessengerRelease(versionName, versionCode, notes, apkUrl, normalizedChannel, publishedAtMillis, serverNowMillis)
+        } catch (error: Exception) {
+            if (error !is IllegalStateException) {
+                val diagnostic = "Manifest fetch failed for $normalizedChannel: ${error.javaClass.simpleName}: ${error.message ?: "unknown error"}"
+                android.util.Log.e("OmegAUpdates", diagnostic, error)
+                AppDebugLog.record("ERROR", "UPDATES", diagnostic)
+            }
+            throw error
+        } finally { connection.disconnect() }
     }
-
     fun enqueueDownload(context: Context, release: MessengerRelease): Long {
         val request = DownloadManager.Request(Uri.parse(release.apkUrl))
             .setTitle("OmegA Messenger ${release.versionName}")
             .setDescription("Downloading app update")
             .setMimeType("application/vnd.android.package-archive")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setDestinationInExternalPublicDir(
-                Environment.DIRECTORY_DOWNLOADS,
-                if (release.channel == "beta") "omega-messenger-beta.apk" else "omega-messenger-stable.apk"
-            )
-            .setAllowedOverMetered(true)
-            .setAllowedOverRoaming(false)
+            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS,
+                if (release.channel == "beta") "omega-messenger-beta.apk" else "omega-messenger-stable.apk")
+            .setAllowedOverMetered(true).setAllowedOverRoaming(false)
         val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         return manager.enqueue(request)
-    }
-
-    private data class ApiResponse(val payload: Any, val serverNowMillis: Long)
-
-    private fun getJson(address: String): ApiResponse {
-        val connection = URL(address).openConnection() as HttpURLConnection
-        try {
-            connection.connectTimeout = 15000
-            connection.readTimeout = 20000
-            connection.setRequestProperty("Accept", "application/vnd.github+json")
-            connection.setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
-            connection.setRequestProperty("User-Agent", "OmegA-Messenger-Android")
-            val status = connection.responseCode
-            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-            if (status !in 200..299) {
-                val apiMessage = try {
-                    JSONObject(response).optString("message").takeIf { it.isNotBlank() }
-                } catch (_: Exception) {
-                    null
-                } ?: response.replace(Regex("[\\r\\n\\t]+"), " ").trim().take(180).ifBlank { "No error details returned" }
-                val rateLimitRemaining = connection.getHeaderField("X-RateLimit-Remaining") ?: "unknown"
-                val rateLimitReset = connection.getHeaderField("X-RateLimit-Reset") ?: "unknown"
-                val retryAfter = connection.getHeaderField("Retry-After") ?: "not provided"
-                val requestId = connection.getHeaderField("X-GitHub-Request-Id") ?: "not provided"
-                android.util.Log.e(
-                    "OmegAUpdates",
-                    "GitHub API request failed: HTTP $status; message=$apiMessage; " +
-                        "rateLimitRemaining=$rateLimitRemaining; rateLimitReset=$rateLimitReset; " +
-                        "retryAfter=$retryAfter; requestId=$requestId; endpoint=${URL(address).path}"
-                )
-                throw IllegalStateException(
-                    "GitHub update check failed (HTTP $status): $apiMessage. " +
-                        "Rate-limit remaining: $rateLimitRemaining; reset: $rateLimitReset; " +
-                        "retry-after: $retryAfter; request ID: $requestId"
-                )
-            }
-            val payload: Any = if (response.trimStart().startsWith("[")) JSONArray(response) else JSONObject(response)
-            val serverNow = connection.getHeaderFieldDate("Date", System.currentTimeMillis())
-            return ApiResponse(payload, serverNow)
-        } finally {
-            connection.disconnect()
-        }
     }
 }
