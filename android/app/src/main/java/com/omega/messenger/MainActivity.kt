@@ -1349,7 +1349,7 @@ class MainActivity : Activity() {
             val hasSession = cookieUid.isNotBlank() && Regex("""(?:^|;\s*)xs=([^;]+)""").containsMatchIn(cookie)
             if (!hasSession) {
                 status.text = "Facebook session is not ready yet. Complete the login/checkpoint and try again."
-                return@setOnClickListener
+                return
             }
             continueButton.isEnabled = false
             continueButton.text = "Connecting…"
