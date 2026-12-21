@@ -168,14 +168,17 @@ class MainActivity : Activity() {
                                 val eventType = event.optString("type").lowercase()
                                 if (currentScreen == "conversation" && eventThread == selectedThreadId && isReactionEvent(event)) {
                                     applyReactionEvent(event)
-                                    // Refresh the canonical history as well; MQTT reaction
-                                    // payloads vary and may not contain the complete target shape.
-                                    refreshMessages(selectedThreadId)
+                                    // Coalesce canonical reconciliation with any message events
+                                    // in this MQTT batch instead of starting one request per event.
+                                    activeConversationNeedsRefresh = true
                                     continue
                                 }
                                 val looksLikeMessage = eventType == "message" || eventType == "event" ||
                                     event.has("messageID") || event.optJSONObject("message") != null
                                 if (currentScreen == "conversation" && eventThread == selectedThreadId && looksLikeMessage) {
+                                    // Render a complete MQTT message immediately. History is
+                                    // reconciled asynchronously after the visible bubble appears.
+                                    if (eventType == "message") applyIncomingMessageEvent(event)
                                     activeConversationNeedsRefresh = true
                                 }
                             }
@@ -185,7 +188,9 @@ class MainActivity : Activity() {
                             if (activeConversationNeedsRefresh && selectedThreadId.isNotBlank()) {
                                 refreshMessages(selectedThreadId)
                             }
-                            refreshThreads()
+                            // The chat list is not visible while a conversation is open.
+                            // Avoid competing network work; showChats() refreshes it on return.
+                            if (currentScreen != "conversation") refreshThreads()
                             if (currentScreen == "notifications") showNotifications()
                         }
                     }
@@ -2135,6 +2140,72 @@ class MainActivity : Activity() {
             .joinToString("_")
         return raw.contains("unsend") || raw.contains("message_removed") ||
             raw.contains("message_deleted") || raw.contains("message_unsent")
+    }
+
+    private fun applyIncomingMessageEvent(event: JSONObject): Boolean {
+        val nested = event.optJSONObject("message")
+        val message = JSONObject(event.toString())
+        if (nested != null) {
+            val keys = nested.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                message.put(key, nested.opt(key))
+            }
+        }
+        fun value(vararg keys: String): String {
+            for (key in keys) {
+                val candidate = message.optString(key).trim()
+                if (candidate.isNotBlank() && candidate != "null") return candidate
+                val outer = event.optString(key).trim()
+                if (outer.isNotBlank() && outer != "null") return outer
+            }
+            return ""
+        }
+        val messageId = value("messageID", "messageId", "message_id", "mid")
+        val senderId = value("senderID", "senderId", "author")
+        val threadId = value("threadID", "threadId")
+        if (messageId.isBlank() || senderId.isBlank() || threadId != selectedThreadId) return false
+
+        message.put("messageID", messageId)
+        message.put("senderID", senderId)
+        message.put("threadID", threadId)
+        if (message.optString("senderName").isBlank()) {
+            val senderName = value("senderName", "authorName")
+            if (senderName.isNotBlank()) message.put("senderName", senderName)
+        }
+        if (message.optString("senderPhoto").isBlank()) {
+            val senderPhoto = value("senderPhoto", "authorPhoto", "profilePicture")
+            if (senderPhoto.isNotBlank()) message.put("senderPhoto", senderPhoto)
+        }
+        if (!message.has("timestamp") || message.optString("timestamp").isBlank()) {
+            val timestamp = value("timestamp", "timestampMs")
+            message.put("timestamp", timestamp.ifBlank { System.currentTimeMillis().toString() })
+        }
+        if (!message.has("body") || message.isNull("body")) {
+            val body = value("snippet", "text")
+            if (body.isNotBlank()) message.put("body", body)
+        }
+        if (!message.has("type")) message.put("type", "message")
+        val attachments = message.optJSONArray("attachments") ?: JSONArray()
+        if (message.optString("body").isBlank() && attachments.length() == 0 && !isViewOnceMessage(message)) {
+            return false
+        }
+
+        val wasAtBottom = messageScroll?.let { scroll ->
+            val child = scroll.getChildAt(0)
+            child != null && scroll.scrollY + scroll.height >= child.height - dp(48)
+        } ?: true
+        val merged = mergeMessages(currentMessages, JSONArray().put(message))
+        if (merged.toString() == currentMessages.toString()) return false
+        currentMessages = merged
+        messageMemoryCache[threadId] = JSONArray(merged.toString())
+        renderMessages(merged, scrollToBottom = wasAtBottom)
+        // Keep the just-received event if the app is closed before history reconciliation.
+        io.execute {
+            try { MessageCache.save(this, sessionUserId, threadId, merged) }
+            catch (error: Exception) { android.util.Log.w("OmegAMessages", "Realtime message cache save failed", error) }
+        }
+        return true
     }
 
     private fun isReactionEvent(event: JSONObject): Boolean {
