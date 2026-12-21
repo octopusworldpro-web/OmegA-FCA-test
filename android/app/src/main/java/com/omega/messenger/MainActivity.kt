@@ -2920,7 +2920,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(12), dp(18), dp(20))
             background = GradientDrawable().apply {
-                setColor(if (themeMode == "LIGHT") Color.WHITE else Color.rgb(28, 28, 30))
+                setColor(surface)
                 cornerRadii = floatArrayOf(dp(22).toFloat(), dp(22).toFloat(), dp(22).toFloat(), dp(22).toFloat(), 0f, 0f, 0f, 0f)
             }
         }
@@ -3328,7 +3328,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setPadding(dp(8), dp(8), dp(8), dp(8))
-            background = rounded(if (themeMode == "LIGHT") Color.WHITE else Color.rgb(35, 35, 38), 26)
+            background = rounded(surface, 26)
         }
         reactions.forEach { emoji ->
             picker.addView(TextView(this).apply {
