@@ -531,7 +531,7 @@ class MainActivity : Activity() {
     }
 
     private fun showBetaAccessBlocked(message: String) {
-        android.app.AlertDialog.Builder(this)
+        dialogBuilder()
             .setTitle("Beta access unavailable")
             .setMessage(message)
             .setCancelable(false)
@@ -3222,7 +3222,7 @@ class MainActivity : Activity() {
                 isFocusable = true
                 setOnClickListener {
                     val content = body.ifBlank { if (attachments.length() > 0) "Saved message with ${attachments.length()} attachment(s)." else "No message text." }
-                    android.app.AlertDialog.Builder(this@MainActivity).setTitle(sender).setMessage(content)
+                    dialogBuilder().setTitle(sender).setMessage(content)
                         .setPositiveButton("Copy") { _, _ ->
                             val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             clipboard.setPrimaryClip(ClipData.newPlainText("Saved message", body))
@@ -4646,7 +4646,8 @@ class MainActivity : Activity() {
             val downloadId = MessengerUpdates.enqueueDownload(this, release)
             getSharedPreferences("omega_updates", Context.MODE_PRIVATE).edit()
                 .putLong("pending_download_id", downloadId).apply()
-            val progressDialog = android.app.ProgressDialog(this).apply {
+            val dialogTheme = if (themeMode == "LIGHT") R.style.OmegaDialogLight else R.style.OmegaDialogDark
+            val progressDialog = android.app.ProgressDialog(android.view.ContextThemeWrapper(this, dialogTheme)).apply {
                 setTitle(if (release.channel == "beta") "Downloading Beta · password required on first launch" else "Downloading OmegA Messenger")
                 setMessage(
                     if (release.channel == "beta")
@@ -4752,11 +4753,7 @@ class MainActivity : Activity() {
     }
 
     private fun dialogBuilder(): android.app.AlertDialog.Builder {
-        val style = if (themeMode == "LIGHT") {
-            android.R.style.Theme_Material_Light_Dialog_Alert
-        } else {
-            android.R.style.Theme_Material_Dialog_Alert
-        }
+        val style = if (themeMode == "LIGHT") R.style.OmegaDialogLight else R.style.OmegaDialogDark
         return android.app.AlertDialog.Builder(android.view.ContextThemeWrapper(this, style))
     }
 
