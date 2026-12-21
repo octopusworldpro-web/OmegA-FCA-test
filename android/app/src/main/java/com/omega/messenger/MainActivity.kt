@@ -362,6 +362,67 @@ class MainActivity : Activity() {
         })
     }
 
+    private fun requireBetaFirstLaunchPassword() {
+        val prefs = getSharedPreferences("omega_beta_access", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("password_verified", false)) {
+            startMessengerRuntime()
+            return
+        }
+        val expectedHash = BuildConfig.BETA_ACCESS_PASSWORD_SHA256
+        if (expectedHash.isBlank()) {
+            showBetaAccessBlocked("Beta access password is not configured for this build.")
+            return
+        }
+
+        val input = EditText(this).apply {
+            hint = "Enter beta access password"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        val wrapper = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(8), dp(22), 0)
+            addView(input, LinearLayout.LayoutParams(-1, dp(52)))
+        }
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle("Beta access")
+            .setMessage("Enter the password provided by the developer. This is required only once on this installation.")
+            .setView(wrapper)
+            .setCancelable(false)
+            .setNegativeButton("Exit") { _, _ -> finish() }
+            .setPositiveButton("Unlock", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val enteredHash = try {
+                    java.security.MessageDigest.getInstance("SHA-256")
+                        .digest(input.text.toString().toByteArray(Charsets.UTF_8))
+                        .joinToString("") { "%02x".format(it) }
+                } catch (_: Exception) { "" }
+                if (enteredHash.equals(expectedHash, ignoreCase = true)) {
+                    prefs.edit().putBoolean("password_verified", true).apply()
+                    dialog.dismiss()
+                    startMessengerRuntime()
+                } else {
+                    input.error = "Incorrect password"
+                    input.text?.clear()
+                }
+            }
+        }
+        dialog.show()
+        dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+    }
+
+    private fun showBetaAccessBlocked(message: String) {
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Beta access unavailable")
+            .setMessage(message)
+            .setCancelable(false)
+            .setPositiveButton("Close") { _, _ -> finish() }
+            .show()
+    }
+
     private fun startMessengerRuntime() {
         checkForMessengerUpdateSilently()
         NodeRuntime.start(this) { status ->
@@ -411,7 +472,7 @@ class MainActivity : Activity() {
         val installedName = info?.versionName.orEmpty()
         // Beta builds are explicitly exempt from Stable expiry enforcement.
         if (installedName.contains("beta", ignoreCase = true)) {
-            startMessengerRuntime()
+            requireBetaFirstLaunchPassword()
             return
         }
         val installedCode = if (Build.VERSION.SDK_INT >= 28) info?.longVersionCode ?: 0L
