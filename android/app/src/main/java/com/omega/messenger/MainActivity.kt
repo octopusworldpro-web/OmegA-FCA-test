@@ -86,6 +86,7 @@ class MainActivity : Activity() {
     private var selectedThreadId = ""
     private var selectedThreadName = ""
     private var latestEventId = 0L
+    private var lastSessionValidationAt = 0L
     private var foreground = true
     private var polling = false
     private var threadItems = JSONArray()
@@ -152,6 +153,11 @@ class MainActivity : Activity() {
                     val response = FcaBridgeClient.call("events", JSONObject().put("after", latestEventId), 25_000)
                     val incoming = response.optJSONArray("events") ?: JSONArray()
                     val latest = response.optLong("latestId", latestEventId)
+                    val nowElapsed = android.os.SystemClock.elapsedRealtime()
+                    if (nowElapsed - lastSessionValidationAt >= 3L * 60L * 1000L) {
+                        lastSessionValidationAt = nowElapsed
+                        try { FcaBridgeClient.call("validateSession", JSONObject(), 20_000) } catch (_: Exception) { }
+                    }
                     handler.post {
                         latestEventId = maxOf(latestEventId, latest)
                         if (incoming.length() > 0) {
@@ -160,6 +166,11 @@ class MainActivity : Activity() {
                                 val item = incoming.optJSONObject(index) ?: continue
                                 notificationEvents.add(0, JSONObject(item.toString()))
                                 val event = item.optJSONObject("event") ?: continue
+                                if (event.optString("type").equals("session_invalid", true)) {
+                                    val reason = event.optString("reason").ifBlank { "Facebook session expired or a security checkpoint was detected. Sign in again to continue." }
+                                    logout(reason)
+                                    return@post
+                                }
                                 val nestedMessage = event.optJSONObject("message")
                                 val logData = event.optJSONObject("logMessageData")
                                 val eventThread = sequenceOf(
@@ -1049,8 +1060,12 @@ class MainActivity : Activity() {
 
             val response = restored
             if (response == null) {
-                val reason = lastError?.let { safeMessage(it) } ?: "Unknown session restore error"
-                handler.post { showLogin("Session restore failed: $reason") }
+                val error = lastError
+                val reason = error?.let { safeMessage(it) } ?: "Unknown session restore error"
+                handler.post {
+                    if (isFacebookSessionFailure(error)) logout("Facebook session expired or a security checkpoint was detected. Sign in again to continue.")
+                    else showLogin("Session restore failed: $reason")
+                }
                 return@execute
             }
             val userId = response.optString("userId").trim()
@@ -1266,6 +1281,10 @@ class MainActivity : Activity() {
         webView.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
         val status = label("Open Facebook and complete sign-in, including any CAPTCHA or checkpoint.", 12, muted, false)
         webView.webViewClient = object : WebViewClient() {
+            override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                if (isFacebookSecurityCheckpointUrl(url)) status.text = "Facebook security checkpoint detected. Complete it manually before continuing."
+            }
+
             override fun shouldOverrideUrlLoading(
                 view: WebView,
                 request: android.webkit.WebResourceRequest
@@ -1276,7 +1295,7 @@ class MainActivity : Activity() {
                 !isAllowedFacebookLoginUrl(Uri.parse(url))
 
             override fun onPageFinished(view: WebView, url: String) {
-                status.text = if (url.contains("checkpoint", ignoreCase = true) || url.contains("two_factor", ignoreCase = true)) {
+                status.text = if (isFacebookSecurityCheckpointUrl(url)) {
                     "Facebook security check detected. Complete it manually, then tap Continue."
                 } else {
                     "Finish signing in on Facebook. When your account is open, tap Continue."
@@ -1295,6 +1314,10 @@ class MainActivity : Activity() {
         val continueButton = actionButton("Continue to OmegA Messenger")
         footer.addView(continueButton, LinearLayout.LayoutParams(-1, dp(50)))
         continueButton.setOnClickListener {
+            if (isFacebookSecurityCheckpointUrl(webView.url.orEmpty())) {
+                status.text = "Facebook checkpoint is still active. Complete the security check first."
+                return@setOnClickListener
+            }
             val cookie = CookieManager.getInstance().getCookie("https://www.facebook.com").orEmpty()
             val cookieUid = Regex("""(?:^|;\s*)c_user=([^;]+)""").find(cookie)?.groupValues?.getOrNull(1).orEmpty()
             val hasSession = cookieUid.isNotBlank() && Regex("""(?:^|;\s*)xs=([^;]+)""").containsMatchIn(cookie)
@@ -4201,7 +4224,18 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun logout() {
+    private fun isFacebookSessionFailure(error: Throwable?): Boolean {
+        val message = (error?.message ?: "").lowercase()
+        return listOf("checkpoint", "session expired", "invalid session", "invalid cookie", "login required", "not logged in", "authentication failed", "user must log in", "oauth exception", "error code 190").any { message.contains(it) }
+    }
+
+    private fun isFacebookSecurityCheckpointUrl(rawUrl: String): Boolean {
+        val uri = try { Uri.parse(rawUrl) } catch (_: Exception) { return false }
+        val path = uri.path.orEmpty().lowercase()
+        return path.contains("checkpoint") || path.contains("challenge") || path.contains("two_factor") || path.contains("recover")
+    }
+
+    private fun logout(reason: String? = null) {
         polling = false
         handler.removeCallbacks(eventPoll)
         stopService(Intent(this, BackgroundMessagingService::class.java))
@@ -4237,7 +4271,7 @@ class MainActivity : Activity() {
                     }
                     inAppWebView = null
                     (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancelAll()
-                    showLogin(null)
+                    showLogin(reason)
                 }
             }
         }
