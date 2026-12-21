@@ -2298,271 +2298,43 @@ class MainActivity : Activity() {
             setPadding(dp(12), dp(12), dp(12), dp(12))
             setOnClickListener { loadOlderMessages(selectedThreadId) }
         })
-        for (index in 0 until messages.length()) {
-            val message = messages.optJSONObject(index) ?: continue
-            val sender = message.optString("senderID")
-            val mine = sender.isNotBlank() && sender == sessionUserId
-            val deleted = message.optBoolean("isDeleted", false) || message.optBoolean("isUnsent", false)
-            val deletedText = if (message.optBoolean("isUnsent", false)) "This message was unsent" else "This message was deleted"
-            val viewOnceMessage = !deleted && isViewOnceMessage(message)
-            val body = if (deleted) deletedText else message.optString("body").takeIf { it != "null" }.orEmpty()
-            val text = if (deleted) deletedText else if (body.isNotBlank()) body
-                else if (viewOnceMessage) "View once message" else message.optString("snippet").takeIf { it != "null" }.orEmpty()
-            val attachments = if (deleted) JSONArray() else message.optJSONArray("attachments") ?: JSONArray()
-            if (message.optString("type") == "event") {
-                val eventText = systemEventText(message)
-                val eventRow = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER
-                    setPadding(dp(20), dp(9), dp(20), dp(9))
-                }
-                eventRow.addView(TextView(this).apply {
-                    this.text = eventText
-                    textSize = 12f
-                    setTextColor(muted)
-                    gravity = Gravity.CENTER
-                    setLineSpacing(dp(2).toFloat(), 1f)
-                    maxWidth = (resources.displayMetrics.widthPixels * 0.82f).toInt()
-                })
-                container.addView(eventRow)
-                continue
+        // Build newest messages first in small UI-thread batches. Older rows are
+        // inserted above them, so the first visible content is already the latest chat.
+        val renderSnapshot = messages
+        val renderThreadId = selectedThreadId
+        var nextIndex = messages.length() - 1
+        fun renderBatch() {
+            if (renderThreadId != selectedThreadId || messageListContainer !== container || currentMessages !== renderSnapshot) return
+            val batchEnd = nextIndex
+            val batchStart = (nextIndex - 5).coerceAtLeast(0)
+            for (index in batchEnd downTo batchStart) {
+                renderMessageRow(renderSnapshot.optJSONObject(index) ?: continue, container)
             }
-            if (text.isBlank() && attachments.length() == 0 && message.optString("type") != "message") continue
-            val singleEmoji = !deleted && attachments.length() == 0 && isSingleEmojiMessage(text)
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = if (mine) Gravity.END else Gravity.START
-                setPadding(0, dp(4), 0, dp(4))
-            }
-            if (!mine) row.addView(avatarView(message.optString("senderPhoto"), message.optString("senderName"), 30).apply {
-                isClickable = true
-                setOnClickListener { showSenderInfo(message) }
-            }, LinearLayout.LayoutParams(dp(30), dp(30)).apply { gravity = Gravity.BOTTOM; setMargins(0, 0, dp(6), 0) })
-            val bubble = object : LinearLayout(this@MainActivity) {
-                private var swipeDownX = 0f
-                private var swipeDownY = 0f
-                private var replySwipeClaimed = false
-                private var swipeDistance = 0f
-                private val replyThreshold get() = dp(72)
-
-                override fun onInterceptTouchEvent(event: android.view.MotionEvent): Boolean {
-                    when (event.actionMasked) {
-                        android.view.MotionEvent.ACTION_DOWN -> {
-                            swipeDownX = event.x
-                            swipeDownY = event.y
-                            replySwipeClaimed = false
-                        }
-                        android.view.MotionEvent.ACTION_MOVE -> {
-                            val dx = event.x - swipeDownX
-                            val dy = event.y - swipeDownY
-                            val directionMatches = if (mine) dx < 0f else dx > 0f
-                            if (!selectionMode && directionMatches &&
-                                kotlin.math.abs(dx) >= dp(12) &&
-                                kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.15f) {
-                                replySwipeClaimed = true
-                                parent?.requestDisallowInterceptTouchEvent(true)
-                                return true
-                            }
-                        }
-                        android.view.MotionEvent.ACTION_UP,
-                        android.view.MotionEvent.ACTION_CANCEL -> {
-                            replySwipeClaimed = false
-                        }
-                    }
-                    return false
-                }
-
-                override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
-                    when (event.actionMasked) {
-                        android.view.MotionEvent.ACTION_MOVE -> if (replySwipeClaimed) {
-                            val rawDx = event.x - swipeDownX
-                            val direction = if (mine) -1f else 1f
-                            swipeDistance = (rawDx * direction).coerceAtLeast(0f)
-                            val resisted = (swipeDistance * 0.62f).coerceAtMost(dp(88).toFloat())
-                            translationX = resisted * direction
-                            invalidate()
-                            return true
-                        }
-                        android.view.MotionEvent.ACTION_UP -> if (replySwipeClaimed) {
-                            val shouldReply = swipeDistance >= replyThreshold
-                            animate().translationX(0f).setInterpolator(android.view.animation.OvershootInterpolator(0.8f))
-                                .setDuration(190).start()
-                            if (shouldReply) {
-                                setReplyTarget(message)
-                                performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
-                            }
-                            replySwipeClaimed = false
-                            swipeDistance = 0f
-                            return true
-                        }
-                        android.view.MotionEvent.ACTION_CANCEL -> if (replySwipeClaimed) {
-                            animate().translationX(0f).setDuration(160).start()
-                            replySwipeClaimed = false
-                            swipeDistance = 0f
-                            return true
-                        }
-                    }
-                    return super.onTouchEvent(event)
-                }
-            }.apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(if (singleEmoji) 0 else dp(13), if (singleEmoji) 0 else dp(9), if (singleEmoji) 0 else dp(13), if (singleEmoji) 0 else dp(7))
-                background = if (singleEmoji) android.graphics.drawable.ColorDrawable(Color.TRANSPARENT) else rounded(if (message.optString("messageID") in selectedMessageIds) Color.rgb(75, 115, 165) else if (mine) Color.rgb(0, 132, 255) else if (themeMode == "LIGHT") Color.rgb(238, 240, 244) else Color.rgb(36, 36, 38), 18)
-                isLongClickable = true
-                setOnClickListener { if (selectionMode) toggleMessageSelection(message.optString("messageID")) }
-                setOnLongClickListener {
-                    if (selectionMode) toggleMessageSelection(message.optString("messageID")) else showMessageActions(message, mine, text)
-                    true
-                }
-            }
-            if (!mine) bubble.addView(label(senderDisplayName(message), 12, if (themeMode == "LIGHT") Color.rgb(30, 90, 160) else Color.rgb(120, 180, 255), true).apply {
-                isClickable = true
-                setOnClickListener { showSenderInfo(message) }
-            })
-            val replied = replyObject(message)
-            if (replied != null) {
-                val quote = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(dp(7), dp(5), dp(8), dp(5))
-                    background = rounded(if (mine) Color.rgb(0, 105, 205) else if (themeMode == "LIGHT") Color.rgb(220, 226, 235) else Color.rgb(52, 52, 56), 9)
-                }
-                quote.addView(View(this).apply {
-                    setBackgroundColor(if (mine) Color.WHITE else blue)
-                }, LinearLayout.LayoutParams(dp(3), dp(34)))
-                val quoteText = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(dp(8), 0, 0, 0)
-                }
-                val quotedSender = senderDisplayName(replied)
-                val quotedBody = replied.optString("body").ifBlank { replied.optString("snippet") }.ifBlank { "Attachment" }
-                quoteText.addView(label("Replying to $quotedSender", 10, if (mine) Color.WHITE else blue, true))
-                quoteText.addView(label(quotedBody, 11, if (mine) Color.WHITE else ink, false).apply {
-                    maxLines = 2
-                    ellipsize = android.text.TextUtils.TruncateAt.END
-                })
-                quote.addView(quoteText, LinearLayout.LayoutParams(0, -2, 1f))
-                bubble.addView(quote, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, 0, 0, dp(6)) })
-            }
-            if (text.isNotBlank()) bubble.addView(messageBodyView(text, message.opt("mentions"), mine, singleEmoji))
-            for (a in 0 until attachments.length()) {
-                val attachment = attachments.optJSONObject(a) ?: continue
-                val type = attachment.optString("type").lowercase()
-                val viewOnce = viewOnceMessage
-                val urlKeys = if (type.contains("video") || type.contains("audio")) {
-                    listOf("playableUrl", "url", "previewUrl", "thumbnailUrl")
+            nextIndex = batchStart - 1
+            if (nextIndex >= 0) {
+                handler.post { renderBatch() }
+            } else {
+                val scrollView = messageScroll
+                if (scrollToBottom && scrollView != null) {
+                    val maxScroll = ((scrollView.getChildAt(0)?.height ?: 0) - scrollView.height).coerceAtLeast(0)
+                    scrollView.scrollTo(0, maxScroll)
+                    conversationScrollPositions[renderThreadId] = scrollView.scrollY
+                    scrollView.visibility = View.VISIBLE
                 } else {
-                    listOf("url", "previewUrl", "thumbnailUrl", "playableUrl")
-                }
-                val url = urlKeys.map { attachment.optString(it) }
-                    .firstOrNull { it.startsWith("http") }.orEmpty()
-                val filename = attachment.optString("filename").ifBlank { attachment.optString("name") }
-                if (viewOnce) {
-                    bubble.addView(label("◉  View once · Open in browser", 13, if (mine) Color.WHITE else blue, true).apply {
-                        setPadding(dp(8), dp(12), dp(8), dp(12))
-                        if (url.isNotBlank()) setOnClickListener { openExternalInChrome(url) }
-                    })
-                    continue
-                }
-                if (type.contains("photo") || type.contains("image") || type.contains("sticker") || type.contains("animated")) {
-                    if (url.isNotBlank()) {
-                        val image = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setOnClickListener { openMedia(url) } }
-                        bubble.addView(image, LinearLayout.LayoutParams(-1, dp(210)).apply { setMargins(0, dp(5), 0, dp(5)) })
-                        loadImage(url, image)
-                    } else bubble.addView(label("Photo attachment", 13, if (mine) Color.WHITE else if (themeMode == "LIGHT") ink else Color.rgb(230, 230, 235), false))
-                } else {
-                    val title = when {
-                        type.contains("video") -> "▶ Video"
-                        type.contains("audio") -> "♫ Audio"
-                        type.contains("file") -> "📄 " + filename.ifBlank { "File" }
-                        type.contains("share") -> attachment.optString("title").ifBlank { "Shared link" }
-                        else -> "📎 " + filename.ifBlank { "Attachment" }
-                    }
-                    bubble.addView(label(title, 14, if (mine) Color.WHITE else blue, true).apply {
-                        setPadding(dp(4), dp(9), dp(4), dp(9))
-                        if (url.isNotBlank()) setOnClickListener { openMedia(url) }
-                    })
-                    val thumb = attachment.optString("thumbnailUrl").ifBlank { attachment.optString("previewUrl") }
-                    if (type.contains("video") && thumb.startsWith("http")) {
-                        val image = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setOnClickListener { if (url.isNotBlank()) openMedia(url) } }
-                        bubble.addView(image, LinearLayout.LayoutParams(-1, dp(150)))
-                        loadImage(thumb, image)
+                    scrollView?.post {
+                        scrollView.scrollTo(0, previousScrollY.coerceAtMost(
+                            ((scrollView.getChildAt(0)?.height ?: 0) - scrollView.height).coerceAtLeast(0)
+                        ))
+                        conversationScrollPositions[renderThreadId] = scrollView.scrollY
+                        scrollView.visibility = View.VISIBLE
                     }
                 }
             }
-            val reactionCounts = linkedMapOf<String, Int>()
-            fun addReaction(emojiValue: String, countValue: Int = 1) {
-                val emoji = emojiValue.trim()
-                if (emoji.isNotBlank() && countValue > 0) reactionCounts[emoji] = (reactionCounts[emoji] ?: 0) + countValue
-            }
-            val reactionSource = message.opt("reactions") ?: message.opt("messageReactions")
-                ?: message.opt("reactionSummary") ?: message.opt("reactionsSummary")
-            when (reactionSource) {
-                is JSONArray -> for (reactionIndex in 0 until reactionSource.length()) {
-                    val item = reactionSource.optJSONObject(reactionIndex)
-                    if (item != null) {
-                        val emoji = item.optString("reaction").ifBlank { item.optString("emoji") }
-                            .ifBlank { item.optString("reactionType") }.ifBlank { item.optString("type") }
-                        addReaction(emoji, item.optInt("count", 1).coerceAtLeast(1))
-                    } else if (reactionSource.opt(reactionIndex) is String) {
-                        addReaction(reactionSource.optString(reactionIndex))
-                    }
-                }
-                is JSONObject -> {
-                    val nested = reactionSource.optJSONObject("reactions") ?: reactionSource
-                    val keys = nested.keys()
-                    while (keys.hasNext()) {
-                        val key = keys.next()
-                        val value = nested.opt(key)
-                        if (value is Number) addReaction(key, value.toInt())
-                        else if (value is JSONObject) {
-                            val emoji = value.optString("emoji").ifBlank { key }
-                            addReaction(emoji, value.optInt("count", 1).coerceAtLeast(1))
-                        }
-                    }
-                }
-                is String -> addReaction(reactionSource)
-            }
-            if (reactionCounts.isNotEmpty()) {
-                val reactionRow = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(0, dp(4), 0, 0)
-                }
-                reactionCounts.forEach { (emoji, count) ->
-                    reactionRow.addView(label("$emoji $count", 11, if (mine) Color.WHITE else ink, true).apply {
-                        gravity = Gravity.CENTER
-                        background = rounded(
-                            if (mine) Color.rgb(0, 105, 205)
-                            else if (themeMode == "LIGHT") Color.rgb(224, 230, 238)
-                            else Color.rgb(37, 48, 68), 14
-                        )
-                        setPadding(dp(9), dp(4), dp(9), dp(4))
-                    }, LinearLayout.LayoutParams(-2, -2).apply { setMargins(0, 0, dp(5), 0) })
-                }
-                reactionRow.isClickable = true
-                reactionRow.setOnClickListener { showReactionDetails(message) }
-                bubble.addView(reactionRow)
-            }
-            val meta = label(if (deleted) "Deleted" else formatTimestamp(message.optString("timestamp")) + "  ·  #" + message.optString("messageID").takeLast(7),
-                9, if (deleted) muted else if (mine) Color.rgb(225, 240, 255) else muted, false)
-            bubble.addView(meta.apply { gravity = Gravity.END; setPadding(0, dp(5), 0, 0) })
-            fun attachMessageLongPress(target: View) {
-                target.isLongClickable = true
-                target.setOnLongClickListener {
-                    if (selectionMode) toggleMessageSelection(message.optString("messageID"))
-                    else showMessageActions(message, mine, text)
-                    true
-                }
-                if (target is ViewGroup) {
-                    for (childIndex in 0 until target.childCount) {
-                        attachMessageLongPress(target.getChildAt(childIndex))
-                    }
-                }
-            }
-            attachMessageLongPress(bubble)
-            row.addView(bubble, LinearLayout.LayoutParams(if (singleEmoji) -2 else (resources.displayMetrics.widthPixels * 0.76f).toInt(), -2))
-            container.addView(row)
+        }
+        if (messages.length() == 0) {
+            messageScroll?.visibility = View.VISIBLE
+        } else {
+            renderBatch()
         }
         val scrollView = messageScroll
         if (scrollToBottom && scrollView != null) {
@@ -2596,6 +2368,275 @@ class MainActivity : Activity() {
             }
             messageScroll?.let { conversationScrollPositions[selectedThreadId] = it.scrollY }
         }
+    }
+
+    private fun renderMessageRow(message: JSONObject, container: LinearLayout) {
+        val message = messages.optJSONObject(index) ?: return
+        val sender = message.optString("senderID")
+        val mine = sender.isNotBlank() && sender == sessionUserId
+        val deleted = message.optBoolean("isDeleted", false) || message.optBoolean("isUnsent", false)
+        val deletedText = if (message.optBoolean("isUnsent", false)) "This message was unsent" else "This message was deleted"
+        val viewOnceMessage = !deleted && isViewOnceMessage(message)
+        val body = if (deleted) deletedText else message.optString("body").takeIf { it != "null" }.orEmpty()
+        val text = if (deleted) deletedText else if (body.isNotBlank()) body
+            else if (viewOnceMessage) "View once message" else message.optString("snippet").takeIf { it != "null" }.orEmpty()
+        val attachments = if (deleted) JSONArray() else message.optJSONArray("attachments") ?: JSONArray()
+        if (message.optString("type") == "event") {
+            val eventText = systemEventText(message)
+            val eventRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                setPadding(dp(20), dp(9), dp(20), dp(9))
+            }
+            eventRow.addView(TextView(this).apply {
+                this.text = eventText
+                textSize = 12f
+                setTextColor(muted)
+                gravity = Gravity.CENTER
+                setLineSpacing(dp(2).toFloat(), 1f)
+                maxWidth = (resources.displayMetrics.widthPixels * 0.82f).toInt()
+            })
+            container.addView(eventRow, 1)
+            return
+        }
+        if (text.isBlank() && attachments.length() == 0 && message.optString("type") != "message") return
+        val singleEmoji = !deleted && attachments.length() == 0 && isSingleEmojiMessage(text)
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = if (mine) Gravity.END else Gravity.START
+            setPadding(0, dp(4), 0, dp(4))
+        }
+        if (!mine) row.addView(avatarView(message.optString("senderPhoto"), message.optString("senderName"), 30).apply {
+            isClickable = true
+            setOnClickListener { showSenderInfo(message) }
+        }, LinearLayout.LayoutParams(dp(30), dp(30)).apply { gravity = Gravity.BOTTOM; setMargins(0, 0, dp(6), 0) })
+        val bubble = object : LinearLayout(this@MainActivity) {
+            private var swipeDownX = 0f
+            private var swipeDownY = 0f
+            private var replySwipeClaimed = false
+            private var swipeDistance = 0f
+            private val replyThreshold get() = dp(72)
+
+            override fun onInterceptTouchEvent(event: android.view.MotionEvent): Boolean {
+                when (event.actionMasked) {
+                    android.view.MotionEvent.ACTION_DOWN -> {
+                        swipeDownX = event.x
+                        swipeDownY = event.y
+                        replySwipeClaimed = false
+                    }
+                    android.view.MotionEvent.ACTION_MOVE -> {
+                        val dx = event.x - swipeDownX
+                        val dy = event.y - swipeDownY
+                        val directionMatches = if (mine) dx < 0f else dx > 0f
+                        if (!selectionMode && directionMatches &&
+                            kotlin.math.abs(dx) >= dp(12) &&
+                            kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.15f) {
+                            replySwipeClaimed = true
+                            parent?.requestDisallowInterceptTouchEvent(true)
+                            return true
+                        }
+                    }
+                    android.view.MotionEvent.ACTION_UP,
+                    android.view.MotionEvent.ACTION_CANCEL -> {
+                        replySwipeClaimed = false
+                    }
+                }
+                return false
+            }
+
+            override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+                when (event.actionMasked) {
+                    android.view.MotionEvent.ACTION_MOVE -> if (replySwipeClaimed) {
+                        val rawDx = event.x - swipeDownX
+                        val direction = if (mine) -1f else 1f
+                        swipeDistance = (rawDx * direction).coerceAtLeast(0f)
+                        val resisted = (swipeDistance * 0.62f).coerceAtMost(dp(88).toFloat())
+                        translationX = resisted * direction
+                        invalidate()
+                        return true
+                    }
+                    android.view.MotionEvent.ACTION_UP -> if (replySwipeClaimed) {
+                        val shouldReply = swipeDistance >= replyThreshold
+                        animate().translationX(0f).setInterpolator(android.view.animation.OvershootInterpolator(0.8f))
+                            .setDuration(190).start()
+                        if (shouldReply) {
+                            setReplyTarget(message)
+                            performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+                        }
+                        replySwipeClaimed = false
+                        swipeDistance = 0f
+                        return true
+                    }
+                    android.view.MotionEvent.ACTION_CANCEL -> if (replySwipeClaimed) {
+                        animate().translationX(0f).setDuration(160).start()
+                        replySwipeClaimed = false
+                        swipeDistance = 0f
+                        return true
+                    }
+                }
+                return super.onTouchEvent(event)
+            }
+        }.apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(if (singleEmoji) 0 else dp(13), if (singleEmoji) 0 else dp(9), if (singleEmoji) 0 else dp(13), if (singleEmoji) 0 else dp(7))
+            background = if (singleEmoji) android.graphics.drawable.ColorDrawable(Color.TRANSPARENT) else rounded(if (message.optString("messageID") in selectedMessageIds) Color.rgb(75, 115, 165) else if (mine) Color.rgb(0, 132, 255) else if (themeMode == "LIGHT") Color.rgb(238, 240, 244) else Color.rgb(36, 36, 38), 18)
+            isLongClickable = true
+            setOnClickListener { if (selectionMode) toggleMessageSelection(message.optString("messageID")) }
+            setOnLongClickListener {
+                if (selectionMode) toggleMessageSelection(message.optString("messageID")) else showMessageActions(message, mine, text)
+                true
+            }
+        }
+        if (!mine) bubble.addView(label(senderDisplayName(message), 12, if (themeMode == "LIGHT") Color.rgb(30, 90, 160) else Color.rgb(120, 180, 255), true).apply {
+            isClickable = true
+            setOnClickListener { showSenderInfo(message) }
+        })
+        val replied = replyObject(message)
+        if (replied != null) {
+            val quote = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(7), dp(5), dp(8), dp(5))
+                background = rounded(if (mine) Color.rgb(0, 105, 205) else if (themeMode == "LIGHT") Color.rgb(220, 226, 235) else Color.rgb(52, 52, 56), 9)
+            }
+            quote.addView(View(this).apply {
+                setBackgroundColor(if (mine) Color.WHITE else blue)
+            }, LinearLayout.LayoutParams(dp(3), dp(34)))
+            val quoteText = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(8), 0, 0, 0)
+            }
+            val quotedSender = senderDisplayName(replied)
+            val quotedBody = replied.optString("body").ifBlank { replied.optString("snippet") }.ifBlank { "Attachment" }
+            quoteText.addView(label("Replying to $quotedSender", 10, if (mine) Color.WHITE else blue, true))
+            quoteText.addView(label(quotedBody, 11, if (mine) Color.WHITE else ink, false).apply {
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+            quote.addView(quoteText, LinearLayout.LayoutParams(0, -2, 1f))
+            bubble.addView(quote, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, 0, 0, dp(6)) })
+        }
+        if (text.isNotBlank()) bubble.addView(messageBodyView(text, message.opt("mentions"), mine, singleEmoji))
+        for (a in 0 until attachments.length()) {
+            val attachment = attachments.optJSONObject(a) ?: continue
+            val type = attachment.optString("type").lowercase()
+            val viewOnce = viewOnceMessage
+            val urlKeys = if (type.contains("video") || type.contains("audio")) {
+                listOf("playableUrl", "url", "previewUrl", "thumbnailUrl")
+            } else {
+                listOf("url", "previewUrl", "thumbnailUrl", "playableUrl")
+            }
+            val url = urlKeys.map { attachment.optString(it) }
+                .firstOrNull { it.startsWith("http") }.orEmpty()
+            val filename = attachment.optString("filename").ifBlank { attachment.optString("name") }
+            if (viewOnce) {
+                bubble.addView(label("◉  View once · Open in browser", 13, if (mine) Color.WHITE else blue, true).apply {
+                    setPadding(dp(8), dp(12), dp(8), dp(12))
+                    if (url.isNotBlank()) setOnClickListener { openExternalInChrome(url) }
+                })
+                continue
+            }
+            if (type.contains("photo") || type.contains("image") || type.contains("sticker") || type.contains("animated")) {
+                if (url.isNotBlank()) {
+                    val image = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setOnClickListener { openMedia(url) } }
+                    bubble.addView(image, LinearLayout.LayoutParams(-1, dp(210)).apply { setMargins(0, dp(5), 0, dp(5)) })
+                    loadImage(url, image)
+                } else bubble.addView(label("Photo attachment", 13, if (mine) Color.WHITE else if (themeMode == "LIGHT") ink else Color.rgb(230, 230, 235), false))
+            } else {
+                val title = when {
+                    type.contains("video") -> "▶ Video"
+                    type.contains("audio") -> "♫ Audio"
+                    type.contains("file") -> "📄 " + filename.ifBlank { "File" }
+                    type.contains("share") -> attachment.optString("title").ifBlank { "Shared link" }
+                    else -> "📎 " + filename.ifBlank { "Attachment" }
+                }
+                bubble.addView(label(title, 14, if (mine) Color.WHITE else blue, true).apply {
+                    setPadding(dp(4), dp(9), dp(4), dp(9))
+                    if (url.isNotBlank()) setOnClickListener { openMedia(url) }
+                })
+                val thumb = attachment.optString("thumbnailUrl").ifBlank { attachment.optString("previewUrl") }
+                if (type.contains("video") && thumb.startsWith("http")) {
+                    val image = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setOnClickListener { if (url.isNotBlank()) openMedia(url) } }
+                    bubble.addView(image, LinearLayout.LayoutParams(-1, dp(150)))
+                    loadImage(thumb, image)
+                }
+            }
+        }
+        val reactionCounts = linkedMapOf<String, Int>()
+        fun addReaction(emojiValue: String, countValue: Int = 1) {
+            val emoji = emojiValue.trim()
+            if (emoji.isNotBlank() && countValue > 0) reactionCounts[emoji] = (reactionCounts[emoji] ?: 0) + countValue
+        }
+        val reactionSource = message.opt("reactions") ?: message.opt("messageReactions")
+            ?: message.opt("reactionSummary") ?: message.opt("reactionsSummary")
+        when (reactionSource) {
+            is JSONArray -> for (reactionIndex in 0 until reactionSource.length()) {
+                val item = reactionSource.optJSONObject(reactionIndex)
+                if (item != null) {
+                    val emoji = item.optString("reaction").ifBlank { item.optString("emoji") }
+                        .ifBlank { item.optString("reactionType") }.ifBlank { item.optString("type") }
+                    addReaction(emoji, item.optInt("count", 1).coerceAtLeast(1))
+                } else if (reactionSource.opt(reactionIndex) is String) {
+                    addReaction(reactionSource.optString(reactionIndex))
+                }
+            }
+            is JSONObject -> {
+                val nested = reactionSource.optJSONObject("reactions") ?: reactionSource
+                val keys = nested.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val value = nested.opt(key)
+                    if (value is Number) addReaction(key, value.toInt())
+                    else if (value is JSONObject) {
+                        val emoji = value.optString("emoji").ifBlank { key }
+                        addReaction(emoji, value.optInt("count", 1).coerceAtLeast(1))
+                    }
+                }
+            }
+            is String -> addReaction(reactionSource)
+        }
+        if (reactionCounts.isNotEmpty()) {
+            val reactionRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(4), 0, 0)
+            }
+            reactionCounts.forEach { (emoji, count) ->
+                reactionRow.addView(label("$emoji $count", 11, if (mine) Color.WHITE else ink, true).apply {
+                    gravity = Gravity.CENTER
+                    background = rounded(
+                        if (mine) Color.rgb(0, 105, 205)
+                        else if (themeMode == "LIGHT") Color.rgb(224, 230, 238)
+                        else Color.rgb(37, 48, 68), 14
+                    )
+                    setPadding(dp(9), dp(4), dp(9), dp(4))
+                }, LinearLayout.LayoutParams(-2, -2).apply { setMargins(0, 0, dp(5), 0) })
+            }
+            reactionRow.isClickable = true
+            reactionRow.setOnClickListener { showReactionDetails(message) }
+            bubble.addView(reactionRow)
+        }
+        val meta = label(if (deleted) "Deleted" else formatTimestamp(message.optString("timestamp")) + "  ·  #" + message.optString("messageID").takeLast(7),
+            9, if (deleted) muted else if (mine) Color.rgb(225, 240, 255) else muted, false)
+        bubble.addView(meta.apply { gravity = Gravity.END; setPadding(0, dp(5), 0, 0) })
+        fun attachMessageLongPress(target: View) {
+            target.isLongClickable = true
+            target.setOnLongClickListener {
+                if (selectionMode) toggleMessageSelection(message.optString("messageID"))
+                else showMessageActions(message, mine, text)
+                true
+            }
+            if (target is ViewGroup) {
+                for (childIndex in 0 until target.childCount) {
+                    attachMessageLongPress(target.getChildAt(childIndex))
+                }
+            }
+        }
+        attachMessageLongPress(bubble)
+        row.addView(bubble, LinearLayout.LayoutParams(if (singleEmoji) -2 else (resources.displayMetrics.widthPixels * 0.76f).toInt(), -2))
+        container.addView(row, 1)
+        }
+
     }
 
     private fun senderDisplayName(message: JSONObject): String {
