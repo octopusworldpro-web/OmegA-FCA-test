@@ -80,7 +80,7 @@ function facebookSessionFailure(error) {
 async function invalidateCurrentSession(error) {
   const reason = safeError(error);
   await closeCurrentSession();
-  enqueueEvent({ type: 'session_invalid', reason: /checkpoint|challenge/i.test(reason) ? 'Facebook security checkpoint detected. Sign in again after completing the check.' : 'Facebook session expired or is no longer valid. Sign in again to continue.' });
+  enqueueEvent({ type: 'session_invalid', reason: /checkpoint|challenge|confirm.{0,12}human|human verification|verify.{0,12}human|security check/i.test(reason) ? 'Facebook security checkpoint or human verification detected. Complete it in Facebook, then sign in again.' : 'Facebook session expired or is no longer valid. Sign in again to continue.' });
 }
 
 async function closeCurrentSession() {
@@ -211,8 +211,15 @@ async function handle(method, payload) {
     case 'validateSession': {
       const api = requireContext().api;
       if (typeof api.getThreadList !== 'function') throw new Error('Session validation is unavailable');
-      await api.getThreadList(1, null, ['INBOX']);
-      return { valid: true };
+      try {
+        await api.getThreadList(1, null, ['INBOX']);
+        return { valid: true };
+      } catch (error) {
+        if (facebookSessionFailure(error)) {
+          await invalidateCurrentSession(error);
+        }
+        throw error;
+      }
     }
 
     case 'sessionStatus': {
