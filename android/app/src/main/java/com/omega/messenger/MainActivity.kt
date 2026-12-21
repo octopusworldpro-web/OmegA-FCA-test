@@ -69,6 +69,7 @@ class MainActivity : Activity() {
     private val eventIo = Executors.newSingleThreadExecutor()
     private val progressIo = Executors.newSingleThreadExecutor()
     private val imageIo = Executors.newFixedThreadPool(3)
+    private val messageRenderIo = Executors.newSingleThreadExecutor()
     private val handler = Handler(Looper.getMainLooper())
     private val pollInFlight = AtomicBoolean(false)
     private val threadRefreshInFlight = AtomicBoolean(false)
@@ -105,6 +106,7 @@ class MainActivity : Activity() {
     private val messageMemoryCache = mutableMapOf<String, JSONArray>()
     private val conversationScrollPositions = mutableMapOf<String, Int>()
     private var messageRefreshRequestId = 0
+    private var messageRenderGeneration = 0
     private var lastConversationRefreshAt = 0L
     private var conversationRefreshInProgress = false
     private var loadingOlderMessages = false
@@ -2297,46 +2299,65 @@ class MainActivity : Activity() {
             setPadding(dp(12), dp(12), dp(12), dp(12))
             setOnClickListener { loadOlderMessages(selectedThreadId) }
         })
-        // Build newest messages first in small UI-thread batches. Older rows are
-        // inserted above them, so the first visible content is already the latest chat.
+        // Prepare the render order away from the UI thread. Android Views are still
+        // attached on the main thread, but only two rows are built per display frame.
         val renderSnapshot = messages
         val renderThreadId = selectedThreadId
-        var nextIndex = messages.length() - 1
-        fun renderBatch() {
-            if (renderThreadId != selectedThreadId || messageListContainer !== container || currentMessages !== renderSnapshot) return
-            val batchEnd = nextIndex
-            val batchStart = (nextIndex - 5).coerceAtLeast(0)
-            for (index in batchEnd downTo batchStart) {
-                renderMessageRow(renderSnapshot.optJSONObject(index) ?: continue, container)
+        val renderGeneration = ++messageRenderGeneration
+        messageRenderIo.execute {
+            val orderedMessages = ArrayList<JSONObject>(renderSnapshot.length())
+            for (index in renderSnapshot.length() - 1 downTo 0) {
+                renderSnapshot.optJSONObject(index)?.let(orderedMessages::add)
             }
-            nextIndex = batchStart - 1
-            if (nextIndex >= 0) {
-                handler.post { renderBatch() }
-            } else {
-                val scrollView = messageScroll
-                if (scrollToBottom && scrollView != null) {
-                    val maxScroll = ((scrollView.getChildAt(0)?.height ?: 0) - scrollView.height).coerceAtLeast(0)
-                    scrollView.scrollTo(0, maxScroll)
-                    conversationScrollPositions[renderThreadId] = scrollView.scrollY
-                    scrollView.visibility = View.VISIBLE
-                    onRendered?.invoke()
-                } else {
-                    scrollView?.post {
-                        scrollView.scrollTo(0, previousScrollY.coerceAtMost(
-                            ((scrollView.getChildAt(0)?.height ?: 0) - scrollView.height).coerceAtLeast(0)
-                        ))
+            handler.post {
+                if (renderGeneration != messageRenderGeneration ||
+                    renderThreadId != selectedThreadId ||
+                    messageListContainer !== container ||
+                    currentMessages !== renderSnapshot) return@post
+                var nextIndex = 0
+                var firstBatchShown = false
+                fun renderBatch() {
+                    if (renderGeneration != messageRenderGeneration ||
+                        renderThreadId != selectedThreadId ||
+                        messageListContainer !== container ||
+                        currentMessages !== renderSnapshot) return
+                    val batchEnd = (nextIndex + 1).coerceAtMost(orderedMessages.lastIndex)
+                    while (nextIndex <= batchEnd) {
+                        renderMessageRow(orderedMessages[nextIndex], container)
+                        nextIndex++
+                    }
+                    val scrollView = messageScroll
+                    if (scrollToBottom && scrollView != null) {
+                        val maxScroll = ((scrollView.getChildAt(0)?.height ?: 0) - scrollView.height).coerceAtLeast(0)
+                        scrollView.scrollTo(0, maxScroll)
                         conversationScrollPositions[renderThreadId] = scrollView.scrollY
-                        scrollView.visibility = View.VISIBLE
+                        if (!firstBatchShown) {
+                            firstBatchShown = true
+                            scrollView.visibility = View.VISIBLE
+                        }
+                    }
+                    if (nextIndex < orderedMessages.size) {
+                        // Yield to input, layout and drawing between tiny batches.
+                        messageScroll?.postOnAnimation { renderBatch() }
+                    } else if (!scrollToBottom) {
+                        scrollView?.post {
+                            scrollView.scrollTo(0, previousScrollY.coerceAtMost(
+                                ((scrollView.getChildAt(0)?.height ?: 0) - scrollView.height).coerceAtLeast(0)
+                            ))
+                            conversationScrollPositions[renderThreadId] = scrollView.scrollY
+                            onRendered?.invoke()
+                        } ?: onRendered?.invoke()
+                    } else {
                         onRendered?.invoke()
                     }
                 }
+                if (orderedMessages.isEmpty()) {
+                    messageScroll?.visibility = View.VISIBLE
+                    onRendered?.invoke()
+                } else {
+                    renderBatch()
+                }
             }
-        }
-        if (messages.length() == 0) {
-            messageScroll?.visibility = View.VISIBLE
-            onRendered?.invoke()
-        } else {
-            renderBatch()
         }
     }
 
