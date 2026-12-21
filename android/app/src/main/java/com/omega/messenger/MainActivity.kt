@@ -1485,7 +1485,12 @@ class MainActivity : Activity() {
         // Suppress the near-top pagination listener for this immediate programmatic jump.
         jumpingToOldestLoadedMessages = true
         scroll.scrollTo(0, 0)
-        jumpingToOldestLoadedMessages = false
+        // ScrollView may dispatch its scroll callback after scrollTo returns.
+        // Keep pagination suppressed through the next UI frames so this jump
+        // never starts an unnecessary older-message request.
+        scroll.postDelayed({
+            if (currentScreen == "conversation") jumpingToOldestLoadedMessages = false
+        }, 400L)
     }
 
     private fun loadOlderMessages(threadId: String, onComplete: (() -> Unit)? = null) {
@@ -4080,7 +4085,7 @@ class MainActivity : Activity() {
         settingsContent.addView(label("Contact Developer", 18, ink, true).apply {
             setPadding(dp(18), dp(10), dp(18), dp(10))
         })
-        settingsContent.addView(contactButton("M", "Messenger Inbox", Color.rgb(0, 132, 255),
+        settingsContent.addView(contactButton("ϟ", "Messenger", Color.rgb(0, 132, 255),
             "https://www.facebook.com/messages/t/61561645647195", openInApp = true))
         settingsContent.addView(contactButton("f", "Facebook", Color.rgb(24, 119, 242),
             "https://www.facebook.com/61561645647195"))
@@ -4346,9 +4351,10 @@ class MainActivity : Activity() {
                 }
             }
         }
+        val isMessenger = title.equals("Messenger", true)
         val logo = TextView(this).apply {
             text = mark
-            textSize = if (mark == "f") 25f else 20f
+            textSize = if (isMessenger) 23f else if (mark == "f") 25f else 20f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
@@ -4356,14 +4362,19 @@ class MainActivity : Activity() {
                 shape = GradientDrawable.OVAL
                 setColor(brandColor)
             }
+            if (isMessenger) {
+                contentDescription = "Messenger logo"
+                includeFontPadding = false
+            }
         }
-        row.addView(logo, LinearLayout.LayoutParams(dp(36), dp(36)))
+        val logoSize = if (isMessenger) dp(30) else dp(36)
+        row.addView(logo, LinearLayout.LayoutParams(logoSize, logoSize))
         row.addView(label(title, 15, ink, true).apply {
             setPadding(dp(12), 0, 0, 0)
         }, LinearLayout.LayoutParams(0, -2, 1f))
         row.addView(label(if (openInApp) "↗" else "⧉", 18, muted, true))
-        row.layoutParams = LinearLayout.LayoutParams(-1, dp(52)).apply {
-            setMargins(dp(18), dp(4), dp(18), dp(6))
+        row.layoutParams = LinearLayout.LayoutParams(-1, if (isMessenger) dp(44) else dp(52)).apply {
+            setMargins(dp(18), if (isMessenger) dp(12) else dp(4), dp(18), dp(6))
         }
         return row
     }
