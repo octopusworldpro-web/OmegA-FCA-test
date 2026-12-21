@@ -4620,10 +4620,10 @@ class MainActivity : Activity() {
         // whole-line regex. This also tolerates CRLF, BOMs and leading whitespace
         // in release bodies returned by GitHub.
         val noteRows = cleanNotes
-            .replace("\\r\\n", "\\n")
-            .replace('\\r', '\\n')
+            .replace("\r\n", "\n")
+            .replace('\r', '\n')
             .lineSequence()
-            .map { it.trim().removePrefix("\\uFEFF").trim() }
+            .map { it.trim().removePrefix("\uFEFF").trim() }
             .filter { it.isNotBlank() }
             .take(12)
         noteRows.forEach { line ->
