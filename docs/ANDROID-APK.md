@@ -8,8 +8,11 @@ The Android app must be independently installable as an APK. A GoatBot runtime i
 
 ## Source and branch policy
 
+- **Authoritative Android app repository:** https://github.com/octopusworldpro-web/OmegA-FCA-test/tree/messenger
 - Repository: `octopusworldpro-web/OmegA-FCA-test`
 - Working branch: `messenger`
+- Android application source lives under `android/` in this repository. The repository root also contains the separate Node.js FCA package; do not mistake its root-level package documentation for a different Android-app repository.
+- For all OmegA Messenger Android changes, start from this exact repository and branch, then verify the current Android source paths before editing.
 - Base branch: `investigation/autoseen/logout`
 - Do not commit Android-app work to `main` or unrelated branches.
 - Preserve existing FCA behavior and source files. Do not remove or rewrite FCA implementation files as part of Android documentation work.
