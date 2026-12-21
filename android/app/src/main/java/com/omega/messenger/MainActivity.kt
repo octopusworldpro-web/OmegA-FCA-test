@@ -1586,7 +1586,8 @@ class MainActivity : Activity() {
         selectedThreadId = threadId
         lastConversationRefreshAt = System.currentTimeMillis()
         selectedThreadName = title
-        currentMessages = normalizeMessageOrder(MessageCache.load(this, sessionUserId, threadId) ?: JSONArray())
+        // Decrypt the encrypted message snapshot off the UI thread after the conversation shell is visible.
+        currentMessages = JSONArray()
         loadingOlderMessages = false
         hasMoreMessages = true
         messageRefreshRequestId++
@@ -1637,10 +1638,13 @@ class MainActivity : Activity() {
         headerRow.addView(details, LinearLayout.LayoutParams(dp(42), dp(42)))
         details.setOnClickListener { showConversationMenu(thread) }
         root.addView(headerRow)
-        val conversationRefreshIndicator = label("⟳  Updating messages…", 11, muted, false).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, dp(5), 0, dp(5))
+        val conversationRefreshIndicator = FrameLayout(this).apply {
             visibility = View.GONE
+            addView(ProgressBar(this@MainActivity).apply {
+                isIndeterminate = true
+                indeterminateDrawable?.setTint(blue)
+                contentDescription = "Refreshing messages"
+            }, FrameLayout.LayoutParams(dp(42), dp(42), Gravity.CENTER))
         }
         root.addView(conversationRefreshIndicator)
         selectionBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(4), dp(10), dp(4)); visibility = View.GONE }
@@ -1674,8 +1678,6 @@ class MainActivity : Activity() {
                     android.view.MotionEvent.ACTION_MOVE -> {
                         val distance = event.y - pullStartY
                         if (trackingPull && distance > dp(12)) {
-                            conversationRefreshIndicator.text =
-                                if (distance >= dp(76)) "↑  Release to update messages" else "↓  Pull to update messages"
                             conversationRefreshIndicator.visibility = View.VISIBLE
                         }
                     }
@@ -1683,7 +1685,6 @@ class MainActivity : Activity() {
                         val distance = event.y - pullStartY
                         if (trackingPull && distance >= dp(76) && !conversationRefreshInProgress) {
                             conversationRefreshInProgress = true
-                            conversationRefreshIndicator.text = "⟳  Updating messages…"
                             conversationRefreshIndicator.visibility = View.VISIBLE
                             refreshMessages(threadId) {
                                 conversationRefreshInProgress = false
@@ -1829,6 +1830,21 @@ class MainActivity : Activity() {
                 sendCurrentMessage()
                 true
             } else false
+        }
+        io.execute {
+            val cached = try {
+                normalizeMessageOrder(MessageCache.load(this, sessionUserId, threadId) ?: JSONArray())
+            } catch (error: Exception) {
+                android.util.Log.w("OmegAMessages", "Message cache read failed", error)
+                JSONArray()
+            }
+            handler.post {
+                if (threadId == selectedThreadId && currentScreen == "conversation" &&
+                    currentMessages.length() == 0 && cached.length() > 0) {
+                    currentMessages = cached
+                    renderMessages(cached, scrollToBottom = true)
+                }
+            }
         }
         markRead(threadId)
         refreshMessages(threadId)
@@ -2215,7 +2231,7 @@ class MainActivity : Activity() {
                 eventRow.addView(TextView(this).apply {
                     this.text = eventText
                     textSize = 12f
-                    setTextColor(Color.rgb(165, 165, 170))
+                    setTextColor(muted)
                     gravity = Gravity.CENTER
                     setLineSpacing(dp(2).toFloat(), 1f)
                     maxWidth = (resources.displayMetrics.widthPixels * 0.82f).toInt()
@@ -2227,10 +2243,10 @@ class MainActivity : Activity() {
             val singleEmoji = !deleted && attachments.length() == 0 && isSingleEmojiMessage(text)
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                gravity = if (singleEmoji) Gravity.CENTER else if (mine) Gravity.END else Gravity.START
+                gravity = if (mine) Gravity.END else Gravity.START
                 setPadding(0, dp(4), 0, dp(4))
             }
-            if (!mine && !singleEmoji) row.addView(avatarView(message.optString("senderPhoto"), message.optString("senderName"), 30).apply {
+            if (!mine) row.addView(avatarView(message.optString("senderPhoto"), message.optString("senderName"), 30).apply {
                 isClickable = true
                 setOnClickListener { showSenderInfo(message) }
             }, LinearLayout.LayoutParams(dp(30), dp(30)).apply { gravity = Gravity.BOTTOM; setMargins(0, 0, dp(6), 0) })
@@ -2695,7 +2711,7 @@ class MainActivity : Activity() {
         return TextView(this).apply {
             text = styled
             textSize = if (singleEmoji) 43f else 15f
-            gravity = if (singleEmoji) Gravity.CENTER else Gravity.START
+            gravity = Gravity.START
             setTextColor(if (mine || themeMode == "DARK") Color.WHITE else ink)
             movementMethod = android.text.method.LinkMovementMethod.getInstance()
             highlightColor = Color.TRANSPARENT
@@ -5160,10 +5176,15 @@ class MainActivity : Activity() {
         } catch (_: Exception) { "" }
     }
 
-    private fun selectableBackground(): android.graphics.drawable.Drawable? {
-        val out = android.util.TypedValue()
-        theme.resolveAttribute(android.R.attr.selectableItemBackground, out, true)
-        return if (out.resourceId != 0) getDrawable(out.resourceId) else null
+    private fun selectableBackground(): android.graphics.drawable.Drawable {
+        // Framework ripples can be almost invisible on the app's custom light surfaces.
+        val rippleColor = if (themeMode == "LIGHT") Color.argb(42, 25, 42, 66)
+            else Color.argb(58, 255, 255, 255)
+        return android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(rippleColor),
+            null,
+            rounded(Color.WHITE, 14)
+        )
     }
     private fun actionButton(text: String): Button = Button(this).apply {
         this.text = text
