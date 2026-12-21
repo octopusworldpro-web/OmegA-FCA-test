@@ -1967,8 +1967,11 @@ class MainActivity : Activity() {
         })
         sendStatus = label("", 11, muted, false).apply {
             visibility = View.GONE
-            setPadding(dp(14), 0, dp(8), 0)
+            setPadding(dp(14), dp(2), dp(8), dp(2))
         }
+        root.addView(sendStatus, LinearLayout.LayoutParams(-1, -2).apply {
+            setMargins(dp(18), 0, dp(18), dp(2))
+        })
         val send = actionButton("➤").apply {
             textSize = 19f
             elevation = dp(2).toFloat()
@@ -3533,8 +3536,11 @@ class MainActivity : Activity() {
         // Keep it tappable so an explicit open can request fresh metadata from the session.
         val body = message.optString("body").trim()
         val snippet = message.optString("snippet").trim()
-        return (body.equals("Message unavailable", true) || snippet.equals("Message unavailable", true)) &&
-            message.optString("messageID").ifBlank { message.optString("messageId") }.isNotBlank()
+        val id = message.optString("messageID")
+            .ifBlank { message.optString("messageId") }
+            .ifBlank { message.optString("message_id") }
+            .ifBlank { message.optString("mid") }
+        return (body.equals("Message unavailable", true) || snippet.equals("Message unavailable", true)) && id.isNotBlank()
     }
 
     private fun showComposerEmojiPicker(anchor: View) {
