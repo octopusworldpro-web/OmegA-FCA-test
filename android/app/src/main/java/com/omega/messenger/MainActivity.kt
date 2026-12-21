@@ -2033,8 +2033,7 @@ class MainActivity : Activity() {
                     currentMessages = merged
                     try { MessageCache.save(this, sessionUserId, threadId, merged) }
                     catch (error: Exception) { android.util.Log.w("OmegAMessages", "Message cache save failed", error) }
-                    renderMessages(merged, scrollToBottom = false)
-                    messageScroll?.post {
+                    renderMessages(merged, scrollToBottom = false) {
                         val delta = (container.height - oldHeight).coerceAtLeast(0)
                         messageScroll?.scrollTo(0, oldScrollY + delta)
                         onComplete?.invoke()
@@ -2285,7 +2284,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun renderMessages(messages: JSONArray, scrollToBottom: Boolean = false) {
+    private fun renderMessages(messages: JSONArray, scrollToBottom: Boolean = false, onRendered: (() -> Unit)? = null) {
         val previousScrollY = messageScroll?.scrollY ?: conversationScrollPositions[selectedThreadId] ?: 0
         currentMessages = messages
         if (selectedThreadId.isNotBlank()) {
@@ -2320,6 +2319,7 @@ class MainActivity : Activity() {
                     scrollView.scrollTo(0, maxScroll)
                     conversationScrollPositions[renderThreadId] = scrollView.scrollY
                     scrollView.visibility = View.VISIBLE
+                    onRendered?.invoke()
                 } else {
                     scrollView?.post {
                         scrollView.scrollTo(0, previousScrollY.coerceAtMost(
@@ -2327,12 +2327,14 @@ class MainActivity : Activity() {
                         ))
                         conversationScrollPositions[renderThreadId] = scrollView.scrollY
                         scrollView.visibility = View.VISIBLE
+                        onRendered?.invoke()
                     }
                 }
             }
         }
         if (messages.length() == 0) {
             messageScroll?.visibility = View.VISIBLE
+            onRendered?.invoke()
         } else {
             renderBatch()
         }
