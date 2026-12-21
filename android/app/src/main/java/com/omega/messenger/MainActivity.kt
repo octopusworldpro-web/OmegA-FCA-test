@@ -4616,11 +4616,22 @@ class MainActivity : Activity() {
             "NOTE" to (Color.rgb(105, 120, 140) to "NOTE"),
             "DEBUG" to (Color.rgb(105, 120, 140) to "DEBUG")
         )
-        val noteRows = cleanNotes.lineSequence().filter { it.isNotBlank() }.take(12)
+        // Parse tags by locating the closing bracket instead of relying on a
+        // whole-line regex. This also tolerates CRLF, BOMs and leading whitespace
+        // in release bodies returned by GitHub.
+        val noteRows = cleanNotes
+            .replace("\\r\\n", "\\n")
+            .replace('\\r', '\\n')
+            .lineSequence()
+            .map { it.trim().removePrefix("\\uFEFF").trim() }
+            .filter { it.isNotBlank() }
+            .take(12)
         noteRows.forEach { line ->
-            val match = Regex("^\\[([A-Za-z_ -]+)]\\s*(.*)$").matchEntire(line)
-            val tag = match?.groupValues?.get(1)?.trim()?.uppercase(java.util.Locale.ROOT)
-            val message = match?.groupValues?.get(2)?.trim().orEmpty()
+            val closingBracket = if (line.startsWith("[")) line.indexOf(']') else -1
+            val validTag = closingBracket in 2..24
+            val tag = if (validTag) line.substring(1, closingBracket).trim()
+                .uppercase(java.util.Locale.ROOT) else null
+            val message = if (validTag) line.substring(closingBracket + 1).trim() else line
             val style = tag?.let { noteTagStyles[it] }
             if (style != null && message.isNotBlank()) {
                 val noteRow = LinearLayout(this).apply {
@@ -4644,7 +4655,7 @@ class MainActivity : Activity() {
                 noteRow.addView(label(message, 13, ink, false), LinearLayout.LayoutParams(0, -2, 1f))
                 notesPanel.addView(noteRow)
             } else {
-                notesPanel.addView(label(if (match != null) line else line, 13, ink, false).apply {
+                notesPanel.addView(label(line, 13, ink, false).apply {
                     setPadding(0, dp(7), 0, dp(3))
                 })
             }
