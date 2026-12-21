@@ -150,7 +150,8 @@ class BackgroundMessagingService : Service() {
                         "send",
                         JSONObject()
                             .put("threadId", reply.getString("threadId"))
-                            .put("body", reply.getString("text")),
+                            .put("body", reply.getString("text"))
+                            .put("userInitiated", true),
                         60_000
                     )
                     val notificationId = reply.optInt("notificationId")
