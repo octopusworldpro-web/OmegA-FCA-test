@@ -1918,7 +1918,15 @@ class MainActivity : Activity() {
                     if (cached.length() > 0) {
                         currentMessages = mergeMessages(cached, currentMessages)
                         messageMemoryCache[threadId] = JSONArray(currentMessages.toString())
-                        renderMessages(currentMessages, scrollToBottom = true)
+                        renderMessages(currentMessages, scrollToBottom = restoredPosition == null)
+                        if (restoredPosition != null) {
+                            messageScroll?.post {
+                                val view = messageScroll ?: return@post
+                                val maxScroll = ((view.getChildAt(0)?.height ?: 0) - view.height).coerceAtLeast(0)
+                                view.scrollTo(0, restoredPosition.coerceAtMost(maxScroll))
+                                conversationScrollPositions[threadId] = view.scrollY
+                            }
+                        }
                     }
                     refreshMessages(threadId)
                 }
@@ -2064,6 +2072,7 @@ class MainActivity : Activity() {
                 }
                 val existing = byId[id]
                 val incoming = JSONObject(item.toString())
+                if (existing != null && isViewOnceMessage(existing)) incoming.put("isViewOnce", true)
                 if (existing?.optBoolean("isDeleted", false) == true ||
                     existing?.optBoolean("isUnsent", false) == true ||
                     item.optBoolean("isDeleted", false) || item.optBoolean("isUnsent", false)) {
