@@ -106,7 +106,9 @@ jobs:
         run: |
           set -euo pipefail
           VERSION_NAME="${GITHUB_REF#refs/tags/v}"
+          VERSION_CODE="$(date -u +%s)"
           echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
           echo "build_task=assembleRelease" >> "$GITHUB_OUTPUT"
           echo "apk_dir=android/app/build/outputs/apk/release" >> "$GITHUB_OUTPUT"
           echo "channel=stable" >> "$GITHUB_OUTPUT"
@@ -116,7 +118,7 @@ jobs:
         working-directory: android
         env:
           ANDROID_SIGNING_PASSWORD: ${{ secrets.ANDROID_SIGNING_PASSWORD }}
-        run: VERSION_CODE="$(date -u +%s)"; gradle --no-daemon ${{ steps.version.outputs.build_task }} -PAPP_VERSION_CODE="$VERSION_CODE" -PAPP_VERSION_NAME=${{ steps.version.outputs.version_name }}
+        run: gradle --no-daemon ${{ steps.version.outputs.build_task }} -PAPP_VERSION_CODE=${{ steps.version.outputs.version_code }} -PAPP_VERSION_NAME=${{ steps.version.outputs.version_name }}
 
       - name: Verify APK signature, alignment, SDK and ABI
         shell: bash
@@ -131,12 +133,27 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -E "^(package:|sdkVersion:|targetSdkVersion:|native-code:)"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -q "native-code: 'arm64-v8a'"
 
-      - name: Publish stable GitHub Release
-        if: steps.version.outputs.channel == 'stable'
+      - name: Rename stable APK for updater
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$(find "${{ steps.version.outputs.apk_dir }}" -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          test -n "$APK"
+          mv "$APK" "${{ steps.version.outputs.apk_dir }}/omega-messenger-stable.apk"
+
+      - name: Publish stable to public releases repository
         uses: softprops/action-gh-release@v2
         with:
+          repository: nirzon-islam/OmegA-Messenger-Releases
+          token: ${{ secrets.RELEASES_REPO_TOKEN }}
+          tag_name: v${{ steps.version.outputs.version_name }}
           name: OmegA Messenger v${{ steps.version.outputs.version_name }}
-          generate_release_notes: true
-          files: ${{ steps.version.outputs.apk_dir }}/*.apk
+          prerelease: false
+          draft: false
+          body: |
+            OOMEGA_VERSION_CODE: ${{ steps.version.outputs.version_code }}
+
+            Automated OmegA Messenger stable build.
+          files: ${{ steps.version.outputs.apk_dir }}/omega-messenger-stable.apk
 
 
