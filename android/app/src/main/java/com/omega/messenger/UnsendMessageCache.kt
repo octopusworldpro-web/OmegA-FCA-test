@@ -6,38 +6,60 @@ import org.json.JSONObject
 
 /** Keeps unsent-message tombstones in the encrypted conversation snapshot. */
 object UnsendMessageCache {
-    private fun sources(event: JSONObject): List<JSONObject> = listOfNotNull(
-        event,
-        event.optJSONObject("message"),
-        event.optJSONObject("logMessageData"),
-        event.optJSONObject("messageData")
-    )
+    private fun sources(event: JSONObject): List<JSONObject> {
+        val result = mutableListOf<JSONObject>()
+        fun visit(value: Any?, depth: Int) {
+            if (depth > 10) return
+            when (value) {
+                is JSONObject -> {
+                    result.add(value)
+                    val keys = value.keys()
+                    while (keys.hasNext()) visit(value.opt(keys.next()), depth + 1)
+                }
+                is JSONArray -> for (index in 0 until value.length()) visit(value.opt(index), depth + 1)
+            }
+        }
+        visit(event, 0)
+        return result
+    }
 
     fun isUnsendEvent(event: JSONObject): Boolean {
         val raw = sources(event).flatMap { source ->
-            listOf("logMessageType", "eventType", "type", "action", "messageType")
+            listOf("logMessageType", "eventType", "type", "action", "messageType", "class")
                 .map { source.optString(it).lowercase().replace('-', '_').replace(' ', '_') }
         }.filter { it.isNotBlank() && it != "null" }.joinToString("_")
         return raw.contains("unsend") || raw.contains("message_removed") ||
             raw.contains("message_deleted") || raw.contains("message_unsent") ||
-            raw.contains("message_recall") || raw.contains("recall_message")
+            raw.contains("message_recall") || raw.contains("recall_message") ||
+            raw.contains("message_revoke") || raw.contains("revoke_message")
     }
 
     fun threadId(event: JSONObject): String {
-        return sources(event).asSequence()
-            .flatMap { source -> sequenceOf("threadID", "threadId", "threadKey").map { key -> source.optString(key) } }
-            .firstOrNull { it.isNotBlank() && it != "null" }.orEmpty()
+        val keys = listOf("threadID", "threadId", "threadKey", "thread_id", "conversationId")
+        return sources(event).asSequence().flatMap { source ->
+            keys.asSequence().map { key -> source.optString(key).trim() }
+        }.firstOrNull { it.isNotBlank() && it != "null" && it != "0" }.orEmpty()
     }
 
     private fun targetId(event: JSONObject): String {
-        val keys = arrayOf(
+        val preferredKeys = listOf(
             "targetMessageID", "targetMessageId", "target_message_id",
             "unsentMessageID", "unsentMessageId", "unsent_message_id",
-            "messageID", "messageId", "message_id", "mid", "message_id_to_unsend"
+            "message_id_to_unsend", "messageID", "messageId", "message_id", "mid"
         )
-        return sources(event).asSequence().flatMap { source ->
-            keys.asSequence().map { source.optString(it).trim() }
-        }.firstOrNull { it.isNotBlank() && it != "null" && it != "0" }.orEmpty()
+        val all = sources(event)
+        for (key in preferredKeys) {
+            val found = all.asSequence().map { it.optString(key).trim() }
+                .firstOrNull { it.isNotBlank() && it != "null" && it != "0" }
+            if (!found.isNullOrBlank()) return found
+        }
+        return ""
+    }
+
+    private fun messageId(message: JSONObject): String {
+        val keys = listOf("messageID", "messageId", "message_id", "mid")
+        return keys.asSequence().map { message.optString(it).trim() }
+            .firstOrNull { it.isNotBlank() && it != "null" && it != "0" }.orEmpty()
     }
 
     fun applyTo(messages: JSONArray, event: JSONObject, threadId: String): JSONArray? {
@@ -48,7 +70,7 @@ object UnsendMessageCache {
         for (index in 0 until messages.length()) {
             val original = messages.optJSONObject(index) ?: continue
             val copy = JSONObject(original.toString())
-            if (copy.optString("messageID") == id) {
+            if (messageId(copy) == id) {
                 copy.put("isDeleted", true)
                 copy.put("isUnsent", true)
                 copy.put("body", "This message was unsent")
