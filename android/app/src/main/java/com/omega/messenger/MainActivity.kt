@@ -161,11 +161,15 @@ class MainActivity : Activity() {
                                 notificationEvents.add(0, JSONObject(item.toString()))
                                 val event = item.optJSONObject("event") ?: continue
                                 val nestedMessage = event.optJSONObject("message")
-                                val eventThread = event.optString("threadID").ifBlank {
-                                    event.optString("threadId").ifBlank {
-                                        nestedMessage?.optString("threadID").orEmpty().ifBlank { nestedMessage?.optString("threadId").orEmpty() }
-                                    }
-                                }
+                                val logData = event.optJSONObject("logMessageData")
+                                val eventThread = sequenceOf(
+                                    event.optString("threadID"), event.optString("threadId"),
+                                    nestedMessage?.optString("threadID").orEmpty(),
+                                    nestedMessage?.optString("threadId").orEmpty(),
+                                    logData?.optString("threadID").orEmpty(),
+                                    logData?.optString("threadId").orEmpty(),
+                                    logData?.optString("threadKey").orEmpty()
+                                ).firstOrNull { it.isNotBlank() && it != "null" }.orEmpty()
                                 if (currentScreen == "conversation" && eventThread == selectedThreadId && isUnsendEvent(event)) {
                                     applyUnsendEvent(event)
                                     continue
@@ -2158,11 +2162,19 @@ class MainActivity : Activity() {
     }
 
     private fun isUnsendEvent(event: JSONObject): Boolean {
-        val raw = listOf("logMessageType", "eventType", "type", "action")
-            .map { event.optString(it).lowercase().replace('-', '_').replace(' ', '_') }
+        val nested = event.optJSONObject("message")
+        val logData = event.optJSONObject("logMessageData")
+        val raw = sequenceOf(event, nested, logData)
+            .filterNotNull()
+            .flatMap { source ->
+                sequenceOf("logMessageType", "eventType", "type", "action", "messageType")
+                    .map { source.optString(it).lowercase().replace('-', '_').replace(' ', '_') }
+            }
+            .filter { it.isNotBlank() && it != "null" }
             .joinToString("_")
         return raw.contains("unsend") || raw.contains("message_removed") ||
-            raw.contains("message_deleted") || raw.contains("message_unsent")
+            raw.contains("message_deleted") || raw.contains("message_unsent") ||
+            raw.contains("message_recall") || raw.contains("recall_message")
     }
 
     private fun applyIncomingMessageEvent(event: JSONObject): Boolean {
@@ -2285,13 +2297,26 @@ class MainActivity : Activity() {
     }
 
     private fun applyUnsendEvent(event: JSONObject) {
-        val nested = event.optJSONObject("message") ?: event.optJSONObject("logMessageData")
-        val keys = arrayOf("targetMessageID", "targetMessageId", "unsentMessageID",
-            "unsentMessageId", "messageID", "messageId", "message_id", "mid")
+        val sources = listOfNotNull(
+            event,
+            event.optJSONObject("message"),
+            event.optJSONObject("logMessageData"),
+            event.optJSONObject("messageData")
+        )
+        val keys = arrayOf(
+            "targetMessageID", "targetMessageId", "target_message_id",
+            "unsentMessageID", "unsentMessageId", "unsent_message_id",
+            "messageID", "messageId", "message_id", "mid", "message_id_to_unsend"
+        )
         var targetId = ""
-        for (key in keys) {
-            targetId = event.optString(key).takeIf { it.isNotBlank() && it != "null" }.orEmpty()
-            if (targetId.isBlank()) targetId = nested?.optString(key).takeIf { !it.isNullOrBlank() && it != "null" }.orEmpty()
+        for (source in sources) {
+            for (key in keys) {
+                val candidate = source.optString(key).trim()
+                if (candidate.isNotBlank() && candidate != "null" && candidate != "0") {
+                    targetId = candidate
+                    break
+                }
+            }
             if (targetId.isNotBlank()) break
         }
         if (targetId.isBlank()) return
@@ -2314,9 +2339,15 @@ class MainActivity : Activity() {
             val placeholder = JSONObject()
                 .put("messageID", targetId)
                 .put("threadID", selectedThreadId)
-                .put("timestamp", event.optLong("timestamp", System.currentTimeMillis() / 1000))
-                .put("senderID", event.optString("senderID"))
-                .put("senderName", event.optString("senderName").ifBlank { "Facebook user" })
+                .put("timestamp", sources.asSequence()
+                    .map { source -> source.optString("timestamp").toLongOrNull() ?: source.optString("timestampMs").toLongOrNull()?.div(1000) }
+                    .firstOrNull { it != null } ?: (System.currentTimeMillis() / 1000))
+                .put("senderID", sources.asSequence()
+                    .map { source -> source.optString("senderID").ifBlank { source.optString("senderId") } }
+                    .firstOrNull { it.isNotBlank() && it != "null" }.orEmpty())
+                .put("senderName", sources.asSequence()
+                    .map { source -> source.optString("senderName").ifBlank { source.optString("authorName") } }
+                    .firstOrNull { it.isNotBlank() && it != "null" } ?: "Facebook user")
                 .put("type", "message")
                 .put("isDeleted", true)
                 .put("isUnsent", true)
