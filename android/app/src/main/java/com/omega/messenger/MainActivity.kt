@@ -3059,6 +3059,7 @@ class MainActivity : Activity() {
                 }
                 if (uploadCancelRequested) throw IOException("Attachment upload canceled")
                 AppDebugLog.record("INFO", "MENTION", "Outgoing send: mentionCount=${mentionPayload.length()}, attachment=${attachmentUri != null}, bodyLength=${body.length}")
+                payload.put("userInitiated", true)
                 FcaBridgeClient.call("send", payload, 120_000) { loadedBytes, totalBytes ->
                     if (attachmentUri != null && attachmentTotalBytes > 0L && totalBytes > 0L) {
                         val fraction = (loadedBytes.toDouble() / totalBytes.toDouble()).coerceIn(0.0, 1.0)
