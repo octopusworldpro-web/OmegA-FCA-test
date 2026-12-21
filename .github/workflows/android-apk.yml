@@ -107,19 +107,43 @@ jobs:
           test -s android/app/omega-release.jks
           keytool -list -keystore android/app/omega-release.jks -storepass "$ANDROID_SIGNING_PASSWORD" -alias omega-messenger >/dev/null
 
-      - name: Select beta build version
+      - name: Select one-time stable or normal beta version
         id: version
         shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           set -euo pipefail
+          CHANNEL="beta"
           VERSION_NAME="0.1.0-beta.${GITHUB_RUN_NUMBER}"
+          BUILD_TASK="assembleDebug"
+          APK_DIR="android/app/build/outputs/apk/debug"
+
+          # Only the explicitly marked one-time commit becomes Stable.
+          if [[ "${COMMIT_MESSAGE:-}" == *"[stable-release]"* ]]; then
+            CHANNEL="stable"
+            VERSION_NAME="0.1.0"
+            BUILD_TASK="assembleRelease"
+            APK_DIR="android/app/build/outputs/apk/release"
+            if ! [[ "$VERSION_NAME" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+              echo "::error::Invalid stable version: $VERSION_NAME"
+              exit 1
+            fi
+            RELEASE_TAG="v$VERSION_NAME"
+            if gh api "repos/nirzon-islam/OmegA-Messenger-Releases/releases/tags/$RELEASE_TAG" >/dev/null 2>&1; then
+              echo "::error::Stable release $RELEASE_TAG already exists; refusing to overwrite it."
+              exit 1
+            fi
+          fi
+
           VERSION_CODE="$(date -u +%s)"
           echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
-          echo "build_task=assembleDebug" >> "$GITHUB_OUTPUT"
-          echo "apk_dir=android/app/build/outputs/apk/debug" >> "$GITHUB_OUTPUT"
-          echo "channel=beta" >> "$GITHUB_OUTPUT"
-          echo "Building beta version $VERSION_NAME"
+          echo "build_task=$BUILD_TASK" >> "$GITHUB_OUTPUT"
+          echo "apk_dir=$APK_DIR" >> "$GITHUB_OUTPUT"
+          echo "channel=$CHANNEL" >> "$GITHUB_OUTPUT"
+          echo "Building $CHANNEL version $VERSION_NAME"
 
       - name: Build APK with persistent signature and safe versionCode
         working-directory: android
@@ -128,7 +152,9 @@ jobs:
           BETA_ACCESS_PASSWORD: ${{ secrets.BETA_ACCESS_PASSWORD }}
         run: |
           set -euo pipefail
-          test -n "$BETA_ACCESS_PASSWORD" || { echo "::error::Missing BETA_ACCESS_PASSWORD repository secret"; exit 1; }
+          if [ "${{ steps.version.outputs.channel }}" = "beta" ]; then
+            test -n "$BETA_ACCESS_PASSWORD" || { echo "::error::Missing BETA_ACCESS_PASSWORD repository secret"; exit 1; }
+          fi
           gradle --no-daemon ${{ steps.version.outputs.build_task }} -PAPP_VERSION_CODE=${{ steps.version.outputs.version_code }} -PAPP_VERSION_NAME=${{ steps.version.outputs.version_name }}
 
       - name: Verify APK signature, alignment, SDK and ABI
@@ -143,6 +169,15 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -v 4 "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -E "^(package:|sdkVersion:|targetSdkVersion:|native-code:)"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -q "native-code: 'arm64-v8a'"
+
+      - name: Rename stable APK for updater
+        if: steps.version.outputs.channel == 'stable'
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$(find "${{ steps.version.outputs.apk_dir }}" -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          test -n "$APK"
+          mv "$APK" "${{ steps.version.outputs.apk_dir }}/omega-messenger-stable.apk"
 
       - name: Upload beta APK artifact
         if: steps.version.outputs.channel == 'beta'
