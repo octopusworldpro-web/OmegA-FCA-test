@@ -196,6 +196,8 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppDebugLog.initialize(this)
+        AppDebugLog.record("INFO", "APP", "OmegA Messenger launched")
         applyTheme(getSharedPreferences("omega_ui", Context.MODE_PRIVATE).getString("theme", "DARK") ?: "DARK", persist = false)
         if (Build.VERSION.SDK_INT >= 33) {
             systemBackCallback = OnBackInvokedCallback { handleBackNavigation() }
@@ -560,6 +562,7 @@ class MainActivity : Activity() {
         val channel = getSharedPreferences("omega_updates", Context.MODE_PRIVATE)
             .getString("channel", "stable")?.lowercase(java.util.Locale.ROOT)
             ?.takeIf { it == "beta" } ?: "stable"
+        AppDebugLog.record("INFO", "UPDATES", "Automatic $channel update check started")
         io.execute {
             try {
                 val release = MessengerUpdates.latest(channel)
@@ -578,6 +581,7 @@ class MainActivity : Activity() {
                 }
             } catch (error: Exception) {
                 // No update or a temporary network/API failure must not interrupt app startup.
+                AppDebugLog.record("WARN", "UPDATES", "Automatic $channel check failed: ${safeMessage(error)}")
                 android.util.Log.w("OmegAUpdates", "Silent $channel startup update check failed", error)
             }
         }
@@ -618,6 +622,7 @@ class MainActivity : Activity() {
                     }
                 }
             } catch (error: Exception) {
+                AppDebugLog.record("WARN", "UPDATES", "Stable release validity check failed: ${safeMessage(error)}")
                 val prefs = getSharedPreferences("omega_updates", Context.MODE_PRIVATE)
                 val cachedLatestCode = prefs.getLong("stable_latest_code", 0L)
                 val cachedDeadline = prefs.getLong("stable_expiry_at", 0L)
@@ -718,6 +723,7 @@ class MainActivity : Activity() {
                     }
                 }
             } catch (error: Exception) {
+                AppDebugLog.record("WARN", "UPDATES", "Beta release validity check failed: ${safeMessage(error)}")
                 val prefs = getSharedPreferences("omega_updates", Context.MODE_PRIVATE)
                 val cachedLatestCode = prefs.getLong("beta_latest_code", 0L)
                 val cachedDeadline = prefs.getLong("beta_expiry_at", 0L)
@@ -4506,7 +4512,9 @@ class MainActivity : Activity() {
 
     private fun checkForMessengerUpdate(button: Button) {
         val channel = getSharedPreferences("omega_updates", Context.MODE_PRIVATE)
-            .getString("channel", "stable") ?: "stable"
+            .getString("channel", "stable")?.lowercase(java.util.Locale.ROOT)
+            ?.takeIf { it == "beta" } ?: "stable"
+        AppDebugLog.record("INFO", "UPDATES", "Manual $channel update check started")
         button.isEnabled = false
         button.text = "Checking…"
         io.execute {
@@ -4522,16 +4530,19 @@ class MainActivity : Activity() {
                     button.isEnabled = true
                     button.text = "Check for Updates"
                     if (release.versionCode <= installed) {
+                        AppDebugLog.record("INFO", "UPDATES", "Manual $channel check: app is up to date (installed=$installed)")
                         toast("You're using the latest ${channel} version.")
                     } else {
+                        AppDebugLog.record("INFO", "UPDATES", "Manual $channel check found version ${release.versionName}")
                         showMessengerUpdateDialog(release, channel)
                     }
                 }
             } catch (error: Exception) {
+                AppDebugLog.record("ERROR", "UPDATES", "Manual $channel check failed: ${safeMessage(error)}")
                 handler.post {
                     button.isEnabled = true
                     button.text = "Check for Updates"
-                    toast("Update check failed: ${safeMessage(error)}")
+                    toast("Update check temporarily unavailable. Try again later.")
                 }
             }
         }
