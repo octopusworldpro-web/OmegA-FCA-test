@@ -644,6 +644,7 @@ class MainActivity : Activity() {
                 handler.post {
                     if (locked && cachedLatestCode > installedCode) showStableLockedScreen()
                     else {
+                        AppDebugLog.record("WARN", "UPDATES", "Stable expiry check unavailable; using cached state: ${safeMessage(error)}")
                         android.util.Log.w("OmegAUpdates", "Stable expiry check unavailable; continuing with cached state", error)
                         startMessengerRuntime()
                     }
@@ -684,6 +685,7 @@ class MainActivity : Activity() {
                             }
                         }
                     } catch (error: Exception) {
+                        AppDebugLog.record("WARN", "UPDATES", "Periodic Stable release check failed: ${safeMessage(error)}")
                         android.util.Log.w("OmegAUpdates", "Periodic Stable release check failed", error)
                     }
                     handler.postDelayed(this, 15L * 60L * 1000L)
@@ -745,6 +747,7 @@ class MainActivity : Activity() {
                 handler.post {
                     if (locked && cachedLatestCode > installedCode) showBetaLockedScreen()
                     else {
+                        AppDebugLog.record("WARN", "UPDATES", "Beta expiry check unavailable; using cached state: ${safeMessage(error)}")
                         android.util.Log.w("OmegAUpdates", "Beta expiry check unavailable; continuing with cached state", error)
                         requireBetaFirstLaunchPassword(installedCode)
                     }
@@ -785,6 +788,7 @@ class MainActivity : Activity() {
                             }
                         }
                     } catch (error: Exception) {
+                        AppDebugLog.record("WARN", "UPDATES", "Periodic Beta release check failed: ${safeMessage(error)}")
                         android.util.Log.w("OmegAUpdates", "Periodic Beta release check failed", error)
                     }
                     handler.postDelayed(this, 15L * 60L * 1000L)
