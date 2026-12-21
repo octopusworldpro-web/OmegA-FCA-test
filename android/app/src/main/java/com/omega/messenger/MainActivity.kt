@@ -1653,8 +1653,7 @@ class MainActivity : Activity() {
     private fun refreshMessages(threadId: String, onComplete: (() -> Unit)? = null) {
         if (threadId != selectedThreadId) { onComplete?.invoke(); return }
         val wasAtBottom = messageScroll?.let { scroll ->
-            val child = scroll.getChildAt(0)
-            child != null && scroll.scrollY + scroll.height >= child.height - dp(48)
+            scroll.count == 0 || scroll.lastVisiblePosition >= scroll.count - 1
         } ?: true
         val requestId = ++messageRefreshRequestId
         io.execute {
@@ -1743,17 +1742,21 @@ class MainActivity : Activity() {
                 val result = FcaBridgeClient.call("messages", JSONObject().put("threadId", threadId).put("limit", 30).put("before", before))
                 val older = normalizeMessageOrder(result.optJSONArray("messages") ?: JSONArray())
                 handler.post {
-                    if (threadId != selectedThreadId) return@post
+                    if (threadId != selectedThreadId) {
+                        loadingOlderMessages = false
+                        onComplete?.invoke()
+                        return@post
+                    }
                     loadingOlderMessages = false
                     adapter.setHeaderLoading(false)
                     if (older.length() == 0) { hasMoreMessages = false; onComplete?.invoke(); return@post }
+                    val previousCount = currentMessages.length()
                     val merged = mergeMessages(older, currentMessages)
-                    hasMoreMessages = older.length() >= 30 && merged.length() > currentMessages.length()
+                    val added = (merged.length() - previousCount).coerceAtLeast(0)
+                    hasMoreMessages = older.length() >= 30 && added > 0
                     currentMessages = merged
                     try { MessageCache.save(this, sessionUserId, threadId, merged) }
                     catch (error: Exception) { android.util.Log.w("OmegAMessages", "Message cache save failed", error) }
-                    val added = (merged.length() - currentMessages.length()).coerceAtLeast(0)
-                    currentMessages = merged
                     renderMessages(merged, scrollToBottom = false) {
                         messageScroll?.setSelectionFromTop(oldPosition + added, oldTop)
                         onComplete?.invoke()
