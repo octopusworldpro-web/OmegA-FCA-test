@@ -208,7 +208,7 @@ class MainActivity : Activity() {
         }
         window.statusBarColor = page
         window.navigationBarColor = page
-        window.decorView.systemUiVisibility = 0
+        updateSystemBarAppearance()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             window.setDecorFitsSystemWindows(false)
             window.decorView.setOnApplyWindowInsetsListener { view, insets ->
@@ -1338,7 +1338,7 @@ class MainActivity : Activity() {
                 textSize = 13f
                 gravity = Gravity.CENTER
                 setTextColor(if (selected) Color.WHITE else ink)
-                background = rounded(if (selected) blue else surface, 22)
+                background = selectableBackground(rounded(if (selected) blue else surface, 22), 22)
                 setPadding(dp(16), dp(8), dp(16), dp(8))
                 typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
                 setOnClickListener { showChats(key) }
@@ -2373,7 +2373,7 @@ class MainActivity : Activity() {
                         val image = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setOnClickListener { openMedia(url) } }
                         bubble.addView(image, LinearLayout.LayoutParams(-1, dp(210)).apply { setMargins(0, dp(5), 0, dp(5)) })
                         loadImage(url, image)
-                    } else bubble.addView(label("Photo attachment", 13, if (mine) Color.WHITE else Color.rgb(28, 28, 32), false))
+                    } else bubble.addView(label("Photo attachment", 13, if (mine) Color.WHITE else if (themeMode == "LIGHT") ink else Color.rgb(230, 230, 235), false))
                 } else {
                     val title = when {
                         type.contains("video") -> "▶ Video"
@@ -2531,13 +2531,14 @@ class MainActivity : Activity() {
         val body = message.optString("body").ifBlank { message.optString("snippet") }
             .ifBlank { if ((message.optJSONArray("attachments")?.length() ?: 0) > 0) "Attachment" else " " }
         val textColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        textColumn.addView(label("Replying to $sender", 11, Color.rgb(120, 180, 255), true))
+        textColumn.addView(label("Replying to $sender", 11, if (themeMode == "LIGHT") Color.rgb(0, 92, 170) else Color.rgb(120, 180, 255), true))
         textColumn.addView(label(body, 12, ink, false).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
         row.addView(textColumn, LinearLayout.LayoutParams(0, -2, 1f))
         row.addView(label("×", 24, muted, true).apply {
             gravity = Gravity.CENTER
             setPadding(dp(12), 0, dp(6), 0)
             setOnClickListener { setReplyTarget(null) }
+            background = selectableBackground(null, 12)
         }, LinearLayout.LayoutParams(dp(38), dp(38)))
         row.visibility = View.VISIBLE
         composer?.hint = "Write a reply…"
@@ -3048,7 +3049,7 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(10), 0, dp(12), 0)
-                background = rounded(if (index % 2 == 0) Color.argb(18, 128, 128, 128) else Color.TRANSPARENT, 13)
+                background = selectableBackground(rounded(if (index % 2 == 0) Color.argb(18, 128, 128, 128) else Color.TRANSPARENT, 13), 13)
                 isClickable = true
                 isFocusable = true
                 minimumHeight = dp(54)
@@ -3341,7 +3342,7 @@ class MainActivity : Activity() {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(14), dp(12), dp(14), dp(12))
-                background = rounded(surface, 14)
+                background = selectableBackground(rounded(surface, 14), 14)
                 isClickable = true
                 isFocusable = true
                 setOnClickListener {
@@ -3359,7 +3360,7 @@ class MainActivity : Activity() {
                         .setNegativeButton("Close", null).show()
                 }
             }
-            row.addView(label(sender, 13, Color.rgb(120, 180, 255), true))
+            row.addView(label(sender, 13, if (themeMode == "LIGHT") Color.rgb(0, 92, 170) else Color.rgb(120, 180, 255), true))
             row.addView(label(body.ifBlank { "Attachment message" }, 14, ink, false).apply {
                 maxLines = 4
                 ellipsize = android.text.TextUtils.TruncateAt.END
@@ -3661,7 +3662,7 @@ class MainActivity : Activity() {
                 addView(CheckBox(this@MainActivity).apply {
                     text = "Send original (no compression)"
                     textSize = 12f
-                    setTextColor(Color.rgb(45, 45, 50))
+                    setTextColor(ink)
                     isChecked = sendOriginalImage
                     setOnCheckedChangeListener { _, checked -> sendOriginalImage = checked }
                     setPadding(0, 0, 0, 0)
@@ -4367,6 +4368,17 @@ class MainActivity : Activity() {
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(bottomBar())
     }
+    private fun updateSystemBarAppearance() {
+        var flags = 0
+        if (themeMode == "LIGHT" && Build.VERSION.SDK_INT >= 23) {
+            flags = flags or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+        }
+        if (themeMode == "LIGHT" && Build.VERSION.SDK_INT >= 26) {
+            flags = flags or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        }
+        window.decorView.systemUiVisibility = flags
+    }
+
     private fun applyTheme(mode: String, persist: Boolean = true) {
         themeMode = if (mode.equals("LIGHT", true)) "LIGHT" else "DARK"
         if (themeMode == "LIGHT") {
@@ -4387,6 +4399,7 @@ class MainActivity : Activity() {
         if (persist) getSharedPreferences("omega_ui", Context.MODE_PRIVATE).edit().putString("theme", themeMode).apply()
         window.statusBarColor = page
         window.navigationBarColor = page
+        updateSystemBarAppearance()
         if (::root.isInitialized) root.setBackgroundColor(page)
     }
 
@@ -5056,7 +5069,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setPadding(dp(4), 0, dp(4), 0)
-            background = rounded(surface, 9)
+            background = selectableBackground(rounded(surface, 9), 9)
             isClickable = true
             isFocusable = true
             setOnClickListener {
@@ -5176,14 +5189,17 @@ class MainActivity : Activity() {
         } catch (_: Exception) { "" }
     }
 
-    private fun selectableBackground(): android.graphics.drawable.Drawable {
-        // Framework ripples can be almost invisible on the app's custom light surfaces.
+    private fun selectableBackground(
+        content: android.graphics.drawable.Drawable? = null,
+        radius: Int = 14
+    ): android.graphics.drawable.Drawable {
+        // Explicit theme-aware ripple remains visible on both light and dark custom surfaces.
         val rippleColor = if (themeMode == "LIGHT") Color.argb(42, 25, 42, 66)
             else Color.argb(58, 255, 255, 255)
         return android.graphics.drawable.RippleDrawable(
             android.content.res.ColorStateList.valueOf(rippleColor),
-            null,
-            rounded(Color.WHITE, 14)
+            content,
+            rounded(Color.WHITE, radius)
         )
     }
     private fun actionButton(text: String): Button = Button(this).apply {
