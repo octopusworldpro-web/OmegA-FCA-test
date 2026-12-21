@@ -72,6 +72,9 @@ object MessageCache {
                         .put("filename", attachment.optString("filename").ifBlank { attachment.optString("name") }))
                 }
                 copy.put("attachments", safeAttachments)
+                arrayOf("url", "mediaUrl", "media_url", "attachmentUrl", "attachment_url",
+                    "previewUrl", "thumbnailUrl", "playableUrl", "downloadUrl", "sourceUrl",
+                    "largePreviewUrl", "viewOnceUrl", "view_once_url").forEach { copy.remove(it) }
                 copy.put("isViewOnce", true)
             }
             snapshot.put(copy)
