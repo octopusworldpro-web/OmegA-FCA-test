@@ -2411,14 +2411,15 @@ class MainActivity : Activity() {
             val sender = message.optString("senderID")
             val mine = sender.isNotBlank() && sender == sessionUserId
             val deleted = message.optBoolean("isDeleted", false) || message.optBoolean("isUnsent", false)
-            val deletedText = if (message.optBoolean("isUnsent", false)) "This message was unsent" else "This message was deleted"
             val viewOnceMessage = !deleted && isViewOnceMessage(message)
-            val body = if (deleted) deletedText else message.optString("body").takeIf { it != "null" }.orEmpty()
+            // Unsent messages retain their original visible content; only the metadata
+            // line changes to "Deleted". Do not replace text/emoji or hide attachments.
+            val body = message.optString("body").takeIf { it != "null" }.orEmpty()
             val unavailablePlaceholder = isUnavailableMessage(message)
-            val text = if (deleted) deletedText else if (viewOnceMessage && unavailablePlaceholder) "View once message"
+            val text = if (viewOnceMessage && unavailablePlaceholder) "View once message"
                 else if (body.isNotBlank()) body
                 else if (viewOnceMessage) "View once message" else message.optString("snippet").takeIf { it != "null" }.orEmpty()
-            val attachments = if (deleted) JSONArray() else message.optJSONArray("attachments") ?: JSONArray()
+            val attachments = message.optJSONArray("attachments") ?: JSONArray()
             if (message.optString("type") == "event") {
                 val eventText = systemEventText(message)
                 val eventRow = LinearLayout(this).apply {
@@ -2438,7 +2439,7 @@ class MainActivity : Activity() {
                 continue
             }
             if (text.isBlank() && attachments.length() == 0 && message.optString("type") != "message") continue
-            val singleEmoji = !deleted && attachments.length() == 0 && isSingleEmojiMessage(text)
+            val singleEmoji = attachments.length() == 0 && isSingleEmojiMessage(text)
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = if (mine) Gravity.END else Gravity.START

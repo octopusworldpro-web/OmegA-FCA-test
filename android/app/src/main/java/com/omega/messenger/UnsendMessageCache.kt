@@ -71,12 +71,10 @@ object UnsendMessageCache {
             val original = messages.optJSONObject(index) ?: continue
             val copy = JSONObject(original.toString())
             if (messageId(copy) == id) {
+                // Keep the original body, emoji, attachments, reply context and reactions.
+                // Unsend is represented only by a Deleted marker in the renderer.
                 copy.put("isDeleted", true)
                 copy.put("isUnsent", true)
-                copy.put("body", "This message was unsent")
-                copy.put("snippet", "This message was unsent")
-                copy.put("attachments", JSONArray())
-                copy.remove("replyToMessage")
                 found = true
             }
             updated.put(copy)
