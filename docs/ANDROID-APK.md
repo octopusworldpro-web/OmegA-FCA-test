@@ -144,3 +144,12 @@ No feature in this document is considered implemented merely because it is liste
 | Session login and secure session store | Code present; acceptance pending | Session-cookie import only (no password collection); Android Keystore AES-GCM `SessionVault`; no real-account acceptance yet. |
 | FCA local bridge and basic messaging | Code present; acceptance pending | `main.js`, `FcaBridgeClient.kt`, `MainActivity.kt`; no real-account acceptance yet. |\n| Attachments and notifications | Partial; acceptance pending | Single attachment send path and notification code; background service, receive/download, and device tests remain. |
 | Debug APK | CI build verified | Android CI run #3 succeeded; APK SHA-256 `c009a0f86e40e397ac2e24599d5a06815ae0b5290e81f70d06eb9d7c0d384cdc` |
+
+## Unified popup UI — 2026-12-21
+
+- Added shared native AlertDialog themes for both dark and light appearance: `OmegaDialogDark` and `OmegaDialogLight`.
+- Central `dialogBuilder()` now applies the matching rounded OmegA surface, readable text colors, blue accent, and consistent dialog width to message actions, confirmations, input dialogs, group/member actions, and other standard popup dialogs.
+- Beta access blocked and Saved-message detail dialogs now use the same shared theme. Update download progress dialogs also use the selected theme.
+- Existing purpose-built Beta access, update-available, reaction picker, and Messenger action-sheet layouts retain their custom layouts and matching rounded OmegA styling.
+- Android-owned system permission and package-installer screens remain controlled by Android and cannot be themed by the app.
+- Source/UI changes are recorded; build and device visual verification must be confirmed by the corresponding Android Actions run before marking the popup redesign verified.
