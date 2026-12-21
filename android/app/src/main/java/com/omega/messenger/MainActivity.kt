@@ -747,7 +747,11 @@ class MainActivity : Activity() {
                         toast("No newer Beta update is available yet.")
                     } else {
                         dialogBuilder().setTitle("OmegA Messenger Beta " + release.versionName)
-                            .setMessage("Install the latest Beta release to unlock Messenger.\n\n" + release.notes)
+                            .setMessage(
+                                "Install the latest Beta release to unlock Messenger.\n\n" +
+                                    "Reminder: the first launch after installing Beta requires a one-time password. Get it from Developer Contact if you don't know it.\n\n" +
+                                    release.notes
+                            )
                             .setNegativeButton("Later", null)
                             .setPositiveButton("Download") { _, _ -> downloadMessengerUpdate(release) }
                             .show()
@@ -4548,7 +4552,7 @@ class MainActivity : Activity() {
             getSharedPreferences("omega_updates", Context.MODE_PRIVATE).edit()
                 .putLong("pending_download_id", downloadId).apply()
             val progressDialog = android.app.ProgressDialog(this).apply {
-                setTitle("Downloading OmegA Messenger")
+                setTitle(if (release.channel == "beta") "Downloading Beta · password required on first launch" else "Downloading OmegA Messenger")
                 setMessage(
                     if (release.channel == "beta")
                         "Preparing Beta download…\n\nReminder: Beta requires a one-time password on first launch. Get it from Developer Contact if needed."
