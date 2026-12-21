@@ -32,7 +32,7 @@ object AppDebugLog {
     }
 
     fun read(context: Context): String = synchronized(lock) {
-        try { logFile(context).takeIf { it.isFile }?.readText(Charsets.UTF_8).orEmpty() }
+        try { logFile(context).takeIf { it.isFile }?.readText(Charsets.UTF_8).orEmpty().replace(Regex("(?i)FCA"), "Messaging") }
         catch (_: Exception) { "Unable to read diagnostic log." }
     }
 
