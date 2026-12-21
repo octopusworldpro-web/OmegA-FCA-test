@@ -163,6 +163,12 @@ No feature in this document is considered implemented merely because it is liste
 - Update-check errors shown in Settings are intentionally concise. Detailed updater checks, version results, and failures are written to the app-private diagnostic log, visible under Settings → Debug Logs. Existing logger redaction is retained.
 - Stable `0.1.0` has been published as `v0.1.0` with `omega-messenger-stable.apk`; the `latest-stable.json` manifest was successfully published by Android Actions run `50749216061`.
 
+## GitHub Actions APK ZIP artifacts
+
+- The Android APK workflow uploads a real ZIP containing the built APK for both Beta and the one-time Stable channel. The ZIP artifact is available from the workflow run's **Artifacts** section for 14 days.
+- The dedicated stable release workflow also uploads a versioned Stable APK ZIP artifact for 14 days.
+- The ZIP contains the APK only; the public Releases repository continues to publish the installable APK directly for app updates.
+
 ## Stable release workflow
 
 - Workflow: `.github/workflows/android-release.yml`.
