@@ -1743,7 +1743,7 @@ class MainActivity : Activity() {
         titleColumn.addView(label(title, 17, ink, true).apply { maxLines = 1 })
         titleColumn.addView(label(if (thread?.optBoolean("isGroup", false) == true) "${participants.length()} members" else "Active conversation", 11, muted, false))
         headerRow.addView(titleColumn, LinearLayout.LayoutParams(0, -2, 1f))
-        val refresh = actionButton("↻").apply { contentDescription = "Refresh messages" }
+        val refresh = premiumIconButton("⟳", "Refresh messages", 44, true)
         headerRow.addView(refresh, LinearLayout.LayoutParams(dp(42), dp(42)).apply { setMargins(0, 0, dp(6), 0) })
         refresh.setOnClickListener {
             refresh.isEnabled = false
@@ -1755,7 +1755,7 @@ class MainActivity : Activity() {
                 }
             }
         }
-        val details = actionButton("⋮")
+        val details = premiumIconButton("⋮", "Conversation options", 44, true)
         headerRow.addView(details, LinearLayout.LayoutParams(dp(42), dp(42)))
         details.setOnClickListener { showConversationMenu(thread) }
         root.addView(headerRow)
@@ -1917,10 +1917,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(7), dp(12), dp(8))
         }
-        val attach = actionButton("+").apply {
-            textSize = 24f
-            elevation = dp(2).toFloat()
-        }
+        val attach = premiumIconButton("+", "Add attachment", 48, true)
         composerRow.addView(attach, LinearLayout.LayoutParams(dp(44), dp(44)))
         val inputShell = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1941,26 +1938,9 @@ class MainActivity : Activity() {
             isSingleLine = false
         }
         inputShell.addView(composer, LinearLayout.LayoutParams(0, -2, 1f))
-        val camera = TextView(this).apply {
-            text = "📷"
-            textSize = 20f
-            gravity = Gravity.CENTER
-            isClickable = true
-            isFocusable = true
-            background = selectableBackground()
-            contentDescription = "Add photo or file"
-        }
+        val camera = premiumIconButton("⌑", "Add photo or file", 38, false)
         inputShell.addView(camera, LinearLayout.LayoutParams(dp(38), dp(40)))
-        val emoji = TextView(this).apply {
-            text = "☺"
-            textSize = 25f
-            gravity = Gravity.CENTER
-            setTextColor(if (themeMode == "LIGHT") Color.rgb(90, 96, 108) else Color.rgb(205, 208, 215))
-            isClickable = true
-            isFocusable = true
-            background = selectableBackground()
-            contentDescription = "Choose emoji"
-        }
+        val emoji = premiumIconButton("☻", "Choose emoji", 38, false)
         inputShell.addView(emoji, LinearLayout.LayoutParams(dp(38), dp(40)))
         composerRow.addView(inputShell, LinearLayout.LayoutParams(0, -2, 1f).apply {
             setMargins(dp(9), 0, dp(9), 0)
@@ -1972,10 +1952,7 @@ class MainActivity : Activity() {
         root.addView(sendStatus, LinearLayout.LayoutParams(-1, -2).apply {
             setMargins(dp(18), 0, dp(18), dp(2))
         })
-        val send = actionButton("➤").apply {
-            textSize = 19f
-            elevation = dp(2).toFloat()
-        }
+        val send = premiumActionButton("➤")
         sendButton = send
         composerRow.addView(send, LinearLayout.LayoutParams(dp(44), dp(44)))
         root.addView(composerRow)
@@ -5664,6 +5641,60 @@ class MainActivity : Activity() {
             rounded(Color.WHITE, radius)
         )
     }
+    private fun premiumIconButton(symbol: String, description: String, size: Int, filled: Boolean): TextView =
+        TextView(this).apply {
+            text = symbol
+            textSize = if (symbol == "+") 27f else 22f
+            gravity = Gravity.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+            contentDescription = description
+            isClickable = true
+            isFocusable = true
+            setTextColor(if (filled) Color.WHITE else if (themeMode == "LIGHT") Color.rgb(58, 105, 166) else Color.rgb(190, 211, 244))
+            val base = if (filled) GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(36, 151, 255), Color.rgb(0, 101, 225))).apply {
+                    shape = GradientDrawable.OVAL
+                    setStroke(dp(1), Color.argb(95, 255, 255, 255))
+                }
+            else GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(if (themeMode == "LIGHT") Color.rgb(232, 240, 251) else Color.rgb(43, 53, 69))
+                setStroke(dp(1), if (themeMode == "LIGHT") Color.rgb(211, 224, 242) else Color.rgb(66, 82, 105))
+            }
+            background = android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(Color.argb(75, 255, 255, 255)),
+                base,
+                GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) }
+            )
+            elevation = dp(if (filled) 4 else 1).toFloat()
+            stateListAnimator = null
+            layoutParams = LinearLayout.LayoutParams(dp(size), dp(size))
+        }
+
+    private fun premiumActionButton(symbol: String): Button = Button(this).apply {
+        text = symbol
+        textSize = 20f
+        isAllCaps = false
+        gravity = Gravity.CENTER
+        setTextColor(Color.WHITE)
+        background = android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(Color.argb(70, 255, 255, 255)),
+            GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(39, 157, 255), Color.rgb(0, 102, 230))).apply {
+                shape = GradientDrawable.OVAL
+                setStroke(dp(1), Color.argb(110, 255, 255, 255))
+            },
+            GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) }
+        )
+        minWidth = dp(48)
+        minimumWidth = dp(48)
+        minHeight = dp(48)
+        minimumHeight = dp(48)
+        elevation = dp(4).toFloat()
+        stateListAnimator = null
+        contentDescription = "Send message"
+    }
+
     private fun actionButton(text: String): Button = Button(this).apply {
         this.text = text
         textSize = 14f
