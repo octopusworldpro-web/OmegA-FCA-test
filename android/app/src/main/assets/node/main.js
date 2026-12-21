@@ -410,9 +410,43 @@ async function handle(method, payload) {
         if (typeof api.pinMessage !== 'function') throw new Error('Message pinning is not available');
         await api.pinMessage(action === 'pin', messageId, threadId);
       } else if (action === 'get') {
-        if (typeof api.getMessage !== 'function') throw new Error('Message details are not available');
-        const message = await api.getMessage(threadId, messageId);
-        return { message: safeValue(message || {}) };
+        const hasMediaUrl = (value) => {
+          if (!value || typeof value !== 'object') return false;
+          if (Array.isArray(value)) return value.some(hasMediaUrl);
+          const mediaKeys = new Set([
+            'url', 'playableUrl', 'downloadUrl', 'sourceUrl', 'previewUrl',
+            'largePreviewUrl', 'thumbnailUrl', 'animatedGifUrl', 'rawGifImage',
+            'animatedWebpUrl'
+          ]);
+          return Object.entries(value).some(([key, item]) =>
+            (mediaKeys.has(key) && typeof item === 'string' && /^https:\/\//i.test(item)) ||
+            (item && typeof item === 'object' && hasMediaUrl(item))
+          );
+        };
+        let message = null;
+        let getError = null;
+        if (typeof api.getMessage === 'function') {
+          try { message = await api.getMessage(threadId, messageId); }
+          catch (error) { getError = error; }
+        }
+        // The direct message query can omit ephemeral attachment metadata. Reconcile
+        // against canonical thread history on this explicit user-open request only.
+        if (!message || !hasMediaUrl(message.attachments)) {
+          try {
+            if (typeof api.getThreadHistory === 'function') {
+              const history = await api.getThreadHistory(threadId, 100, null);
+              const match = (Array.isArray(history) ? history : []).find((item) =>
+                String(item && (item.messageID || item.messageId || item.mid) || '') === messageId
+              );
+              if (match && (!message || hasMediaUrl(match.attachments))) message = match;
+            }
+          } catch (historyError) {
+            if (!message) throw historyError;
+          }
+        }
+        if (!message && getError) throw getError;
+        if (!message) throw new Error('Message details are no longer available');
+        return { message: safeValue(message) };
       } else {
         throw new Error('Unsupported message action');
       }

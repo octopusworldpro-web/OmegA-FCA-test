@@ -3375,6 +3375,38 @@ class MainActivity : Activity() {
         showMessengerSheet("Message", options)
     }
 
+    private fun findViewOnceMediaUrl(value: Any?): String {
+        val preferredKeys = listOf(
+            "playableUrl", "downloadUrl", "sourceUrl", "url", "largePreviewUrl",
+            "previewUrl", "animatedGifUrl", "rawGifImage", "animatedWebpUrl", "thumbnailUrl"
+        )
+        fun search(node: Any?): String {
+            return when (node) {
+                is JSONObject -> {
+                    for (key in preferredKeys) {
+                        val candidate = node.optString(key)
+                        if (candidate.startsWith("https://", true)) return candidate
+                    }
+                    val iterator = node.keys()
+                    while (iterator.hasNext()) {
+                        val candidate = search(node.opt(iterator.next()))
+                        if (candidate.isNotBlank()) return candidate
+                    }
+                    ""
+                }
+                is JSONArray -> {
+                    for (index in 0 until node.length()) {
+                        val candidate = search(node.opt(index))
+                        if (candidate.isNotBlank()) return candidate
+                    }
+                    ""
+                }
+                else -> ""
+            }
+        }
+        return search(value)
+    }
+
     private fun openViewOnceMedia(message: JSONObject, attachmentIndex: Int, cachedUrl: String) {
         if (cachedUrl.startsWith("https://", true)) {
             openExternalInChrome(cachedUrl)
@@ -3398,11 +3430,7 @@ class MainActivity : Activity() {
                 val attachments = fresh.optJSONArray("attachments") ?: JSONArray()
                 val attachment = attachments.optJSONObject(attachmentIndex)
                     ?: attachments.optJSONObject(0)
-                val keys = listOf("url", "playableUrl", "downloadUrl", "sourceUrl", "previewUrl", "largePreviewUrl")
-                val url = attachment?.let { item ->
-                    keys.asSequence().map { item.optString(it) }
-                        .firstOrNull { it.startsWith("https://", true) }.orEmpty()
-                }.orEmpty()
+                val url = findViewOnceMediaUrl(attachment ?: fresh)
                 handler.post {
                     if (selectedThreadId != threadId) return@post
                     if (url.isNotBlank()) openExternalInChrome(url)
