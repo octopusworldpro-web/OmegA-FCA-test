@@ -1,3 +1,5 @@
+import java.security.MessageDigest
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -13,9 +15,9 @@ android {
 
     val betaPassword = System.getenv("BETA_ACCESS_PASSWORD").orEmpty()
     val betaPasswordHash = if (betaPassword.isNotEmpty()) {
-        java.security.MessageDigest.getInstance("SHA-256")
+        MessageDigest.getInstance("SHA-256")
             .digest(betaPassword.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
+            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
     } else ""
 
     defaultConfig {
