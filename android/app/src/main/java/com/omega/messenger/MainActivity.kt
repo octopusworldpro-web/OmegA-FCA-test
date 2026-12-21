@@ -168,7 +168,7 @@ class MainActivity : Activity() {
                                 val event = item.optJSONObject("event") ?: continue
                                 if (event.optString("type").equals("session_invalid", true)) {
                                     val reason = event.optString("reason").ifBlank { "Facebook session expired or a security checkpoint was detected. Sign in again to continue." }
-                                    logout(reason)
+                                    logout(reason, preserveLocalData = true)
                                     return@post
                                 }
                                 val nestedMessage = event.optJSONObject("message")
@@ -338,7 +338,7 @@ class MainActivity : Activity() {
         val sessionInvalid = getSharedPreferences("omega_session", Context.MODE_PRIVATE)
             .getBoolean("facebook_session_invalid", false)
         if (sessionInvalid) {
-            logout("Facebook session expired or a security checkpoint was detected. Sign in again to continue.")
+            logout("Facebook session expired or a security checkpoint was detected. Sign in again to continue.", preserveLocalData = true)
             return
         }
         if (sessionUserId.isNotBlank()) {
@@ -1069,7 +1069,7 @@ class MainActivity : Activity() {
                 val error = lastError
                 val reason = error?.let { safeMessage(it) } ?: "Unknown session restore error"
                 handler.post {
-                    if (isFacebookSessionFailure(error)) logout("Facebook session expired or a security checkpoint was detected. Sign in again to continue.")
+                    if (isFacebookSessionFailure(error)) logout("Facebook session expired or a security checkpoint was detected. Sign in again to continue.", preserveLocalData = true)
                     else showLogin("Session restore failed: $reason")
                 }
                 return@execute
@@ -4243,7 +4243,7 @@ class MainActivity : Activity() {
         return path.contains("checkpoint") || path.contains("challenge") || path.contains("two_factor") || path.contains("recover")
     }
 
-    private fun logout(reason: String? = null) {
+    private fun logout(reason: String? = null, preserveLocalData: Boolean = false) {
         polling = false
         handler.removeCallbacks(eventPoll)
         stopService(Intent(this, BackgroundMessagingService::class.java))
@@ -4255,8 +4255,10 @@ class MainActivity : Activity() {
         getSharedPreferences("omega_session", Context.MODE_PRIVATE).edit().remove("facebook_session_invalid").apply()
         io.execute {
             try { FcaBridgeClient.call("logout") } catch (_: Exception) { }
-            try { ThreadCache.clear(this, oldUserId) } catch (_: Exception) { }
-            try { MessageCache.clear(this, oldUserId) } catch (_: Exception) { }
+            if (!preserveLocalData) {
+                try { ThreadCache.clear(this, oldUserId) } catch (_: Exception) { }
+                try { MessageCache.clear(this, oldUserId) } catch (_: Exception) { }
+            }
             try { SessionVault.clear(this) } catch (_: Exception) { }
             handler.post {
                 val cookieManager = CookieManager.getInstance()
