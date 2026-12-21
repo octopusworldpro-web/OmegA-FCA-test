@@ -12,11 +12,11 @@ import java.security.MessageDigest
  * View-once media must never be passed to this cache.
  */
 object MediaCache {
-    private const val MAX_BYTES = 64L * 1024L * 1024L
+    private const val MAX_BYTES = 128L * 1024L * 1024L
     private const val MAX_IMAGE_BYTES = 16L * 1024L * 1024L
 
     private fun directory(context: Context): File =
-        File(context.cacheDir, "omega_media").apply { if (!exists()) mkdirs() }
+        File(context.filesDir, "omega_media").apply { if (!exists()) mkdirs() }
 
     private fun cacheFile(context: Context, url: String): File {
         val digest = MessageDigest.getInstance("SHA-256")
