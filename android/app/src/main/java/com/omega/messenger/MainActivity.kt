@@ -4613,7 +4613,8 @@ class MainActivity : Activity() {
             "SECURITY" to (Color.rgb(190, 125, 45) to "SECURITY"),
             "PERFORMANCE" to (Color.rgb(35, 145, 155) to "PERFORMANCE"),
             "IMPORTANT" to (Color.rgb(205, 105, 45) to "IMPORTANT"),
-            "NOTE" to (Color.rgb(105, 120, 140) to "NOTE")
+            "NOTE" to (Color.rgb(105, 120, 140) to "NOTE"),
+            "DEBUG" to (Color.rgb(105, 120, 140) to "DEBUG")
         )
         val noteRows = cleanNotes.lineSequence().filter { it.isNotBlank() }.take(12)
         noteRows.forEach { line ->
