@@ -7,7 +7,19 @@ android {
     namespace = "com.omega.messenger"
     compileSdk = 35
 
+    buildFeatures {
+        buildConfig = true
+    }
+
+    val betaPassword = System.getenv("BETA_ACCESS_PASSWORD").orEmpty()
+    val betaPasswordHash = if (betaPassword.isNotEmpty()) {
+        java.security.MessageDigest.getInstance("SHA-256")
+            .digest(betaPassword.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+    } else ""
+
     defaultConfig {
+        buildConfigField("String", "BETA_ACCESS_PASSWORD_SHA256", "\"$betaPasswordHash\"")
         applicationId = "com.omega.messenger"
         minSdk = 30
         targetSdk = 35
