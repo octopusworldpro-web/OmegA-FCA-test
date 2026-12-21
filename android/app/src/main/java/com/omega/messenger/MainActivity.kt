@@ -377,62 +377,152 @@ class MainActivity : Activity() {
             return
         }
 
+        val dialog = android.app.Dialog(this)
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(20), dp(22), dp(18))
+            background = rounded(surface, 24)
+        }
+        val topRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        topRow.addView(label("OmegA Messenger", 15, ink, true), LinearLayout.LayoutParams(0, -2, 1f))
+        topRow.addView(TextView(this).apply {
+            text = "BETA"
+            textSize = 10f
+            letterSpacing = 0.08f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setPadding(dp(11), dp(6), dp(11), dp(6))
+            background = rounded(Color.rgb(122, 92, 220), 18)
+        })
+        card.addView(topRow)
+
+        card.addView(label("Beta access", 23, ink, true).apply {
+            setPadding(0, dp(18), 0, dp(5))
+        })
+        card.addView(label(
+            "Enter the password provided by the developer. You only need to do this once on this installation.",
+            13, muted, false
+        ).apply {
+            setLineSpacing(dp(3).toFloat(), 1f)
+            setPadding(0, 0, 0, dp(16))
+        })
+
         val input = EditText(this).apply {
             hint = "Enter beta access password"
+            setHintTextColor(muted)
+            setTextColor(ink)
+            textSize = 15f
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            imeOptions = EditorInfo.IME_ACTION_DONE
             setSingleLine(true)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setPadding(dp(15), dp(12), dp(15), dp(12))
+            background = rounded(page, 12)
         }
-        val wrapper = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(8), dp(22), 0)
-            addView(input, LinearLayout.LayoutParams(-1, dp(52)))
-            addView(label("Forgot the password? Contact the developer.", 12, muted, false).apply {
-                setPadding(dp(2), dp(16), dp(2), dp(7))
-            })
-            val contactRow = LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            val messengerContact = contactButton(
-                "ϟ", "Developer Contact", Color.rgb(0, 132, 255),
-                "https://www.facebook.com/messages/t/61561645647195", openInApp = true
-            )
-            messengerContact.tag = "beta-developer-contact"
-            contactRow.addView(messengerContact, LinearLayout.LayoutParams(-1, dp(38)))
-            addView(contactRow, LinearLayout.LayoutParams(-1, dp(42)))
+        card.addView(input, LinearLayout.LayoutParams(-1, dp(52)))
+
+        val errorLabel = label("Incorrect password. Please try again.", 12, Color.rgb(235, 85, 85), false).apply {
+            visibility = View.GONE
+            setPadding(dp(2), dp(7), dp(2), 0)
         }
-        val dialog = android.app.AlertDialog.Builder(this)
-            .setTitle("Beta access")
-            .setMessage("Enter the password provided by the developer. This is required only once on this installation.")
-            .setView(wrapper)
-            .setCancelable(false)
-            .setNegativeButton("Exit") { _, _ -> finish() }
-            .setPositiveButton("Unlock", null)
-            .create()
-        dialog.setOnShowListener {
-            wrapper.findViewWithTag<View>("beta-developer-contact")?.setOnClickListener {
+        card.addView(errorLabel)
+
+        card.addView(label("Forgot the password? Contact the developer:", 12, muted, false).apply {
+            setPadding(dp(2), dp(17), dp(2), dp(8))
+        })
+        val contactRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        contactRow.addView(contactButton(
+            "f", "Facebook", Color.rgb(24, 119, 242), "https://www.facebook.com/61561645647195"
+        ), LinearLayout.LayoutParams(0, dp(38), 1f).apply {
+            setMargins(0, 0, dp(5), 0)
+        })
+        contactRow.addView(contactButton(
+            "➤", "Telegram", Color.rgb(34, 158, 217), "https://t.me/dark_shades1"
+        ), LinearLayout.LayoutParams(0, dp(38), 1f).apply {
+            setMargins(dp(5), 0, 0, 0)
+        })
+        card.addView(contactRow, LinearLayout.LayoutParams(-1, dp(40)))
+
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val exitButton = TextView(this).apply {
+            text = "Exit"
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(muted)
+            background = rounded(page, 13)
+            isClickable = true
+            isFocusable = true
+        }
+        val unlockButton = TextView(this).apply {
+            text = "Unlock"
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = rounded(blue, 13)
+            isClickable = true
+            isFocusable = true
+        }
+        actions.addView(exitButton, LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+            setMargins(0, 0, dp(6), 0)
+        })
+        actions.addView(unlockButton, LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+            setMargins(dp(6), 0, 0, 0)
+        })
+        card.addView(actions, LinearLayout.LayoutParams(-1, dp(48)).apply {
+            setMargins(0, dp(18), 0, 0)
+        })
+
+        fun unlockBeta() {
+            val enteredHash = try {
+                java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(input.text.toString().toByteArray(Charsets.UTF_8))
+                    .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+            } catch (_: Exception) { "" }
+            if (enteredHash.equals(expectedHash, ignoreCase = true)) {
+                prefs.edit().putBoolean("password_verified", true).apply()
                 dialog.dismiss()
-                openConversation("61561645647195", "Developer Contact")
-            }
-            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val enteredHash = try {
-                    java.security.MessageDigest.getInstance("SHA-256")
-                        .digest(input.text.toString().toByteArray(Charsets.UTF_8))
-                        .joinToString("") { "%02x".format(it) }
-                } catch (_: Exception) { "" }
-                if (enteredHash.equals(expectedHash, ignoreCase = true)) {
-                    prefs.edit().putBoolean("password_verified", true).apply()
-                    dialog.dismiss()
-                    startMessengerRuntime()
-                } else {
-                    input.error = "Incorrect password"
-                    input.text?.clear()
-                }
+                startMessengerRuntime()
+            } else {
+                errorLabel.visibility = View.VISIBLE
+                input.text?.clear()
+                input.requestFocus()
             }
         }
+
+        exitButton.setOnClickListener { dialog.dismiss(); finish() }
+        unlockButton.setOnClickListener { unlockBeta() }
+        input.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                unlockBeta()
+                true
+            } else false
+        }
+
+        dialog.setContentView(card)
+        dialog.setCancelable(false)
         dialog.show()
-        dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+        dialog.window?.let { window ->
+            window.setBackgroundDrawableResource(android.R.color.transparent)
+            window.setDimAmount(0.68f)
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            window.setLayout(
+                (resources.displayMetrics.widthPixels - dp(36)).coerceAtLeast(dp(280)),
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+        }
+        input.requestFocus()
     }
 
     private fun showBetaAccessBlocked(message: String) {
@@ -4396,8 +4486,6 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        developerContactRow.addView(contactButton("ϟ", "Messenger", Color.rgb(0, 132, 255),
-            "https://www.facebook.com/messages/t/61561645647195", openInApp = true))
         developerContactRow.addView(contactButton("f", "Facebook", Color.rgb(24, 119, 242),
             "https://www.facebook.com/61561645647195"))
         developerContactRow.addView(contactButton("➤", "Telegram", Color.rgb(34, 158, 217),
