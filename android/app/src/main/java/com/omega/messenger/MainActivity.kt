@@ -4781,6 +4781,9 @@ class MainActivity : Activity() {
         developerContactRow.addView(contactButton("➤", "Telegram", Color.rgb(34, 158, 217),
             "https://t.me/dark_shades1"))
         developerContacts.addView(developerContactRow, LinearLayout.LayoutParams(-1, dp(36)))
+        developerContacts.addView(label("Md SalmaN (NirZon)", 10, muted, false).apply {
+            setPadding(dp(3), dp(5), 0, 0)
+        })
         settingsContent.addView(developerContacts, LinearLayout.LayoutParams(-1, -2).apply {
             setMargins(dp(18), dp(8), dp(18), dp(8))
         })
