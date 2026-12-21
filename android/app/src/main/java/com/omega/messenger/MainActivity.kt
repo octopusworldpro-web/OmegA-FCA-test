@@ -170,8 +170,18 @@ class MainActivity : Activity() {
                                     logData?.optString("threadId").orEmpty(),
                                     logData?.optString("threadKey").orEmpty()
                                 ).firstOrNull { it.isNotBlank() && it != "null" }.orEmpty()
-                                if (currentScreen == "conversation" && eventThread == selectedThreadId && isUnsendEvent(event)) {
-                                    applyUnsendEvent(event)
+                                if (UnsendMessageCache.isUnsendEvent(event) && eventThread.isNotBlank()) {
+                                    if (currentScreen == "conversation" && eventThread == selectedThreadId) {
+                                        applyUnsendEvent(event)
+                                    } else {
+                                        val accountId = sessionUserId
+                                        io.execute {
+                                            try { UnsendMessageCache.persist(this, accountId, eventThread, event) }
+                                            catch (error: Exception) {
+                                                android.util.Log.w("OmegAMessages", "Background unsend cache update failed", error)
+                                            }
+                                        }
+                                    }
                                     continue
                                 }
                                 val eventType = event.optString("type").lowercase()
@@ -2161,21 +2171,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun isUnsendEvent(event: JSONObject): Boolean {
-        val nested = event.optJSONObject("message")
-        val logData = event.optJSONObject("logMessageData")
-        val raw = sequenceOf(event, nested, logData)
-            .filterNotNull()
-            .flatMap { source ->
-                sequenceOf("logMessageType", "eventType", "type", "action", "messageType")
-                    .map { source.optString(it).lowercase().replace('-', '_').replace(' ', '_') }
-            }
-            .filter { it.isNotBlank() && it != "null" }
-            .joinToString("_")
-        return raw.contains("unsend") || raw.contains("message_removed") ||
-            raw.contains("message_deleted") || raw.contains("message_unsent") ||
-            raw.contains("message_recall") || raw.contains("recall_message")
-    }
+    private fun isUnsendEvent(event: JSONObject): Boolean = UnsendMessageCache.isUnsendEvent(event)
 
     private fun applyIncomingMessageEvent(event: JSONObject): Boolean {
         val nested = event.optJSONObject("message")
@@ -2297,68 +2293,12 @@ class MainActivity : Activity() {
     }
 
     private fun applyUnsendEvent(event: JSONObject) {
-        val sources = listOfNotNull(
-            event,
-            event.optJSONObject("message"),
-            event.optJSONObject("logMessageData"),
-            event.optJSONObject("messageData")
-        )
-        val keys = arrayOf(
-            "targetMessageID", "targetMessageId", "target_message_id",
-            "unsentMessageID", "unsentMessageId", "unsent_message_id",
-            "messageID", "messageId", "message_id", "mid", "message_id_to_unsend"
-        )
-        var targetId = ""
-        for (source in sources) {
-            for (key in keys) {
-                val candidate = source.optString(key).trim()
-                if (candidate.isNotBlank() && candidate != "null" && candidate != "0") {
-                    targetId = candidate
-                    break
-                }
-            }
-            if (targetId.isNotBlank()) break
-        }
-        if (targetId.isBlank()) return
-        val updated = JSONArray()
-        var found = false
-        for (i in 0 until currentMessages.length()) {
-            val item = currentMessages.optJSONObject(i) ?: continue
-            val copy = JSONObject(item.toString())
-            if (copy.optString("messageID") == targetId) {
-                copy.put("isDeleted", true)
-                copy.put("isUnsent", true)
-                copy.put("body", "This message was unsent")
-                copy.put("snippet", "This message was unsent")
-                copy.put("attachments", JSONArray())
-                found = true
-            }
-            updated.put(copy)
-        }
-        if (!found) {
-            val placeholder = JSONObject()
-                .put("messageID", targetId)
-                .put("threadID", selectedThreadId)
-                .put("timestamp", sources.asSequence()
-                    .map { source -> source.optString("timestamp").toLongOrNull() ?: source.optString("timestampMs").toLongOrNull()?.div(1000) }
-                    .firstOrNull { it != null } ?: (System.currentTimeMillis() / 1000))
-                .put("senderID", sources.asSequence()
-                    .map { source -> source.optString("senderID").ifBlank { source.optString("senderId") } }
-                    .firstOrNull { it.isNotBlank() && it != "null" }.orEmpty())
-                .put("senderName", sources.asSequence()
-                    .map { source -> source.optString("senderName").ifBlank { source.optString("authorName") } }
-                    .firstOrNull { it.isNotBlank() && it != "null" } ?: "Facebook user")
-                .put("type", "message")
-                .put("isDeleted", true)
-                .put("isUnsent", true)
-                .put("body", "This message was unsent")
-                .put("attachments", JSONArray())
-            updated.put(placeholder)
-        }
-        currentMessages = normalizeMessageOrder(updated)
-        try { MessageCache.save(this, sessionUserId, selectedThreadId, currentMessages) }
+        val updated = UnsendMessageCache.applyTo(currentMessages, event, selectedThreadId) ?: return
+        currentMessages = updated
+        messageMemoryCache[selectedThreadId] = JSONArray(updated.toString())
+        try { MessageCache.save(this, sessionUserId, selectedThreadId, updated) }
         catch (error: Exception) { android.util.Log.w("OmegAMessages", "Deleted message cache save failed", error) }
-        renderMessages(currentMessages, scrollToBottom = false)
+        renderMessages(updated, scrollToBottom = false)
     }
 
     private fun systemEventText(message: JSONObject): String {

@@ -130,7 +130,20 @@ class BackgroundMessagingService : Service() {
                     )
                     latestEventId = maxOf(latestEventId, response.optLong("latestId", latestEventId))
                     val items = response.optJSONArray("events") ?: JSONArray()
-                    if (!appVisible && items.length() > 0) showIncomingNotifications(items)
+                    if (items.length() > 0) {
+                        for (index in 0 until items.length()) {
+                            val event = items.optJSONObject(index)?.optJSONObject("event") ?: continue
+                            if (!UnsendMessageCache.isUnsendEvent(event)) continue
+                            val threadId = UnsendMessageCache.threadId(event)
+                            if (threadId.isNotBlank()) {
+                                try { UnsendMessageCache.persist(this@BackgroundMessagingService, userId, threadId, event) }
+                                catch (error: Exception) {
+                                    android.util.Log.w("OmegaBackground", "Unsend cache update failed")
+                                }
+                            }
+                        }
+                        if (!appVisible) showIncomingNotifications(items)
+                    }
                 } catch (error: Exception) {
                     if (pollGeneration.get() == generation && !appVisible) {
                         android.util.Log.w("OmegaBackground", "Message event poll failed")
