@@ -76,6 +76,8 @@ class MainActivity : Activity() {
     private val sessionRestoreStarted = AtomicBoolean(false)
     private var stableExpiryTask: Runnable? = null
     private var stableMonitorTask: Runnable? = null
+    private var betaExpiryTask: Runnable? = null
+    private var betaMonitorTask: Runnable? = null
 
     private lateinit var root: LinearLayout
     private lateinit var runtimeStatus: TextView
@@ -246,6 +248,7 @@ class MainActivity : Activity() {
         when {
             selectionMode -> exitSelectionMode()
             currentScreen == "stable-locked" -> showStableLockedScreen()
+            currentScreen == "beta-locked" -> showBetaLockedScreen()
             currentScreen == "in-app-browser" -> {
                 val browser = inAppWebView
                 if (browser?.canGoBack() == true) browser.goBack()
@@ -473,7 +476,7 @@ class MainActivity : Activity() {
                 }
                 if (release.versionCode > installed) {
                     handler.post {
-                        if (!isFinishing && !isDestroyed && currentScreen != "stable-locked") {
+                        if (!isFinishing && !isDestroyed && currentScreen != "stable-locked" && currentScreen != "beta-locked") {
                             showMessengerUpdateDialog(release, channel)
                         }
                     }
@@ -488,9 +491,8 @@ class MainActivity : Activity() {
     private fun verifyStableReleaseBeforeStart() {
         val info = try { packageManager.getPackageInfo(packageName, 0) } catch (_: Exception) { null }
         val installedName = info?.versionName.orEmpty()
-        // Beta builds are explicitly exempt from Stable expiry enforcement.
         if (installedName.contains("beta", ignoreCase = true)) {
-            requireBetaFirstLaunchPassword()
+            verifyBetaReleaseBeforeStart()
             return
         }
         val installedCode = if (Build.VERSION.SDK_INT >= 28) info?.longVersionCode ?: 0L
@@ -591,6 +593,176 @@ class MainActivity : Activity() {
         stableMonitorTask = task
         handler.postDelayed(task, 15L * 60L * 1000L)
     }
+    private fun verifyBetaReleaseBeforeStart() {
+        val info = try { packageManager.getPackageInfo(packageName, 0) } catch (_: Exception) { null }
+        val installedCode = if (Build.VERSION.SDK_INT >= 28) info?.longVersionCode ?: 0L
+            else {
+                @Suppress("DEPRECATION")
+                info?.versionCode?.toLong() ?: 0L
+            }
+        io.execute {
+            try {
+                val latest = MessengerUpdates.latest("beta")
+                val expiryAt = if (latest.versionCode > installedCode) latest.publishedAtMillis + 5L * 24L * 60L * 60L * 1000L else 0L
+                val expired = expiryAt > 0L && latest.serverNowMillis >= expiryAt
+                getSharedPreferences("omega_updates", Context.MODE_PRIVATE).edit()
+                    .putBoolean("beta_locked", expired)
+                    .putLong("beta_latest_code", latest.versionCode)
+                    .putLong("beta_release_published_at", latest.publishedAtMillis)
+                    .putLong("beta_server_now", latest.serverNowMillis)
+                    .putLong("beta_checked_elapsed", android.os.SystemClock.elapsedRealtime())
+                    .putLong("beta_checked_wall", System.currentTimeMillis())
+                    .putLong("beta_expiry_at", expiryAt)
+                    .apply()
+                handler.post {
+                    if (expired) showBetaLockedScreen()
+                    else {
+                        scheduleBetaExpiry(latest, installedCode)
+                        scheduleBetaReleaseMonitor(installedCode)
+                        requireBetaFirstLaunchPassword()
+                    }
+                }
+            } catch (error: Exception) {
+                val prefs = getSharedPreferences("omega_updates", Context.MODE_PRIVATE)
+                val cachedLatestCode = prefs.getLong("beta_latest_code", 0L)
+                val cachedDeadline = prefs.getLong("beta_expiry_at", 0L)
+                val cachedServerNow = prefs.getLong("beta_server_now", 0L)
+                val cachedElapsed = prefs.getLong("beta_checked_elapsed", -1L)
+                val cachedWall = prefs.getLong("beta_checked_wall", 0L)
+                val estimatedNow = if (cachedElapsed >= 0L && android.os.SystemClock.elapsedRealtime() >= cachedElapsed) {
+                    cachedServerNow + (android.os.SystemClock.elapsedRealtime() - cachedElapsed)
+                } else {
+                    System.currentTimeMillis().coerceAtLeast(cachedWall)
+                }
+                val locked = prefs.getBoolean("beta_locked", false) ||
+                    (cachedLatestCode > installedCode && cachedDeadline > 0L && estimatedNow >= cachedDeadline)
+                if (cachedLatestCode <= installedCode && cachedLatestCode > 0L) {
+                    prefs.edit().putBoolean("beta_locked", false).apply()
+                } else if (locked) {
+                    prefs.edit().putBoolean("beta_locked", true).apply()
+                }
+                handler.post {
+                    if (locked && cachedLatestCode > installedCode) showBetaLockedScreen()
+                    else {
+                        android.util.Log.w("OmegAUpdates", "Beta expiry check unavailable; continuing with cached state", error)
+                        requireBetaFirstLaunchPassword()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun scheduleBetaExpiry(release: MessengerRelease, installedCode: Long) {
+        betaExpiryTask?.let { handler.removeCallbacks(it) }
+        if (release.versionCode <= installedCode) return
+        val delay = (release.publishedAtMillis + 5L * 24L * 60L * 60L * 1000L - release.serverNowMillis).coerceAtLeast(0L)
+        val task = Runnable {
+            getSharedPreferences("omega_updates", Context.MODE_PRIVATE).edit()
+                .putBoolean("beta_locked", true).apply()
+            showBetaLockedScreen()
+        }
+        betaExpiryTask = task
+        handler.postDelayed(task, delay)
+    }
+
+    private fun scheduleBetaReleaseMonitor(installedCode: Long) {
+        betaMonitorTask?.let { handler.removeCallbacks(it) }
+        val task = object : Runnable {
+            override fun run() {
+                if (isFinishing || currentScreen == "beta-locked") return
+                io.execute {
+                    try {
+                        val latest = MessengerUpdates.latest("beta")
+                        if (latest.versionCode > installedCode) {
+                            handler.post {
+                                val expired = latest.serverNowMillis >= latest.publishedAtMillis + 5L * 24L * 60L * 60L * 1000L
+                                if (expired) {
+                                    getSharedPreferences("omega_updates", Context.MODE_PRIVATE).edit()
+                                        .putBoolean("beta_locked", true).apply()
+                                    showBetaLockedScreen()
+                                } else scheduleBetaExpiry(latest, installedCode)
+                            }
+                        }
+                    } catch (error: Exception) {
+                        android.util.Log.w("OmegAUpdates", "Periodic Beta release check failed", error)
+                    }
+                    handler.postDelayed(this, 15L * 60L * 1000L)
+                }
+            }
+        }
+        betaMonitorTask = task
+        handler.postDelayed(task, 15L * 60L * 1000L)
+    }
+
+    private fun showBetaLockedScreen() {
+        currentScreen = "beta-locked"
+        polling = false
+        handler.removeCallbacks(eventPoll)
+        try { stopService(Intent(this, BackgroundMessagingService::class.java)) } catch (_: Exception) { }
+        root.animate().cancel()
+        root.removeAllViews()
+        root.setBackgroundColor(page)
+        root.addView(header("OmegA Messenger", null))
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(26), dp(30), dp(26), dp(30))
+        }
+        content.addView(label("Beta update required", 25, ink, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(12))
+        })
+        content.addView(label(
+            "This Beta version has passed its 5-day update period. Install the latest Beta release to continue using Messenger.",
+            14, muted, false
+        ).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(22))
+        })
+        val update = actionButton("Check Beta Update")
+        content.addView(update, LinearLayout.LayoutParams(-1, dp(50)))
+        update.setOnClickListener { checkBetaUpdate(update) }
+        content.addView(label("Your messages and saved data on this device are not deleted by this lock.", 12, muted, false).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(16), 0, 0)
+        })
+        root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
+    }
+
+    private fun checkBetaUpdate(button: Button) {
+        button.isEnabled = false
+        button.text = "Checking…"
+        io.execute {
+            try {
+                val release = MessengerUpdates.latest("beta")
+                val installed = if (Build.VERSION.SDK_INT >= 28) packageManager.getPackageInfo(packageName, 0).longVersionCode
+                    else {
+                        @Suppress("DEPRECATION")
+                        packageManager.getPackageInfo(packageName, 0).versionCode.toLong()
+                    }
+                handler.post {
+                    button.isEnabled = true
+                    button.text = "Check Beta Update"
+                    if (release.versionCode <= installed) {
+                        toast("No newer Beta update is available yet.")
+                    } else {
+                        dialogBuilder().setTitle("OmegA Messenger Beta " + release.versionName)
+                            .setMessage("Install the latest Beta release to unlock Messenger.\n\n" + release.notes)
+                            .setNegativeButton("Later", null)
+                            .setPositiveButton("Download") { _, _ -> downloadMessengerUpdate(release) }
+                            .show()
+                    }
+                }
+            } catch (error: Exception) {
+                handler.post {
+                    button.isEnabled = true
+                    button.text = "Check Beta Update"
+                    toast("Beta update check failed: " + safeMessage(error))
+                }
+            }
+        }
+    }
+
     private fun showStableLockedScreen() {
         currentScreen = "stable-locked"
         polling = false
