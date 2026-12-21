@@ -2238,6 +2238,8 @@ class MainActivity : Activity() {
                 private var swipeDownX = 0f
                 private var swipeDownY = 0f
                 private var replySwipeClaimed = false
+                private var swipeDistance = 0f
+                private val replyThreshold get() = dp(72)
 
                 override fun onInterceptTouchEvent(event: android.view.MotionEvent): Boolean {
                     when (event.actionMasked) {
@@ -2251,7 +2253,7 @@ class MainActivity : Activity() {
                             val dy = event.y - swipeDownY
                             val directionMatches = if (mine) dx < 0f else dx > 0f
                             if (!selectionMode && directionMatches &&
-                                kotlin.math.abs(dx) >= dp(24) &&
+                                kotlin.math.abs(dx) >= dp(12) &&
                                 kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.15f) {
                                 replySwipeClaimed = true
                                 parent?.requestDisallowInterceptTouchEvent(true)
@@ -2267,16 +2269,34 @@ class MainActivity : Activity() {
                 }
 
                 override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
-                    if (replySwipeClaimed || event.actionMasked == android.view.MotionEvent.ACTION_UP) {
-                        if (event.actionMasked == android.view.MotionEvent.ACTION_UP && replySwipeClaimed) {
-                            setReplyTarget(message)
-                            performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
-                            animate().translationX(0f).setDuration(120).start()
-                            replySwipeClaimed = false
+                    when (event.actionMasked) {
+                        android.view.MotionEvent.ACTION_MOVE -> if (replySwipeClaimed) {
+                            val rawDx = event.x - swipeDownX
+                            val direction = if (mine) -1f else 1f
+                            swipeDistance = (rawDx * direction).coerceAtLeast(0f)
+                            val resisted = (swipeDistance * 0.62f).coerceAtMost(dp(88).toFloat())
+                            translationX = resisted * direction
+                            invalidate()
                             return true
                         }
-                        if (event.actionMasked == android.view.MotionEvent.ACTION_CANCEL) replySwipeClaimed = false
-                        return true
+                        android.view.MotionEvent.ACTION_UP -> if (replySwipeClaimed) {
+                            val shouldReply = swipeDistance >= replyThreshold
+                            animate().translationX(0f).setInterpolator(android.view.animation.OvershootInterpolator(0.8f))
+                                .setDuration(190).start()
+                            if (shouldReply) {
+                                setReplyTarget(message)
+                                performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+                            }
+                            replySwipeClaimed = false
+                            swipeDistance = 0f
+                            return true
+                        }
+                        android.view.MotionEvent.ACTION_CANCEL -> if (replySwipeClaimed) {
+                            animate().translationX(0f).setDuration(160).start()
+                            replySwipeClaimed = false
+                            swipeDistance = 0f
+                            return true
+                        }
                     }
                     return super.onTouchEvent(event)
                 }
@@ -2415,6 +2435,20 @@ class MainActivity : Activity() {
             val meta = label(if (deleted) "Deleted" else formatTimestamp(message.optString("timestamp")) + "  ·  #" + message.optString("messageID").takeLast(7),
                 9, if (deleted) muted else if (mine) Color.rgb(225, 240, 255) else muted, false)
             bubble.addView(meta.apply { gravity = Gravity.END; setPadding(0, dp(5), 0, 0) })
+            fun attachMessageLongPress(target: View) {
+                target.isLongClickable = true
+                target.setOnLongClickListener {
+                    if (selectionMode) toggleMessageSelection(message.optString("messageID"))
+                    else showMessageActions(message, mine, text)
+                    true
+                }
+                if (target is ViewGroup) {
+                    for (childIndex in 0 until target.childCount) {
+                        attachMessageLongPress(target.getChildAt(childIndex))
+                    }
+                }
+            }
+            attachMessageLongPress(bubble)
             row.addView(bubble, LinearLayout.LayoutParams(if (singleEmoji) -2 else (resources.displayMetrics.widthPixels * 0.76f).toInt(), -2))
             container.addView(row)
         }
@@ -2981,7 +3015,7 @@ class MainActivity : Activity() {
         val dialog = android.app.Dialog(this)
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(12), dp(18), dp(20))
+            setPadding(dp(18), dp(12), dp(18), dp(18))
             background = GradientDrawable().apply {
                 setColor(surface)
                 cornerRadii = floatArrayOf(dp(22).toFloat(), dp(22).toFloat(), dp(22).toFloat(), dp(22).toFloat(), 0f, 0f, 0f, 0f)
@@ -2992,20 +3026,31 @@ class MainActivity : Activity() {
         }
         content.addView(handle, LinearLayout.LayoutParams(dp(38), dp(4)).apply { gravity = Gravity.CENTER; bottomMargin = dp(12) })
         content.addView(label(title, 18, ink, true).apply { setPadding(dp(2), 0, 0, dp(10)) })
-        options.forEach { (iconText, labelText, action) ->
+        val optionList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        options.forEachIndexed { index, (iconText, labelText, action) ->
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(8), 0, dp(8), 0)
-                background = selectableBackground()
+                setPadding(dp(10), 0, dp(12), 0)
+                background = rounded(if (index % 2 == 0) Color.argb(18, 128, 128, 128) else Color.TRANSPARENT, 13)
                 isClickable = true
                 isFocusable = true
+                minimumHeight = dp(54)
                 setOnClickListener { dialog.dismiss(); action() }
             }
-            item.addView(label(iconText, 20, ink, true).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(42), dp(50)))
+            item.addView(label(iconText, 21, blue, true).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(44), dp(54)))
             item.addView(label(labelText, 15, ink, false), LinearLayout.LayoutParams(0, -2, 1f))
-            content.addView(item, LinearLayout.LayoutParams(-1, dp(50)))
+            item.addView(label("›", 22, muted, false).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(24), dp(54)))
+            optionList.addView(item, LinearLayout.LayoutParams(-1, dp(54)).apply {
+                bottomMargin = dp(3)
+            })
         }
+        val scroll = ScrollView(this).apply {
+            isFillViewport = false
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            addView(optionList)
+        }
+        content.addView(scroll, LinearLayout.LayoutParams(-1, (resources.displayMetrics.heightPixels * 0.68f).toInt())) 
         dialog.setContentView(content)
         dialog.setCanceledOnTouchOutside(true)
         dialog.show()
