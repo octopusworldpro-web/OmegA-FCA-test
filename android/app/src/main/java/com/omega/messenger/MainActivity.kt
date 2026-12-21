@@ -2336,42 +2336,9 @@ class MainActivity : Activity() {
         } else {
             renderBatch()
         }
-        val scrollView = messageScroll
-        if (scrollToBottom && scrollView != null) {
-            val observer = scrollView.viewTreeObserver
-            if (observer.isAlive) {
-                observer.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
-                    override fun onPreDraw(): Boolean {
-                        if (scrollView.viewTreeObserver.isAlive) {
-                            scrollView.viewTreeObserver.removeOnPreDrawListener(this)
-                        }
-                        val maxScroll = ((scrollView.getChildAt(0)?.height ?: 0) - scrollView.height).coerceAtLeast(0)
-                        scrollView.scrollTo(0, maxScroll)
-                        conversationScrollPositions[selectedThreadId] = scrollView.scrollY
-                        scrollView.visibility = View.VISIBLE
-                        return true
-                    }
-                })
-            } else {
-                scrollView.visibility = View.VISIBLE
-            }
-        }
-        messageScroll?.post {
-            if (scrollToBottom) {
-                val view = messageScroll
-                val maxScroll = ((view?.getChildAt(0)?.height ?: 0) - (view?.height ?: 0)).coerceAtLeast(0)
-                view?.scrollTo(0, maxScroll)
-            } else {
-                messageScroll?.scrollTo(0, previousScrollY.coerceAtMost(
-                    ((messageScroll?.getChildAt(0)?.height ?: 0) - (messageScroll?.height ?: 0)).coerceAtLeast(0)
-                ))
-            }
-            messageScroll?.let { conversationScrollPositions[selectedThreadId] = it.scrollY }
-        }
     }
 
     private fun renderMessageRow(message: JSONObject, container: LinearLayout) {
-        val message = messages.optJSONObject(index) ?: return
         val sender = message.optString("senderID")
         val mine = sender.isNotBlank() && sender == sessionUserId
         val deleted = message.optBoolean("isDeleted", false) || message.optBoolean("isUnsent", false)
