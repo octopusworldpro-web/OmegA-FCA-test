@@ -1,7 +1,14 @@
 name: OmegA Messenger Stable Release
 
 on:
-  # Build and publish the APK automatically when Messenger app/runtime sources change.
+  # Publish a stable APK from an explicitly supplied semantic version.
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: "Stable version (for example 1.0.0; no beta/prerelease suffix)"
+        required: true
+        type: string
+  # Also allow publishing by pushing a vX.Y.Z tag.
   push:
     tags:
       - "v*"
@@ -100,12 +107,31 @@ jobs:
           test -s android/app/omega-release.jks
           keytool -list -keystore android/app/omega-release.jks -storepass "$ANDROID_SIGNING_PASSWORD" -alias omega-messenger >/dev/null
 
-      - name: Select stable release version
+      - name: Select and validate stable release version
         id: version
         shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
         run: |
           set -euo pipefail
-          VERSION_NAME="${GITHUB_REF#refs/tags/v}"
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            VERSION_NAME="${{ inputs.version_name }}"
+          else
+            VERSION_NAME="${GITHUB_REF#refs/tags/v}"
+          fi
+
+          # Stable releases accept strict X.Y.Z versions only.
+          if ! [[ "$VERSION_NAME" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Invalid stable version '$VERSION_NAME'. Use X.Y.Z (example: 1.0.0), without beta/prerelease suffix."
+            exit 1
+          fi
+
+          RELEASE_TAG="v$VERSION_NAME"
+          if gh api "repos/nirzon-islam/OmegA-Messenger-Releases/releases/tags/$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "::error::Stable release $RELEASE_TAG already exists. Choose a new version."
+            exit 1
+          fi
+
           VERSION_CODE="$(date -u +%s)"
           echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
