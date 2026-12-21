@@ -2289,8 +2289,10 @@ class MainActivity : Activity() {
             val mine = sender.isNotBlank() && sender == sessionUserId
             val deleted = message.optBoolean("isDeleted", false) || message.optBoolean("isUnsent", false)
             val deletedText = if (message.optBoolean("isUnsent", false)) "This message was unsent" else "This message was deleted"
+            val viewOnceMessage = !deleted && isViewOnceMessage(message)
             val body = if (deleted) deletedText else message.optString("body").takeIf { it != "null" }.orEmpty()
-            val text = if (deleted) deletedText else if (body.isNotBlank()) body else message.optString("snippet").takeIf { it != "null" }.orEmpty()
+            val text = if (deleted) deletedText else if (body.isNotBlank()) body
+                else if (viewOnceMessage) "View once message" else message.optString("snippet").takeIf { it != "null" }.orEmpty()
             val attachments = if (deleted) JSONArray() else message.optJSONArray("attachments") ?: JSONArray()
             if (message.optString("type") == "event") {
                 val eventText = systemEventText(message)
@@ -2431,7 +2433,7 @@ class MainActivity : Activity() {
             for (a in 0 until attachments.length()) {
                 val attachment = attachments.optJSONObject(a) ?: continue
                 val type = attachment.optString("type").lowercase()
-                val viewOnce = isViewOnceMessage(message)
+                val viewOnce = viewOnceMessage
                 val urlKeys = if (type.contains("video") || type.contains("audio")) {
                     listOf("playableUrl", "url", "previewUrl", "thumbnailUrl")
                 } else {
