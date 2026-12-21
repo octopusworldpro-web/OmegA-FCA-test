@@ -1645,9 +1645,6 @@ class MainActivity : Activity() {
 
     private fun openConversation(threadId: String, title: String) {
         saveConversationPosition()
-        val restoredPosition = conversationScrollPositions[threadId]
-            ?: getSharedPreferences("omega_conversation_state", Context.MODE_PRIVATE)
-                .getInt("scroll_$threadId", -1).takeIf { it >= 0 }
         val inMemorySnapshot = messageMemoryCache[threadId]?.let { JSONArray(it.toString()) }
         currentScreen = "conversation"
         selectedThreadId = threadId
@@ -1773,7 +1770,12 @@ class MainActivity : Activity() {
                 }
                 return super.onTouchEvent(event)
             }
-        }.apply { isFillViewport = true }
+        }.apply {
+            isFillViewport = true
+            // Keep the conversation hidden until its first layout has been positioned
+            // at the latest message. This prevents even a one-frame top-of-chat flash.
+            visibility = View.INVISIBLE
+        }
         messageListContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(8), dp(12), dp(12))
@@ -1788,17 +1790,8 @@ class MainActivity : Activity() {
         // Bind the new ScrollView before rendering so the previous conversation's view
         // can never receive a restore or scroll command.
         messageScroll = scroll
-        if (currentMessages.length() > 0) renderMessages(currentMessages, scrollToBottom = false)
+        if (currentMessages.length() > 0) renderMessages(currentMessages, scrollToBottom = true)
         else messageListContainer?.addView(messageLoadingRow("Loading messages…"))
-        // Restore immediately without a smooth-scroll animation. A first open starts at latest.
-        if (currentMessages.length() > 0) {
-            scroll.post {
-                val maxScroll = ((scroll.getChildAt(0)?.height ?: 0) - scroll.height).coerceAtLeast(0)
-                val target = restoredPosition?.coerceAtMost(maxScroll) ?: maxScroll
-                scroll.scrollTo(0, target)
-                conversationScrollPositions[threadId] = scroll.scrollY
-            }
-        }
         val conversationFrame = FrameLayout(this)
         conversationFrame.addView(scroll, FrameLayout.LayoutParams(-1, -1))
         val oldestButton = actionButton("↑").apply {
@@ -1921,15 +1914,7 @@ class MainActivity : Activity() {
                     if (cached.length() > 0) {
                         currentMessages = mergeMessages(cached, currentMessages)
                         messageMemoryCache[threadId] = JSONArray(currentMessages.toString())
-                        renderMessages(currentMessages, scrollToBottom = restoredPosition == null)
-                        if (restoredPosition != null) {
-                            messageScroll?.post {
-                                val view = messageScroll ?: return@post
-                                val maxScroll = ((view.getChildAt(0)?.height ?: 0) - view.height).coerceAtLeast(0)
-                                view.scrollTo(0, restoredPosition.coerceAtMost(maxScroll))
-                                conversationScrollPositions[threadId] = view.scrollY
-                            }
-                        }
+                        renderMessages(currentMessages, scrollToBottom = true)
                     }
                     refreshMessages(threadId)
                 }
@@ -1983,6 +1968,7 @@ class MainActivity : Activity() {
                             gravity = Gravity.CENTER
                             setPadding(dp(8), dp(24), dp(8), dp(24))
                         })
+                        messageScroll?.visibility = View.VISIBLE
                     } else renderMessages(currentMessages, scrollToBottom = wasAtBottom)
                     onComplete?.invoke()
                 }
@@ -1993,6 +1979,7 @@ class MainActivity : Activity() {
                         messageListContainer?.removeAllViews()
                         messageListContainer?.addView(label("Could not load messages. Tap to retry.", 13, muted, false)
                             .apply { setPadding(dp(8), dp(20), dp(8), dp(20)); setOnClickListener { refreshMessages(threadId) } })
+                        messageScroll?.visibility = View.VISIBLE
                         toast("Could not load messages: ${safeMessage(error)}")
                     }
                 }
@@ -2576,6 +2563,26 @@ class MainActivity : Activity() {
             attachMessageLongPress(bubble)
             row.addView(bubble, LinearLayout.LayoutParams(if (singleEmoji) -2 else (resources.displayMetrics.widthPixels * 0.76f).toInt(), -2))
             container.addView(row)
+        }
+        val scrollView = messageScroll
+        if (scrollToBottom && scrollView != null) {
+            val observer = scrollView.viewTreeObserver
+            if (observer.isAlive) {
+                observer.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+                    override fun onPreDraw(): Boolean {
+                        if (scrollView.viewTreeObserver.isAlive) {
+                            scrollView.viewTreeObserver.removeOnPreDrawListener(this)
+                        }
+                        val maxScroll = ((scrollView.getChildAt(0)?.height ?: 0) - scrollView.height).coerceAtLeast(0)
+                        scrollView.scrollTo(0, maxScroll)
+                        conversationScrollPositions[selectedThreadId] = scrollView.scrollY
+                        scrollView.visibility = View.VISIBLE
+                        return true
+                    }
+                })
+            } else {
+                scrollView.visibility = View.VISIBLE
+            }
         }
         messageScroll?.post {
             if (scrollToBottom) {
