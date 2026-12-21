@@ -306,6 +306,7 @@ class MainActivity : Activity() {
     }
 
     override fun onStop() {
+        saveConversationPosition()
         foreground = false
         if (sessionUserId.isNotBlank()) {
             polling = false
@@ -1285,6 +1286,7 @@ class MainActivity : Activity() {
     }
 
     private fun showChats(folder: String = "INBOX") {
+        saveConversationPosition()
         currentScreen = "chats"
         currentFolder = folder
         selectedThreadId = ""
@@ -1633,10 +1635,19 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun saveConversationPosition() {
+        if (currentScreen != "conversation" || selectedThreadId.isBlank()) return
+        val position = messageScroll?.scrollY ?: return
+        conversationScrollPositions[selectedThreadId] = position
+        getSharedPreferences("omega_conversation_state", Context.MODE_PRIVATE)
+            .edit().putInt("scroll_$selectedThreadId", position).apply()
+    }
+
     private fun openConversation(threadId: String, title: String) {
-        if (currentScreen == "conversation" && selectedThreadId.isNotBlank()) {
-            messageScroll?.let { conversationScrollPositions[selectedThreadId] = it.scrollY }
-        }
+        saveConversationPosition()
+        val restoredPosition = conversationScrollPositions[threadId]
+            ?: getSharedPreferences("omega_conversation_state", Context.MODE_PRIVATE)
+                .getInt("scroll_$threadId", -1).takeIf { it >= 0 }
         val inMemorySnapshot = messageMemoryCache[threadId]?.let { JSONArray(it.toString()) }
         currentScreen = "conversation"
         selectedThreadId = threadId
@@ -1779,9 +1790,8 @@ class MainActivity : Activity() {
         messageScroll = scroll
         // Restore the previous reading position; only a first-time conversation opens at the latest message.
         if (currentMessages.length() > 0) {
-            val savedPosition = conversationScrollPositions[threadId]
             scroll.post {
-                if (savedPosition != null) scroll.scrollTo(0, savedPosition.coerceAtMost(
+                if (restoredPosition != null) scroll.scrollTo(0, restoredPosition.coerceAtMost(
                     (scroll.getChildAt(0)?.height ?: 0).minus(scroll.height).coerceAtLeast(0)
                 )) else scroll.fullScroll(View.FOCUS_DOWN)
             }
@@ -2270,7 +2280,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun renderMessages(messages: JSONArray, scrollToBottom: Boolean = true) {
+    private fun renderMessages(messages: JSONArray, scrollToBottom: Boolean = false) {
         val previousScrollY = messageScroll?.scrollY ?: conversationScrollPositions[selectedThreadId] ?: 0
         currentMessages = messages
         if (selectedThreadId.isNotBlank()) {
