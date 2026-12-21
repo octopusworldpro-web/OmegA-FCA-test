@@ -176,7 +176,7 @@ class MainActivity : Activity() {
                                     } else {
                                         val accountId = sessionUserId
                                         io.execute {
-                                            try { UnsendMessageCache.persist(this, accountId, eventThread, event) }
+                                            try { UnsendMessageCache.persist(this@MainActivity, accountId, eventThread, event) }
                                             catch (error: Exception) {
                                                 android.util.Log.w("OmegAMessages", "Background unsend cache update failed", error)
                                             }
@@ -2552,7 +2552,8 @@ class MainActivity : Activity() {
                 if (viewOnce) {
                     bubble.addView(label("◉  View once · Open in browser", 13, if (mine) Color.WHITE else blue, true).apply {
                         setPadding(dp(8), dp(12), dp(8), dp(12))
-                        if (url.isNotBlank()) setOnClickListener { openExternalInChrome(url) }
+                        isClickable = true
+                        setOnClickListener { openViewOnceMedia(message, a, url) }
                     })
                     continue
                 }
@@ -3372,6 +3373,47 @@ class MainActivity : Activity() {
         options.add(Triple("▣", "Save message + download media", { saveMessageLocally(message); downloadMessageAttachments(message) }))
         options.add(Triple("⬇", "Save Evidence", { saveMessageEvidence(message) }))
         showMessengerSheet("Message", options)
+    }
+
+    private fun openViewOnceMedia(message: JSONObject, attachmentIndex: Int, cachedUrl: String) {
+        if (cachedUrl.startsWith("https://", true)) {
+            openExternalInChrome(cachedUrl)
+            return
+        }
+        val messageId = message.optString("messageID").ifBlank { message.optString("messageId") }
+        if (messageId.isBlank() || selectedThreadId.isBlank()) {
+            toast("View-once media link is no longer available.")
+            return
+        }
+        val threadId = selectedThreadId
+        toast("Opening view-once media…")
+        io.execute {
+            try {
+                val result = FcaBridgeClient.call(
+                    "messageAction",
+                    JSONObject().put("action", "get").put("messageId", messageId).put("threadId", threadId),
+                    30000
+                )
+                val fresh = result.optJSONObject("message") ?: result
+                val attachments = fresh.optJSONArray("attachments") ?: JSONArray()
+                val attachment = attachments.optJSONObject(attachmentIndex)
+                    ?: attachments.optJSONObject(0)
+                val keys = listOf("url", "playableUrl", "downloadUrl", "sourceUrl", "previewUrl", "largePreviewUrl")
+                val url = attachment?.let { item ->
+                    keys.asSequence().map { item.optString(it) }
+                        .firstOrNull { it.startsWith("https://", true) }.orEmpty()
+                }.orEmpty()
+                handler.post {
+                    if (selectedThreadId != threadId) return@post
+                    if (url.isNotBlank()) openExternalInChrome(url)
+                    else toast("Facebook no longer provides an available view-once link.")
+                }
+            } catch (error: Exception) {
+                handler.post {
+                    if (selectedThreadId == threadId) toast("Could not open view-once media: ${safeMessage(error)}")
+                }
+            }
+        }
     }
 
     private fun isViewOnceMessage(message: JSONObject): Boolean {
