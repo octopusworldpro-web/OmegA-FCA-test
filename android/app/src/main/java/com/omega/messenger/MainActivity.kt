@@ -74,6 +74,7 @@ class MainActivity : Activity() {
     private val threadRefreshInFlight = AtomicBoolean(false)
     private val threadRefreshCallbacks = mutableListOf<() -> Unit>()
     private val sessionRestoreStarted = AtomicBoolean(false)
+    private var stableExpiryTask: Runnable? = null
 
     private lateinit var root: LinearLayout
     private lateinit var runtimeStatus: TextView
@@ -232,17 +233,7 @@ class MainActivity : Activity() {
         createNotificationChannel()
         requestNotificationPermissionIfNeeded()
 
-        NodeRuntime.start(this) { status ->
-            runtimeStatus.text = status
-            if (status.contains("FCA bridge connected")) restoreOrShowLogin()
-            else if (status.contains("failed", ignoreCase = true) ||
-                status.contains("missing", ignoreCase = true) ||
-                status.contains("unavailable", ignoreCase = true) ||
-                status.contains("did not report ready", ignoreCase = true) ||
-                status.contains("exited", ignoreCase = true)) {
-                showRuntimeError(status)
-            }
-        }
+        verifyStableReleaseBeforeStart()
     }
 
     @Deprecated("Use system back navigation")
@@ -253,6 +244,7 @@ class MainActivity : Activity() {
     private fun handleBackNavigation() {
         when {
             selectionMode -> exitSelectionMode()
+            currentScreen == "stable-locked" -> showStableLockedScreen()
             currentScreen == "in-app-browser" -> {
                 val browser = inAppWebView
                 if (browser?.canGoBack() == true) browser.goBack()
@@ -369,6 +361,146 @@ class MainActivity : Activity() {
         })
     }
 
+    private fun startMessengerRuntime() {
+        NodeRuntime.start(this) { status ->
+            runtimeStatus.text = status
+            if (status.contains("FCA bridge connected")) restoreOrShowLogin()
+            else if (status.contains("failed", ignoreCase = true) ||
+                status.contains("missing", ignoreCase = true) ||
+                status.contains("unavailable", ignoreCase = true) ||
+                status.contains("did not report ready", ignoreCase = true) ||
+                status.contains("exited", ignoreCase = true)) {
+                showRuntimeError(status)
+            }
+        }
+    }
+
+    private fun verifyStableReleaseBeforeStart() {
+        val info = try { packageManager.getPackageInfo(packageName, 0) } catch (_: Exception) { null }
+        val installedName = info?.versionName.orEmpty()
+        // Beta builds are explicitly exempt from Stable expiry enforcement.
+        if (installedName.contains("beta", ignoreCase = true)) {
+            startMessengerRuntime()
+            return
+        }
+        val installedCode = if (Build.VERSION.SDK_INT >= 28) info?.longVersionCode ?: 0L
+            else {
+                @Suppress("DEPRECATION")
+                info?.versionCode?.toLong() ?: 0L
+            }
+        io.execute {
+            try {
+                val latest = MessengerUpdates.latest("stable")
+                val expired = latest.versionCode > installedCode &&
+                    latest.serverNowMillis >= latest.publishedAtMillis + 72L * 60L * 60L * 1000L
+                getSharedPreferences("omega_updates", Context.MODE_PRIVATE).edit()
+                    .putBoolean("stable_locked", expired)
+                    .putLong("stable_latest_code", latest.versionCode)
+                    .putLong("stable_release_published_at", latest.publishedAtMillis)
+                    .putLong("stable_server_now", latest.serverNowMillis)
+                    .putLong("stable_checked_elapsed", android.os.SystemClock.elapsedRealtime())
+                    .apply()
+                handler.post {
+                    if (expired) showStableLockedScreen()
+                    else {
+                        scheduleStableExpiry(latest, installedCode)
+                        startMessengerRuntime()
+                    }
+                }
+            } catch (error: Exception) {
+                val locked = getSharedPreferences("omega_updates", Context.MODE_PRIVATE)
+                    .getBoolean("stable_locked", false)
+                handler.post {
+                    if (locked) showStableLockedScreen()
+                    else {
+                        android.util.Log.w("OmegAUpdates", "Stable expiry check unavailable; continuing with cached state", error)
+                        startMessengerRuntime()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun scheduleStableExpiry(release: MessengerRelease, installedCode: Long) {
+        stableExpiryTask?.let { handler.removeCallbacks(it) }
+        if (release.versionCode <= installedCode) return
+        val delay = (release.publishedAtMillis + 72L * 60L * 60L * 1000L - release.serverNowMillis).coerceAtLeast(0L)
+        val task = Runnable {
+            getSharedPreferences("omega_updates", Context.MODE_PRIVATE).edit()
+                .putBoolean("stable_locked", true).apply()
+            showStableLockedScreen()
+        }
+        stableExpiryTask = task
+        handler.postDelayed(task, delay)
+    }
+
+    private fun showStableLockedScreen() {
+        currentScreen = "stable-locked"
+        polling = false
+        handler.removeCallbacks(eventPoll)
+        root.animate().cancel()
+        root.removeAllViews()
+        root.setBackgroundColor(page)
+        root.addView(header("OmegA Messenger", null))
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(26), dp(30), dp(26), dp(30))
+        }
+        content.addView(label("Update required", 25, ink, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(12))
+        })
+        content.addView(label(
+            "This Stable version has passed its 3-day update period. Update OmegA Messenger to continue using Messenger.",
+            14, muted, false
+        ).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(22))
+        })
+        val update = actionButton("Check Stable Update")
+        content.addView(update, LinearLayout.LayoutParams(-1, dp(50)))
+        update.setOnClickListener { checkStableUpdate(update) }
+        content.addView(label("Your messages and saved data on this device are not deleted by this lock.", 12, muted, false).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(16), 0, 0)
+        })
+        root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
+    }
+
+    private fun checkStableUpdate(button: Button) {
+        button.isEnabled = false
+        button.text = "Checking…"
+        io.execute {
+            try {
+                val release = MessengerUpdates.latest("stable")
+                val installed = if (Build.VERSION.SDK_INT >= 28) packageManager.getPackageInfo(packageName, 0).longVersionCode
+                    else {
+                        @Suppress("DEPRECATION")
+                        packageManager.getPackageInfo(packageName, 0).versionCode.toLong()
+                    }
+                handler.post {
+                    button.isEnabled = true
+                    button.text = "Check Stable Update"
+                    if (release.versionCode <= installed) {
+                        toast("No newer Stable update is available yet.")
+                    } else {
+                        dialogBuilder().setTitle("OmegA Messenger " + release.versionName)
+                            .setMessage("Install the latest Stable release to unlock Messenger.\n\n" + release.notes)
+                            .setNegativeButton("Later", null)
+                            .setPositiveButton("Download") { _, _ -> downloadMessengerUpdate(release) }
+                            .show()
+                    }
+                }
+            } catch (error: Exception) {
+                handler.post {
+                    button.isEnabled = true
+                    button.text = "Check Stable Update"
+                    toast("Stable update check failed: " + safeMessage(error))
+                }
+            }
+        }
+    }
     private fun restoreOrShowLogin() {
         if (!sessionRestoreStarted.compareAndSet(false, true)) return
         io.execute {
