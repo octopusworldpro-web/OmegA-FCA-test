@@ -5297,7 +5297,7 @@ class MainActivity : Activity() {
     }
 
     private fun safeMessage(error: Exception): String =
-        (error.message ?: "Unexpected error").replace(Regex("[\\r\\n]+"), " ").take(300)
+        (error.message ?: "Unexpected error").replace(Regex("[\\r\\n]+"), " ").replace(Regex("(?i)FCA"), "messaging service").take(300)
 
     private fun toast(message: String) {
         Toast.makeText(this, message, Toast.LENGTH_LONG).show()
