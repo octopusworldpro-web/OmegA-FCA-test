@@ -399,6 +399,8 @@ class MainActivity : Activity() {
                     .putLong("stable_release_published_at", latest.publishedAtMillis)
                     .putLong("stable_server_now", latest.serverNowMillis)
                     .putLong("stable_checked_elapsed", android.os.SystemClock.elapsedRealtime())
+                    .putLong("stable_checked_wall", System.currentTimeMillis())
+                    .putLong("stable_expiry_at", if (latest.versionCode > installedCode) latest.publishedAtMillis + 72L * 60L * 60L * 1000L else 0L)
                     .apply()
                 handler.post {
                     if (expired) showStableLockedScreen()
@@ -408,10 +410,26 @@ class MainActivity : Activity() {
                     }
                 }
             } catch (error: Exception) {
-                val locked = getSharedPreferences("omega_updates", Context.MODE_PRIVATE)
-                    .getBoolean("stable_locked", false)
+                val prefs = getSharedPreferences("omega_updates", Context.MODE_PRIVATE)
+                val cachedLatestCode = prefs.getLong("stable_latest_code", 0L)
+                val cachedDeadline = prefs.getLong("stable_expiry_at", 0L)
+                val cachedServerNow = prefs.getLong("stable_server_now", 0L)
+                val cachedElapsed = prefs.getLong("stable_checked_elapsed", -1L)
+                val cachedWall = prefs.getLong("stable_checked_wall", 0L)
+                val estimatedNow = if (cachedElapsed >= 0L && android.os.SystemClock.elapsedRealtime() >= cachedElapsed) {
+                    cachedServerNow + (android.os.SystemClock.elapsedRealtime() - cachedElapsed)
+                } else {
+                    System.currentTimeMillis().coerceAtLeast(cachedWall)
+                }
+                val locked = prefs.getBoolean("stable_locked", false) ||
+                    (cachedLatestCode > installedCode && cachedDeadline > 0L && estimatedNow >= cachedDeadline)
+                if (cachedLatestCode <= installedCode && cachedLatestCode > 0L) {
+                    prefs.edit().putBoolean("stable_locked", false).apply()
+                } else if (locked) {
+                    prefs.edit().putBoolean("stable_locked", true).apply()
+                }
                 handler.post {
-                    if (locked) showStableLockedScreen()
+                    if (locked && cachedLatestCode > installedCode) showStableLockedScreen()
                     else {
                         android.util.Log.w("OmegAUpdates", "Stable expiry check unavailable; continuing with cached state", error)
                         startMessengerRuntime()
@@ -438,6 +456,7 @@ class MainActivity : Activity() {
         currentScreen = "stable-locked"
         polling = false
         handler.removeCallbacks(eventPoll)
+        try { stopService(Intent(this, BackgroundMessagingService::class.java)) } catch (_: Exception) { }
         root.animate().cancel()
         root.removeAllViews()
         root.setBackgroundColor(page)
