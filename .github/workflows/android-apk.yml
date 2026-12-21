@@ -178,6 +178,36 @@ jobs:
             Automated OmegA Messenger beta build.
           files: ${{ steps.version.outputs.apk_dir }}/omega-messenger-beta.apk
 
+      - name: Publish Beta update manifest
+        if: steps.version.outputs.channel == 'beta'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
+          RELEASE_TAG: beta-${{ steps.version.outputs.version_name }}
+          MANIFEST_PATH: latest-beta.json
+          CHANNEL: beta
+          APK_ASSET: omega-messenger-beta.apk
+        shell: bash
+        run: |
+          set -euo pipefail
+          RELEASE_JSON="$(gh api "repos/nirzon-islam/OmegA-Messenger-Releases/releases/tags/$RELEASE_TAG")"
+          MANIFEST="$(jq -ce --arg channel "$CHANNEL" --arg asset "$APK_ASSET" '
+            {
+              channel: $channel,
+              versionName: (.tag_name | sub("^beta-"; "")),
+              versionCode: ((.body | capture("OOMEGA_VERSION_CODE: (?<code>[0-9]+)").code) | tonumber),
+              notes: (.body // ""),
+              apkUrl: ([.assets[] | select(.name == $asset) | .browser_download_url][0] // ""),
+              publishedAtMillis: ((.published_at | fromdateiso8601) * 1000),
+              tagName: .tag_name,
+              releaseUrl: .html_url
+            } | select(.versionCode > 0 and .apkUrl != "" and .publishedAtMillis > 0)
+          ' <<< "$RELEASE_JSON")"
+          CONTENT="$(printf '%s' "$MANIFEST" | base64 -w0)"
+          FILE_SHA="$(gh api "repos/nirzon-islam/OmegA-Messenger-Releases/contents/$MANIFEST_PATH?ref=main" --jq .sha 2>/dev/null || true)"
+          ARGS=(-f message="Publish $CHANNEL update manifest for $RELEASE_TAG" -f content="$CONTENT" -f branch=main)
+          if [ -n "$FILE_SHA" ]; then ARGS+=(-f sha="$FILE_SHA"); fi
+          gh api --method PUT "repos/nirzon-islam/OmegA-Messenger-Releases/contents/$MANIFEST_PATH" "${ARGS[@]}"
+
       - name: Publish stable GitHub Release
         if: steps.version.outputs.channel == 'stable'
         uses: softprops/action-gh-release@v2
@@ -193,5 +223,35 @@ jobs:
 
             Automated OmegA Messenger stable build.
           files: ${{ steps.version.outputs.apk_dir }}/*.apk
+
+      - name: Publish Stable update manifest
+        if: steps.version.outputs.channel == 'stable'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
+          RELEASE_TAG: v${{ steps.version.outputs.version_name }}
+          MANIFEST_PATH: latest-stable.json
+          CHANNEL: stable
+          APK_ASSET: omega-messenger-stable.apk
+        shell: bash
+        run: |
+          set -euo pipefail
+          RELEASE_JSON="$(gh api "repos/nirzon-islam/OmegA-Messenger-Releases/releases/tags/$RELEASE_TAG")"
+          MANIFEST="$(jq -ce --arg channel "$CHANNEL" --arg asset "$APK_ASSET" '
+            {
+              channel: $channel,
+              versionName: (.tag_name | sub("^v"; "")),
+              versionCode: ((.body | capture("OOMEGA_VERSION_CODE: (?<code>[0-9]+)").code) | tonumber),
+              notes: (.body // ""),
+              apkUrl: ([.assets[] | select(.name == $asset) | .browser_download_url][0] // ""),
+              publishedAtMillis: ((.published_at | fromdateiso8601) * 1000),
+              tagName: .tag_name,
+              releaseUrl: .html_url
+            } | select(.versionCode > 0 and .apkUrl != "" and .publishedAtMillis > 0)
+          ' <<< "$RELEASE_JSON")"
+          CONTENT="$(printf '%s' "$MANIFEST" | base64 -w0)"
+          FILE_SHA="$(gh api "repos/nirzon-islam/OmegA-Messenger-Releases/contents/$MANIFEST_PATH?ref=main" --jq .sha 2>/dev/null || true)"
+          ARGS=(-f message="Publish $CHANNEL update manifest for $RELEASE_TAG" -f content="$CONTENT" -f branch=main)
+          if [ -n "$FILE_SHA" ]; then ARGS+=(-f sha="$FILE_SHA"); fi
+          gh api --method PUT "repos/nirzon-islam/OmegA-Messenger-Releases/contents/$MANIFEST_PATH" "${ARGS[@]}"
 
 
