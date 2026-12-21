@@ -4274,8 +4274,13 @@ class MainActivity : Activity() {
         latestEventId = 0L
         notificationEvents.clear()
         getSharedPreferences("omega_session", Context.MODE_PRIVATE).edit().remove("facebook_session_invalid").apply()
+
+        // Switch the visible Activity to the login screen immediately. Runtime shutdown
+        // and WebView cookie cleanup are asynchronous and must never hold the UI on the
+        // previous screen or make the app appear to close when MQTT shutdown is slow.
+        showLogin(reason)
         io.execute {
-            try { FcaBridgeClient.call("logout") } catch (_: Exception) { }
+            try { FcaBridgeClient.call("logout", JSONObject(), 5_000) } catch (_: Exception) { }
             if (!preserveLocalData) {
                 try { ThreadCache.clear(this, oldUserId) } catch (_: Exception) { }
                 try { MessageCache.clear(this, oldUserId) } catch (_: Exception) { }
@@ -4303,7 +4308,6 @@ class MainActivity : Activity() {
                     }
                     inAppWebView = null
                     (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancelAll()
-                    showLogin(reason)
                 }
             }
         }
