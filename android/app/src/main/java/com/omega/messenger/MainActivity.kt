@@ -3957,14 +3957,23 @@ class MainActivity : Activity() {
             val downloadId = MessengerUpdates.enqueueDownload(this, release)
             getSharedPreferences("omega_updates", Context.MODE_PRIVATE).edit()
                 .putLong("pending_download_id", downloadId).apply()
-            toast("Download started. Progress is shown in notifications.")
-            monitorMessengerDownload(downloadId)
+            val progressDialog = android.app.ProgressDialog(this).apply {
+                setTitle("Downloading OmegA Messenger")
+                setMessage("Preparing download…")
+                setProgressStyle(android.app.ProgressDialog.STYLE_HORIZONTAL)
+                max = 10000
+                progress = 0
+                setCancelable(false)
+                setButton(android.app.DialogInterface.BUTTON_NEGATIVE, "Hide") { dialog, _ -> dialog.dismiss() }
+                show()
+            }
+            monitorMessengerDownload(downloadId, progressDialog)
         } catch (error: Exception) {
             toast("Could not start download: ${safeMessage(error)}")
         }
     }
 
-    private fun monitorMessengerDownload(downloadId: Long) {
+    private fun monitorMessengerDownload(downloadId: Long, progressDialog: android.app.ProgressDialog) {
         val manager = getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
         val query = android.app.DownloadManager.Query().setFilterById(downloadId)
         val task = object : Runnable {
@@ -3972,13 +3981,24 @@ class MainActivity : Activity() {
                 val cursor = manager.query(query) ?: return
                 cursor.use {
                     if (!it.moveToFirst()) return
-                    when (it.getInt(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS))) {
+                    val status = it.getInt(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS))
+                    val downloaded = it.getLong(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                    val total = it.getLong(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                    if (total > 0L) {
+                        progressDialog.progress = ((downloaded * 10000L) / total).toInt().coerceIn(0, 10000)
+                        progressDialog.setMessage("${formatUpdateBytes(downloaded)} / ${formatUpdateBytes(total)}  ·  ${(downloaded * 100L / total).toInt()}%")
+                    } else {
+                        progressDialog.setMessage("${formatUpdateBytes(downloaded)} downloaded")
+                    }
+                    when (status) {
                         android.app.DownloadManager.STATUS_SUCCESSFUL -> {
+                            progressDialog.dismiss()
                             getSharedPreferences("omega_updates", Context.MODE_PRIVATE).edit()
                                 .remove("pending_download_id").apply()
                             installDownloadedMessengerUpdate(downloadId)
                         }
                         android.app.DownloadManager.STATUS_FAILED -> {
+                            progressDialog.dismiss()
                             getSharedPreferences("omega_updates", Context.MODE_PRIVATE).edit()
                                 .remove("pending_download_id").apply()
                             val reason = it.getInt(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_REASON))
@@ -3990,6 +4010,15 @@ class MainActivity : Activity() {
             }
         }
         handler.post(task)
+    }
+
+    private fun formatUpdateBytes(bytes: Long): String {
+        if (bytes < 1024L) return "$bytes B"
+        val kb = bytes / 1024.0
+        if (kb < 1024.0) return String.format(java.util.Locale.US, "%.1f KB", kb)
+        val mb = kb / 1024.0
+        if (mb < 1024.0) return String.format(java.util.Locale.US, "%.1f MB", mb)
+        return String.format(java.util.Locale.US, "%.2f GB", mb / 1024.0)
     }
 
     private fun installDownloadedMessengerUpdate(downloadId: Long) {
