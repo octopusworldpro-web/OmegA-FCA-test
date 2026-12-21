@@ -3852,6 +3852,40 @@ class MainActivity : Activity() {
             })
         }
         settingsContent.addView(themeChoices)
+        settingsContent.addView(label("App Updates", 18, ink, true).apply {
+            setPadding(dp(18), dp(10), dp(18), dp(8))
+        })
+        val updateChannel = getSharedPreferences("omega_updates", Context.MODE_PRIVATE)
+            .getString("channel", "stable") ?: "stable"
+        val updateChannelRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(14), dp(2), dp(14), dp(8))
+        }
+        listOf("stable" to "Stable", "beta" to "Beta").forEach { (channel, title) ->
+            val choice = Button(this).apply {
+                text = title
+                isAllCaps = false
+                setTextColor(Color.WHITE)
+                background = rounded(if (updateChannel == channel) blue else surface, 22)
+                setOnClickListener {
+                    getSharedPreferences("omega_updates", Context.MODE_PRIVATE).edit()
+                        .putString("channel", channel).apply()
+                    showSettings()
+                }
+            }
+            updateChannelRow.addView(choice, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                setMargins(dp(4), 0, dp(4), 0)
+            })
+        }
+        settingsContent.addView(updateChannelRow)
+        val updateButton = actionButton("Check for Updates")
+        settingsContent.addView(updateButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
+            setMargins(dp(18), dp(2), dp(18), dp(8))
+        })
+        updateButton.setOnClickListener { checkForMessengerUpdate(updateButton) }
+        settingsContent.addView(label("Channel: ${if (updateChannel == "beta") "Beta" else "Stable"} · Updates are downloaded from the official OmegA release repository.", 12, muted, false).apply {
+            setPadding(dp(18), dp(0), dp(18), dp(12))
+        })
         settingsContent.addView(label("Facebook", 18, ink, true).apply {
             setPadding(dp(18), dp(8), dp(18), dp(8))
         })
@@ -3877,6 +3911,122 @@ class MainActivity : Activity() {
         })
         logoutButton.setOnClickListener { logout() }
         root.addView(bottomBar())
+    }
+
+    private fun checkForMessengerUpdate(button: Button) {
+        val channel = getSharedPreferences("omega_updates", Context.MODE_PRIVATE)
+            .getString("channel", "stable") ?: "stable"
+        button.isEnabled = false
+        button.text = "Checking…"
+        io.execute {
+            try {
+                val release = MessengerUpdates.latest(channel)
+                val installed = if (Build.VERSION.SDK_INT >= 28) {
+                    packageManager.getPackageInfo(packageName, 0).longVersionCode
+                } else {
+                    @Suppress("DEPRECATION")
+                    packageManager.getPackageInfo(packageName, 0).versionCode.toLong()
+                }
+                handler.post {
+                    button.isEnabled = true
+                    button.text = "Check for Updates"
+                    if (release.versionCode <= installed) {
+                        toast("You're using the latest ${channel} version.")
+                    } else {
+                        val notes = release.notes.ifBlank { "No release notes provided." }
+                        dialogBuilder()
+                            .setTitle("OmegA Messenger ${release.versionName}")
+                            .setMessage("A new ${channel} update is available.\\n\\n$notes")
+                            .setNegativeButton("Later", null)
+                            .setPositiveButton("Download") { _, _ -> downloadMessengerUpdate(release) }
+                            .show()
+                    }
+                }
+            } catch (error: Exception) {
+                handler.post {
+                    button.isEnabled = true
+                    button.text = "Check for Updates"
+                    toast("Update check failed: ${safeMessage(error)}")
+                }
+            }
+        }
+    }
+
+    private fun downloadMessengerUpdate(release: MessengerRelease) {
+        try {
+            val downloadId = MessengerUpdates.enqueueDownload(this, release)
+            getSharedPreferences("omega_updates", Context.MODE_PRIVATE).edit()
+                .putLong("pending_download_id", downloadId).apply()
+            toast("Download started. Progress is shown in notifications.")
+            monitorMessengerDownload(downloadId)
+        } catch (error: Exception) {
+            toast("Could not start download: ${safeMessage(error)}")
+        }
+    }
+
+    private fun monitorMessengerDownload(downloadId: Long) {
+        val manager = getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+        val query = android.app.DownloadManager.Query().setFilterById(downloadId)
+        val task = object : Runnable {
+            override fun run() {
+                val cursor = manager.query(query) ?: return
+                cursor.use {
+                    if (!it.moveToFirst()) return
+                    when (it.getInt(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS))) {
+                        android.app.DownloadManager.STATUS_SUCCESSFUL -> {
+                            getSharedPreferences("omega_updates", Context.MODE_PRIVATE).edit()
+                                .remove("pending_download_id").apply()
+                            installDownloadedMessengerUpdate(downloadId)
+                        }
+                        android.app.DownloadManager.STATUS_FAILED -> {
+                            getSharedPreferences("omega_updates", Context.MODE_PRIVATE).edit()
+                                .remove("pending_download_id").apply()
+                            val reason = it.getInt(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_REASON))
+                            toast("Update download failed (code $reason).")
+                        }
+                        else -> handler.postDelayed(this, 900)
+                    }
+                }
+            }
+        }
+        handler.post(task)
+    }
+
+    private fun installDownloadedMessengerUpdate(downloadId: Long) {
+        if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+            getSharedPreferences("omega_updates", Context.MODE_PRIVATE).edit()
+                .putLong("install_download_id", downloadId).apply()
+            toast("Allow OmegA Messenger to install updates, then return to the app.")
+            startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:$packageName")))
+            return
+        }
+        val manager = getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+        val apkUri = manager.getUriForDownloadedFile(downloadId)
+        if (apkUri == null) {
+            toast("Downloaded APK could not be opened.")
+            return
+        }
+        val installIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(apkUri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        try {
+            startActivity(installIntent)
+        } catch (error: Exception) {
+            toast("Could not open Android installer: ${safeMessage(error)}")
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val prefs = getSharedPreferences("omega_updates", Context.MODE_PRIVATE)
+        val pending = prefs.getLong("install_download_id", -1L)
+        if (pending >= 0L && (Build.VERSION.SDK_INT < 26 || packageManager.canRequestPackageInstalls())) {
+            prefs.edit().remove("install_download_id").apply()
+            handler.post { installDownloadedMessengerUpdate(pending) }
+        }
     }
 
     private fun dialogBuilder(): android.app.AlertDialog.Builder {
