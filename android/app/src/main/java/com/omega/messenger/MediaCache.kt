@@ -47,11 +47,12 @@ object MediaCache {
         val atomic = AtomicFile(target)
         var stream: java.io.FileOutputStream? = null
         try {
-            stream = atomic.startWrite()
-            if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
+            val output = atomic.startWrite()
+            stream = output
+            if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) {
                 throw java.io.IOException("Could not encode cached image")
             }
-            atomic.finishWrite(stream)
+            atomic.finishWrite(output)
             stream = null
             trim(directory, target)
         } catch (error: Exception) {
