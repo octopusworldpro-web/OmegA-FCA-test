@@ -3957,6 +3957,7 @@ class MainActivity : Activity() {
                     WebStorage.getInstance().deleteAllData()
                     loginWebView?.let { view ->
                         view.stopLoading()
+                        (view.parent as? ViewGroup)?.removeView(view)
                         view.clearHistory()
                         view.clearCache(true)
                         view.destroy()
@@ -3964,6 +3965,7 @@ class MainActivity : Activity() {
                     loginWebView = null
                     inAppWebView?.let { view ->
                         view.stopLoading()
+                        (view.parent as? ViewGroup)?.removeView(view)
                         view.clearHistory()
                         view.clearCache(true)
                         view.destroy()
