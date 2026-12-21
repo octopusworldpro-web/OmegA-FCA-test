@@ -2437,8 +2437,7 @@ class MainActivity : Activity() {
             val deletedText = if (message.optBoolean("isUnsent", false)) "This message was unsent" else "This message was deleted"
             val viewOnceMessage = !deleted && isViewOnceMessage(message)
             val body = if (deleted) deletedText else message.optString("body").takeIf { it != "null" }.orEmpty()
-            val unavailablePlaceholder = body.equals("Message unavailable", true) ||
-                message.optString("snippet").trim().equals("Message unavailable", true)
+            val unavailablePlaceholder = isUnavailableMessage(message)
             val text = if (deleted) deletedText else if (viewOnceMessage && unavailablePlaceholder) "View once message"
                 else if (body.isNotBlank()) body
                 else if (viewOnceMessage) "View once message" else message.optString("snippet").takeIf { it != "null" }.orEmpty()
@@ -3426,6 +3425,56 @@ class MainActivity : Activity() {
         showMessengerSheet("Message", options)
     }
 
+    private fun isUnavailableMessage(message: JSONObject): Boolean {
+        fun inspect(value: Any?, depth: Int = 0): Boolean {
+            if (depth > 7) return false
+            return when (value) {
+                is JSONObject -> {
+                    if (value.optString("body").trim().equals("Message unavailable", true) ||
+                        value.optString("snippet").trim().equals("Message unavailable", true)) return true
+                    val keys = value.keys()
+                    while (keys.hasNext()) if (inspect(value.opt(keys.next()), depth + 1)) return true
+                    false
+                }
+                is JSONArray -> (0 until value.length()).any { inspect(value.opt(it), depth + 1) }
+                else -> false
+            }
+        }
+        return inspect(message)
+    }
+
+    private fun findViewOnceMessageId(value: Any?, depth: Int = 0): String {
+        if (depth > 7) return ""
+        return when (value) {
+            is JSONObject -> {
+                val keys = listOf(
+                    "messageID", "messageId", "message_id", "mid",
+                    "message_id_to_unsend", "targetMessageID", "targetMessageId"
+                )
+                val direct = keys.asSequence().map { value.optString(it).trim() }
+                    .firstOrNull { it.isNotBlank() && it != "null" && it != "0" }
+                if (!direct.isNullOrBlank()) direct
+                else {
+                    val iterator = value.keys()
+                    var found = ""
+                    while (iterator.hasNext() && found.isBlank()) {
+                        found = findViewOnceMessageId(value.opt(iterator.next()), depth + 1)
+                    }
+                    found
+                }
+            }
+            is JSONArray -> {
+                var found = ""
+                for (index in 0 until value.length()) {
+                    found = findViewOnceMessageId(value.opt(index), depth + 1)
+                    if (found.isNotBlank()) break
+                }
+                found
+            }
+            else -> ""
+        }
+    }
+
     private fun findViewOnceMediaUrl(value: Any?): String {
         val preferredKeys = listOf(
             "playableUrl", "downloadUrl", "sourceUrl", "url", "largePreviewUrl",
@@ -3463,10 +3512,7 @@ class MainActivity : Activity() {
             openExternalInChrome(cachedUrl)
             return
         }
-        val messageId = message.optString("messageID")
-            .ifBlank { message.optString("messageId") }
-            .ifBlank { message.optString("message_id") }
-            .ifBlank { message.optString("mid") }
+        val messageId = findViewOnceMessageId(message)
         if (messageId.isBlank() || selectedThreadId.isBlank()) {
             toast("View-once media link is no longer available.")
             return
@@ -3534,13 +3580,9 @@ class MainActivity : Activity() {
         if (inspect(message)) return true
         // Some history responses replace expired one-view payloads with this placeholder.
         // Keep it tappable so an explicit open can request fresh metadata from the session.
-        val body = message.optString("body").trim()
-        val snippet = message.optString("snippet").trim()
-        val id = message.optString("messageID")
-            .ifBlank { message.optString("messageId") }
-            .ifBlank { message.optString("message_id") }
-            .ifBlank { message.optString("mid") }
-        return (body.equals("Message unavailable", true) || snippet.equals("Message unavailable", true)) && id.isNotBlank()
+        // History/event wrappers sometimes nest the message ID and unavailable marker.
+        // Recognize those shapes too, without classifying unrelated unavailable rows as view-once.
+        return isUnavailableMessage(message) && findViewOnceMessageId(message).isNotBlank()
     }
 
     private fun showComposerEmojiPicker(anchor: View) {

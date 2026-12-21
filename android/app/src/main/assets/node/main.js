@@ -385,6 +385,25 @@ async function handle(method, payload) {
         ? [...new Set(payload.messageIds.map((id) => String(id).trim()).filter(Boolean))]
         : [];
       const threadId = String(payload.threadId || '').trim();
+      const findMessageId = (value, depth = 0) => {
+        if (!value || typeof value !== 'object' || depth > 7) return '';
+        if (Array.isArray(value)) {
+          for (const item of value) {
+            const found = findMessageId(item, depth + 1);
+            if (found) return found;
+          }
+          return '';
+        }
+        for (const key of ['messageID', 'messageId', 'message_id', 'mid', 'message_id_to_unsend', 'targetMessageID', 'targetMessageId']) {
+          const candidate = String(value[key] ?? '').trim();
+          if (candidate && candidate !== '0' && candidate !== 'null') return candidate;
+        }
+        for (const item of Object.values(value)) {
+          const found = findMessageId(item, depth + 1);
+          if (found) return found;
+        }
+        return '';
+      };
       if ((!messageId && !(action === 'delete' && messageIds.length)) || !threadId) {
         throw new Error('messageId and threadId are required');
       }
@@ -431,14 +450,12 @@ async function handle(method, payload) {
         }
         // The direct message query can omit ephemeral attachment metadata. Reconcile
         // against canonical thread history on this explicit user-open request only.
-        if (!message || !hasMediaUrl(message.attachments)) {
+        if (!message || !hasMediaUrl(message)) {
           try {
             if (typeof api.getThreadHistory === 'function') {
               const history = await api.getThreadHistory(threadId, 100, null);
               const rows = Array.isArray(history) ? history : [];
-              const match = rows.find((item) =>
-                String(item && (item.messageID || item.messageId || item.message_id || item.mid) || '') === messageId
-              );
+              const match = rows.find((item) => findMessageId(item) === messageId);
               if (match && (!message || hasMediaUrl(match))) message = match;
             }
           } catch (historyError) {
