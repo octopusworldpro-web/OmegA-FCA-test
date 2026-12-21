@@ -277,6 +277,9 @@ async function handle(method, payload) {
     }
 
     case 'send': {
+      if (payload.userInitiated !== true) {
+        throw new Error('Message sending requires an explicit user action');
+      }
       const api = requireContext().api;
       const threadId = String(payload.threadId || '').trim();
       if (!threadId) throw new Error('threadId is required');
