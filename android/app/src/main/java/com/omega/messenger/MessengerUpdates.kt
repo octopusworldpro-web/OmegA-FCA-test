@@ -14,7 +14,9 @@ internal data class MessengerRelease(
     val versionCode: Long,
     val notes: String,
     val apkUrl: String,
-    val channel: String
+    val channel: String,
+    val publishedAtMillis: Long,
+    val serverNowMillis: Long
 )
 
 internal object MessengerUpdates {
@@ -23,12 +25,11 @@ internal object MessengerUpdates {
     private const val API = "https://api.github.com/repos/$OWNER/$REPO"
 
     fun latest(channel: String): MessengerRelease {
-        val releases = if (channel == "beta") {
-            getJson("$API/releases?per_page=30") as? JSONArray
-                ?: throw IllegalStateException("GitHub returned an invalid release list")
-        } else {
-            JSONArray().put(getJson("$API/releases/latest"))
-        }
+        val response = if (channel == "beta") getJson("$API/releases?per_page=30") else getJson("$API/releases/latest")
+        val releases = if (channel == "beta") response.payload as? JSONArray
+            ?: throw IllegalStateException("GitHub returned an invalid release list")
+        else JSONArray().put(response.payload as? JSONObject
+            ?: throw IllegalStateException("GitHub returned an invalid release"))
         val wanted = if (channel == "beta") "beta-" else "v"
         for (i in 0 until releases.length()) {
             val release = releases.optJSONObject(i) ?: continue
@@ -50,7 +51,10 @@ internal object MessengerUpdates {
                     versionCode = code,
                     notes = body,
                     apkUrl = asset.optString("browser_download_url"),
-                    channel = channel
+                    channel = channel,
+                    publishedAtMillis = try { java.time.Instant.parse(release.optString("published_at")).toEpochMilli() }
+                        catch (_: Exception) { throw IllegalStateException("Release is missing a valid published_at timestamp") },
+                    serverNowMillis = response.serverNowMillis
                 )
             }
         }
@@ -73,7 +77,9 @@ internal object MessengerUpdates {
         return manager.enqueue(request)
     }
 
-    private fun getJson(address: String): Any {
+    private data class ApiResponse(val payload: Any, val serverNowMillis: Long)
+
+    private fun getJson(address: String): ApiResponse {
         val connection = URL(address).openConnection() as HttpURLConnection
         try {
             connection.connectTimeout = 15000
@@ -85,7 +91,9 @@ internal object MessengerUpdates {
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (status !in 200..299) throw IllegalStateException("GitHub update check failed (HTTP $status)")
-            return if (response.trimStart().startsWith("[")) JSONArray(response) else JSONObject(response)
+            val payload: Any = if (response.trimStart().startsWith("[")) JSONArray(response) else JSONObject(response)
+            val serverNow = connection.getHeaderFieldDate("Date", System.currentTimeMillis())
+            return ApiResponse(payload, serverNow)
         } finally {
             connection.disconnect()
         }
