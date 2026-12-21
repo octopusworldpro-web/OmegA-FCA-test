@@ -208,15 +208,15 @@ class MainActivity : Activity() {
         }
         window.statusBarColor = page
         window.navigationBarColor = page
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
+        }
         updateSystemBarAppearance()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            // Draw edge-to-edge, but apply safe insets to the app content root (not DecorView).
+            // This keeps headers, message lists and the composer aligned on gesture and 3-button navigation.
             window.setDecorFitsSystemWindows(false)
-            window.decorView.setOnApplyWindowInsetsListener { view, insets ->
-                val bars = insets.getInsets(android.view.WindowInsets.Type.systemBars())
-                val ime = insets.getInsets(android.view.WindowInsets.Type.ime())
-                view.setPadding(0, bars.top, 0, maxOf(bars.bottom, if (insets.isVisible(android.view.WindowInsets.Type.ime())) ime.bottom else 0))
-                insets
-            }
         } else {
             @Suppress("DEPRECATION")
             window.decorView.setOnApplyWindowInsetsListener { view, insets ->
@@ -229,6 +229,18 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(page)
             layoutParams = ViewGroup.LayoutParams(-1, -1)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            root.setOnApplyWindowInsetsListener { view, insets ->
+                val safe = insets.getInsets(
+                    android.view.WindowInsets.Type.systemBars() or
+                        android.view.WindowInsets.Type.displayCutout()
+                )
+                val ime = insets.getInsets(android.view.WindowInsets.Type.ime())
+                val bottom = if (insets.isVisible(android.view.WindowInsets.Type.ime())) maxOf(safe.bottom, ime.bottom) else safe.bottom
+                view.setPadding(safe.left, safe.top, safe.right, bottom)
+                insets
+            }
         }
         runtimeStatus = label("Starting embedded Node.js runtime…", 11, muted, false).apply {
             setPadding(dp(18), dp(4), dp(18), dp(8))
