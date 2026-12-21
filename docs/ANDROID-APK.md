@@ -161,7 +161,7 @@ No feature in this document is considered implemented merely because it is liste
 - The Beta and Stable publishing jobs update only their own manifest after the corresponding GitHub Release and APK asset are published. Each manifest records channel, version name/code, release notes, APK URL, and release publication timestamp.
 - The client uses the HTTP Date header from the manifest host as the server clock, preserving the existing Stable 7-day and Beta 2-day release-validity calculations.
 - Update-check errors shown in Settings are intentionally concise. Detailed updater checks, version results, and failures are written to the app-private diagnostic log, visible under Settings → Debug Logs. Existing logger redaction is retained.
-- The public releases repository currently has Beta releases but no Stable release. The first Stable publishing workflow will create `latest-stable.json`; until then, a missing Stable manifest is logged and does not interrupt app startup.
+- Stable `0.1.0` has been published as `v0.1.0` with `omega-messenger-stable.apk`; the `latest-stable.json` manifest was successfully published by Android Actions run `50749216061`.
 
 ## Stable release workflow
 
@@ -173,3 +173,12 @@ No feature in this document is considered implemented merely because it is liste
 - Required repository secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_SIGNING_PASSWORD`, and `RELEASES_REPO_TOKEN`.
 - GitHub only exposes `workflow_dispatch` for a workflow file present on the repository's default branch. This project change is intentionally committed to `messenger`; because the repository default branch is `main`, the manual Run workflow button will not appear until the same workflow definition is deliberately added to the default branch. Do not change the default branch or publish stable automatically on ordinary pushes as a workaround.
 - Until that default-branch prerequisite is addressed, publish by creating a `vX.Y.Z` tag pointing at the verified `messenger` commit. Never treat a successful Beta build as evidence of a Stable release.
+
+
+## Post-stable prerelease line — 2026-12-21
+
+- Stable baseline: `0.1.0` (tag `v0.1.0`); keep this version and `latest-stable.json` unchanged during Beta development.
+- Next prerelease line: `0.1.1-beta.N`, where `N` is the Android Beta workflow run number.
+- The Beta workflow remains an automatic debug-APK prerelease publisher and updates only `latest-beta.json`; it does not publish or overwrite Stable releases.
+- Gradle's fallback app version is `0.1.1-beta.1`; CI supplies the actual run-numbered version for every Beta build.
+- The one-time `[stable-release]` commit marker is not part of ordinary development commits. Do not reuse it for Beta pushes.
