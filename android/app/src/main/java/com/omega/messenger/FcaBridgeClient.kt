@@ -25,7 +25,12 @@ object FcaBridgeClient {
         bridgeToken = token
     }
 
-    fun call(method: String, payload: JSONObject = JSONObject(), timeoutMillis: Int = 30_000): JSONObject {
+    fun call(
+        method: String,
+        payload: JSONObject = JSONObject(),
+        timeoutMillis: Int = 30_000,
+        onRequestWriteProgress: ((loadedBytes: Long, totalBytes: Long) -> Unit)? = null
+    ): JSONObject {
         val port = bridgePort
         val token = bridgeToken
         if (port == 0 || token.isBlank()) throw IOException("FCA runtime bridge is not ready")
@@ -36,16 +41,28 @@ object FcaBridgeClient {
             socket.tcpNoDelay = true
             socket.connect(InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), 5_000)
             socket.soTimeout = timeoutMillis
-            val writer = BufferedWriter(OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8))
             val reader = BufferedReader(InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8))
             val request = JSONObject()
                 .put("id", requestIds.incrementAndGet())
                 .put("token", token)
                 .put("method", method)
                 .put("payload", payload)
-            writer.write(request.toString())
-            writer.newLine()
-            writer.flush()
+            val requestBytes = (request.toString() + "\n").toByteArray(StandardCharsets.UTF_8)
+            val output = socket.getOutputStream()
+            if (onRequestWriteProgress == null) {
+                output.write(requestBytes)
+                output.flush()
+            } else {
+                val chunkSize = 16 * 1024
+                var offset = 0
+                while (offset < requestBytes.size) {
+                    val count = minOf(chunkSize, requestBytes.size - offset)
+                    output.write(requestBytes, offset, count)
+                    output.flush()
+                    offset += count
+                    onRequestWriteProgress.invoke(offset.toLong(), requestBytes.size.toLong())
+                }
+            }
 
             val line = reader.readLine() ?: throw IOException("FCA runtime closed the bridge connection")
             val envelope = JSONObject(line)
