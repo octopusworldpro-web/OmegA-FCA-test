@@ -162,3 +162,14 @@ No feature in this document is considered implemented merely because it is liste
 - The client uses the HTTP Date header from the manifest host as the server clock, preserving the existing Stable 7-day and Beta 2-day release-validity calculations.
 - Update-check errors shown in Settings are intentionally concise. Detailed updater checks, version results, and failures are written to the app-private diagnostic log, visible under Settings → Debug Logs. Existing logger redaction is retained.
 - The public releases repository currently has Beta releases but no Stable release. The first Stable publishing workflow will create `latest-stable.json`; until then, a missing Stable manifest is logged and does not interrupt app startup.
+
+## Stable release workflow
+
+- Workflow: `.github/workflows/android-release.yml`.
+- Stable versions must be strict semantic versions in `X.Y.Z` form (for example `1.0.0`); beta/prerelease suffixes are rejected.
+- The workflow supports both a `vX.Y.Z` tag push and a manual `workflow_dispatch` input named `version_name`.
+- Before building, it checks the public releases repository and refuses to overwrite an existing stable release tag.
+- The release build uses the persistent signing keystore, verifies the APK signature/alignment/ABI, publishes `omega-messenger-stable.apk`, and refreshes `latest-stable.json`.
+- Required repository secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_SIGNING_PASSWORD`, and `RELEASES_REPO_TOKEN`.
+- GitHub only exposes `workflow_dispatch` for a workflow file present on the repository's default branch. This project change is intentionally committed to `messenger`; because the repository default branch is `main`, the manual Run workflow button will not appear until the same workflow definition is deliberately added to the default branch. Do not change the default branch or publish stable automatically on ordinary pushes as a workaround.
+- Until that default-branch prerequisite is addressed, publish by creating a `vX.Y.Z` tag pointing at the verified `messenger` commit. Never treat a successful Beta build as evidence of a Stable release.
