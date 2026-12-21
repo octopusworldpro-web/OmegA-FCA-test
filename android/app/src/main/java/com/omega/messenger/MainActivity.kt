@@ -2625,8 +2625,6 @@ class MainActivity : Activity() {
         attachMessageLongPress(bubble)
         row.addView(bubble, LinearLayout.LayoutParams(if (singleEmoji) -2 else (resources.displayMetrics.widthPixels * 0.76f).toInt(), -2))
         container.addView(row, 1)
-        }
-
     }
 
     private fun senderDisplayName(message: JSONObject): String {
