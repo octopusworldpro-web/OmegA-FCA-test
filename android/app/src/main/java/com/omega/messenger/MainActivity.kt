@@ -4082,20 +4082,35 @@ class MainActivity : Activity() {
         facebookSettings.setOnClickListener {
             showInAppBrowser("https://www.facebook.com/settings/", "Facebook Settings")
         }
-        settingsContent.addView(label("Contact Developer", 18, ink, true).apply {
-            setPadding(dp(18), dp(10), dp(18), dp(10))
-        })
-        settingsContent.addView(contactButton("ϟ", "Messenger", Color.rgb(0, 132, 255),
-            "https://www.facebook.com/messages/t/61561645647195", openInApp = true))
-        settingsContent.addView(contactButton("f", "Facebook", Color.rgb(24, 119, 242),
-            "https://www.facebook.com/61561645647195"))
-        settingsContent.addView(contactButton("➤", "Telegram", Color.rgb(34, 158, 217),
-            "https://t.me/dark_shades1"))
         val logoutButton = actionButton("Log out")
         settingsContent.addView(logoutButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
-            setMargins(dp(18), dp(12), dp(18), dp(12))
+            setMargins(dp(18), dp(12), dp(18), dp(8))
         })
         logoutButton.setOnClickListener { logout() }
+
+        // Secondary, compact developer contacts stay separate from primary settings.
+        val developerContacts = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(7), dp(10), dp(8))
+            background = rounded(surface, 12)
+        }
+        developerContacts.addView(label("CONTACT DEVELOPER", 10, muted, true).apply {
+            setPadding(dp(3), 0, 0, dp(5))
+        })
+        val developerContactRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        developerContactRow.addView(contactButton("ϟ", "Messenger", Color.rgb(0, 132, 255),
+            "https://www.facebook.com/messages/t/61561645647195", openInApp = true))
+        developerContactRow.addView(contactButton("f", "Facebook", Color.rgb(24, 119, 242),
+            "https://www.facebook.com/61561645647195"))
+        developerContactRow.addView(contactButton("➤", "Telegram", Color.rgb(34, 158, 217),
+            "https://t.me/dark_shades1"))
+        developerContacts.addView(developerContactRow, LinearLayout.LayoutParams(-1, dp(36)))
+        settingsContent.addView(developerContacts, LinearLayout.LayoutParams(-1, -2).apply {
+            setMargins(dp(18), dp(8), dp(18), dp(8))
+        })
         root.addView(bottomBar())
     }
 
@@ -4333,9 +4348,9 @@ class MainActivity : Activity() {
     private fun contactButton(mark: String, title: String, brandColor: Int, url: String, openInApp: Boolean = false): View {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), 0, dp(14), 0)
-            background = rounded(surface, 14)
+            gravity = Gravity.CENTER
+            setPadding(dp(4), 0, dp(4), 0)
+            background = rounded(surface, 9)
             isClickable = true
             isFocusable = true
             setOnClickListener {
@@ -4351,10 +4366,9 @@ class MainActivity : Activity() {
                 }
             }
         }
-        val isMessenger = title.equals("Messenger", true)
         val logo = TextView(this).apply {
             text = mark
-            textSize = if (isMessenger) 23f else if (mark == "f") 25f else 20f
+            textSize = if (mark == "f") 15f else 13f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
@@ -4362,19 +4376,15 @@ class MainActivity : Activity() {
                 shape = GradientDrawable.OVAL
                 setColor(brandColor)
             }
-            if (isMessenger) {
-                contentDescription = "Messenger logo"
-                includeFontPadding = false
-            }
+            includeFontPadding = false
+            contentDescription = "$title logo"
         }
-        val logoSize = if (isMessenger) dp(30) else dp(36)
-        row.addView(logo, LinearLayout.LayoutParams(logoSize, logoSize))
-        row.addView(label(title, 15, ink, true).apply {
-            setPadding(dp(12), 0, 0, 0)
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        row.addView(label(if (openInApp) "↗" else "⧉", 18, muted, true))
-        row.layoutParams = LinearLayout.LayoutParams(-1, if (isMessenger) dp(44) else dp(52)).apply {
-            setMargins(dp(18), if (isMessenger) dp(12) else dp(4), dp(18), dp(6))
+        row.addView(logo, LinearLayout.LayoutParams(dp(21), dp(21)))
+        row.addView(label(title, 10, ink, true).apply {
+            setPadding(dp(4), 0, 0, 0)
+        }, LinearLayout.LayoutParams(-2, -2))
+        row.layoutParams = LinearLayout.LayoutParams(0, dp(34), 1f).apply {
+            setMargins(dp(2), 0, dp(2), 0)
         }
         return row
     }
