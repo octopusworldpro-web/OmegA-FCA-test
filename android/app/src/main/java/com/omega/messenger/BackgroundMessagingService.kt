@@ -12,6 +12,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.IBinder
+import android.webkit.CookieManager
+import android.webkit.WebStorage
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -123,7 +125,7 @@ class BackgroundMessagingService : Service() {
 
     private fun isFacebookSessionFailure(error: Throwable): Boolean {
         val message = (error.message ?: "").lowercase()
-        return listOf("checkpoint", "session expired", "invalid session", "invalid cookie", "login required", "not logged in", "authentication failed", "user must log in", "oauth exception", "error code 190").any { message.contains(it) }
+        return listOf("checkpoint", "checkpoint required", "session expired", "invalid session", "invalid cookie", "login required", "not logged in", "authentication failed", "user must log in", "oauth exception", "security check", "confirm your identity", "verify your identity", "error code 190", "error code 459", "1357001").any { message.contains(it) }
     }
 
     private fun invalidateFacebookSession() {
@@ -132,6 +134,14 @@ class BackgroundMessagingService : Service() {
         pollGeneration.incrementAndGet()
         pendingReplies.clear()
         try { SessionVault.clear(this) } catch (_: Exception) { }
+        getSharedPreferences("omega_session", Context.MODE_PRIVATE).edit()
+            .putBoolean("facebook_session_invalid", true)
+            .apply()
+        try {
+            CookieManager.getInstance().removeAllCookies(null)
+            CookieManager.getInstance().flush()
+            WebStorage.getInstance().deleteAllData()
+        } catch (_: Exception) { }
         try { updateServiceNotification("Sign-in required • open OmegA Messenger") } catch (_: Exception) { }
     }
 
