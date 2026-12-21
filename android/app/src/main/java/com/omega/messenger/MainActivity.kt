@@ -504,7 +504,7 @@ class MainActivity : Activity() {
             try {
                 val latest = MessengerUpdates.latest("stable")
                 val expired = latest.versionCode > installedCode &&
-                    latest.serverNowMillis >= latest.publishedAtMillis + 72L * 60L * 60L * 1000L
+                    latest.serverNowMillis >= latest.publishedAtMillis + 7L * 24L * 60L * 60L * 1000L
                 getSharedPreferences("omega_updates", Context.MODE_PRIVATE).edit()
                     .putBoolean("stable_locked", expired)
                     .putLong("stable_latest_code", latest.versionCode)
@@ -512,7 +512,7 @@ class MainActivity : Activity() {
                     .putLong("stable_server_now", latest.serverNowMillis)
                     .putLong("stable_checked_elapsed", android.os.SystemClock.elapsedRealtime())
                     .putLong("stable_checked_wall", System.currentTimeMillis())
-                    .putLong("stable_expiry_at", if (latest.versionCode > installedCode) latest.publishedAtMillis + 72L * 60L * 60L * 1000L else 0L)
+                    .putLong("stable_expiry_at", if (latest.versionCode > installedCode) latest.publishedAtMillis + 7L * 24L * 60L * 60L * 1000L else 0L)
                     .apply()
                 handler.post {
                     if (expired) showStableLockedScreen()
@@ -555,7 +555,7 @@ class MainActivity : Activity() {
     private fun scheduleStableExpiry(release: MessengerRelease, installedCode: Long) {
         stableExpiryTask?.let { handler.removeCallbacks(it) }
         if (release.versionCode <= installedCode) return
-        val delay = (release.publishedAtMillis + 72L * 60L * 60L * 1000L - release.serverNowMillis).coerceAtLeast(0L)
+        val delay = (release.publishedAtMillis + 7L * 24L * 60L * 60L * 1000L - release.serverNowMillis).coerceAtLeast(0L)
         val task = Runnable {
             getSharedPreferences("omega_updates", Context.MODE_PRIVATE).edit()
                 .putBoolean("stable_locked", true).apply()
@@ -575,7 +575,7 @@ class MainActivity : Activity() {
                         val latest = MessengerUpdates.latest("stable")
                         if (latest.versionCode > installedCode) {
                             handler.post {
-                                val expired = latest.serverNowMillis >= latest.publishedAtMillis + 72L * 60L * 60L * 1000L
+                                val expired = latest.serverNowMillis >= latest.publishedAtMillis + 7L * 24L * 60L * 60L * 1000L
                                 if (expired) {
                                     getSharedPreferences("omega_updates", Context.MODE_PRIVATE).edit()
                                         .putBoolean("stable_locked", true).apply()
@@ -603,7 +603,7 @@ class MainActivity : Activity() {
         io.execute {
             try {
                 val latest = MessengerUpdates.latest("beta")
-                val expiryAt = if (latest.versionCode > installedCode) latest.publishedAtMillis + 5L * 24L * 60L * 60L * 1000L else 0L
+                val expiryAt = if (latest.versionCode > installedCode) latest.publishedAtMillis + 2L * 24L * 60L * 60L * 1000L else 0L
                 val expired = expiryAt > 0L && latest.serverNowMillis >= expiryAt
                 getSharedPreferences("omega_updates", Context.MODE_PRIVATE).edit()
                     .putBoolean("beta_locked", expired)
@@ -655,7 +655,7 @@ class MainActivity : Activity() {
     private fun scheduleBetaExpiry(release: MessengerRelease, installedCode: Long) {
         betaExpiryTask?.let { handler.removeCallbacks(it) }
         if (release.versionCode <= installedCode) return
-        val delay = (release.publishedAtMillis + 5L * 24L * 60L * 60L * 1000L - release.serverNowMillis).coerceAtLeast(0L)
+        val delay = (release.publishedAtMillis + 2L * 24L * 60L * 60L * 1000L - release.serverNowMillis).coerceAtLeast(0L)
         val task = Runnable {
             getSharedPreferences("omega_updates", Context.MODE_PRIVATE).edit()
                 .putBoolean("beta_locked", true).apply()
@@ -675,7 +675,7 @@ class MainActivity : Activity() {
                         val latest = MessengerUpdates.latest("beta")
                         if (latest.versionCode > installedCode) {
                             handler.post {
-                                val expired = latest.serverNowMillis >= latest.publishedAtMillis + 5L * 24L * 60L * 60L * 1000L
+                                val expired = latest.serverNowMillis >= latest.publishedAtMillis + 2L * 24L * 60L * 60L * 1000L
                                 if (expired) {
                                     getSharedPreferences("omega_updates", Context.MODE_PRIVATE).edit()
                                         .putBoolean("beta_locked", true).apply()
@@ -713,7 +713,7 @@ class MainActivity : Activity() {
             setPadding(0, 0, 0, dp(12))
         })
         content.addView(label(
-            "This Beta version has passed its 5-day update period. Install the latest Beta release to continue using Messenger.",
+            "This Beta version has passed its 2-day update period. Install the latest Beta release to continue using Messenger.",
             14, muted, false
         ).apply {
             gravity = Gravity.CENTER
