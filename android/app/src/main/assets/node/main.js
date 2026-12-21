@@ -74,7 +74,7 @@ function facebookSessionFailure(error) {
   const code = Number(error && (error.errorCode || error.code || error.statusCode));
   const message = String(error && error.message || error || '').toLowerCase();
   if ([190, 401, 459, 1357001].includes(code) || /\\b(190|401|459|1357001)\\b/.test(message)) return true;
-  return ['checkpoint', 'checkpoint required', 'session expired', 'invalid session', 'invalid cookie', 'login required', 'not logged in', 'authentication failed', 'user must log in', 'oauth exception', 'security check', 'confirm your identity', 'verify your identity', 'www.facebook.com/login'].some((part) => message.includes(part));
+  return ['checkpoint', 'checkpoint required', 'session expired', 'invalid session', 'invalid cookie', 'login required', 'not logged in', 'authentication failed', 'user must log in', 'oauth exception', 'security check', 'confirm your identity', 'verify your identity', 'confirm you are a human', "confirm you're human", 'human verification', 'verify you are human', 'www.facebook.com/login'].some((part) => message.includes(part));
 }
 
 async function invalidateCurrentSession(error) {
