@@ -44,7 +44,10 @@ internal object MessengerUpdates {
             }
             val manifest = JSONObject(response)
             val manifestChannel = manifest.optString("channel").lowercase(java.util.Locale.ROOT)
-            if (manifestChannel != normalizedChannel) throw IllegalStateException("Update manifest channel mismatch")
+            if (manifestChannel != normalizedChannel) {
+                AppDebugLog.record("ERROR", "UPDATES", "Rejected $normalizedChannel manifest: channel mismatch")
+                throw IllegalStateException("Update manifest channel mismatch")
+            }
             val versionName = manifest.optString("versionName").trim()
             val versionCode = manifest.optLong("versionCode", 0L)
             val notes = manifest.optString("notes", "")
@@ -52,8 +55,9 @@ internal object MessengerUpdates {
             val publishedAtMillis = manifest.optLong("publishedAtMillis", 0L)
             val parsedApk = try { Uri.parse(apkUrl) } catch (_: Exception) { null }
             if (versionName.isBlank() || versionCode <= 0L || publishedAtMillis <= 0L ||
-                parsedApk?.scheme != "https" || parsedApk.host != "github.com" ||
-                !parsedApk.path.orEmpty().contains("/releases/download/")) {
+                parsedApk?.scheme != "https" || parsedApk?.host != "github.com" ||
+                !parsedApk?.path.orEmpty().contains("/releases/download/")) {
+                AppDebugLog.record("ERROR", "UPDATES", "Rejected $normalizedChannel manifest: required metadata or APK URL is invalid")
                 throw IllegalStateException("Update manifest is incomplete or contains an invalid APK URL")
             }
             val serverNowMillis = connection.getHeaderFieldDate("Date", System.currentTimeMillis())
