@@ -133,7 +133,24 @@ jobs:
             exit 1
           fi
 
-          VERSION_CODE="$(date -u +%s)"
+          # Keep Android versionCode monotonic for the Stable release.
+          latest_code() {
+            local manifest="$1" encoded decoded
+            encoded="$(gh api "repos/nirzon-islam/OmegA-Messenger-Releases/contents/$manifest" --jq '.content' 2>/dev/null || true)"
+            [ -n "$encoded" ] || { echo 0; return; }
+            decoded="$(printf '%s' "$encoded" | base64 --decode 2>/dev/null || true)"
+            printf '%s' "$decoded" | jq -r '.versionCode // 0' 2>/dev/null || echo 0
+          }
+          BETA_CODE="$(latest_code latest-beta.json)"
+          STABLE_CODE="$(latest_code latest-stable.json)"
+          NOW_CODE="$(date -u +%s)"
+          REMOTE_MAX="$BETA_CODE"
+          if [ "$STABLE_CODE" -gt "$REMOTE_MAX" ]; then REMOTE_MAX="$STABLE_CODE"; fi
+          VERSION_CODE="$((NOW_CODE > REMOTE_MAX ? NOW_CODE + 1 : REMOTE_MAX + 1))"
+          if [ "$VERSION_CODE" -gt 2100000000 ]; then
+            echo "::error::Generated Android versionCode exceeds the safe Play-compatible range."
+            exit 1
+          fi
           echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
           echo "build_task=assembleRelease" >> "$GITHUB_OUTPUT"
@@ -147,7 +164,7 @@ jobs:
           ANDROID_SIGNING_PASSWORD: ${{ secrets.ANDROID_SIGNING_PASSWORD }}
         run: gradle --no-daemon ${{ steps.version.outputs.build_task }} -PAPP_VERSION_CODE=${{ steps.version.outputs.version_code }} -PAPP_VERSION_NAME=${{ steps.version.outputs.version_name }}
 
-      - name: Verify APK signature, alignment, SDK and ABI
+      - name: Verify APK signature, alignment, package, version, SDK and ABI
         shell: bash
         env:
           APK_DIR: ${{ steps.version.outputs.apk_dir }}
@@ -157,8 +174,14 @@ jobs:
           test -n "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -v 4 "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -E "^(package:|sdkVersion:|targetSdkVersion:|native-code:)"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -q "native-code: 'arm64-v8a'"
+          BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK")"
+          printf '%s\n' "$BADGING" | grep -E "^(package:|sdkVersion:|targetSdkVersion:|native-code:)"
+          printf '%s\n' "$BADGING" | grep -q "package: name='com.omega.messenger'"
+          printf '%s\n' "$BADGING" | grep -q "versionCode='\${{ steps.version.outputs.version_code }}'"
+          printf '%s\n' "$BADGING" | grep -q "versionName='\${{ steps.version.outputs.version_name }}'"
+          printf '%s\n' "$BADGING" | grep -q "native-code: 'arm64-v8a'"
+          unzip -t "$APK" >/dev/null
+          sha256sum "$APK"
 
       - name: Rename stable APK for updater
         shell: bash
