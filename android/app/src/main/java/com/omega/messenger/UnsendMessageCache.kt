@@ -25,7 +25,7 @@ object UnsendMessageCache {
 
     fun threadId(event: JSONObject): String {
         return sources(event).asSequence()
-            .flatMap { source -> sequenceOf("threadID", "threadId", "threadKey").map(source::optString) }
+            .flatMap { source -> sequenceOf("threadID", "threadId", "threadKey").map { key -> source.optString(key) } }
             .firstOrNull { it.isNotBlank() && it != "null" }.orEmpty()
     }
 
