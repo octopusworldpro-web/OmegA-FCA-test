@@ -848,11 +848,18 @@ class MainActivity : Activity() {
         val top = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(20), dp(12), dp(16), dp(10))
+            setPadding(dp(20), dp(14), dp(16), dp(12))
         }
-        top.addView(label("messenger", 30, Color.rgb(42, 157, 255), true), LinearLayout.LayoutParams(0, -2, 1f))
+        val brandTitle = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        brandTitle.addView(label("OmegA", 27, Color.rgb(42, 157, 255), true))
+        brandTitle.addView(label(" messenger", 27, ink, true))
+        top.addView(brandTitle, LinearLayout.LayoutParams(0, -2, 1f))
         val saved = label("▣", 24, ink, true).apply {
             gravity = Gravity.CENTER
+            background = rounded(surface, 22)
             setOnClickListener { showSavedItems() }
             isClickable = true
             isFocusable = true
@@ -870,6 +877,7 @@ class MainActivity : Activity() {
         top.addView(compose, LinearLayout.LayoutParams(dp(46), dp(46)))
         val group = label("＋", 25, ink, true).apply {
             gravity = Gravity.CENTER
+            background = rounded(surface, 22)
             setOnClickListener { showNewGroupDialog() }
             isClickable = true
             contentDescription = "Create group"
@@ -885,6 +893,7 @@ class MainActivity : Activity() {
             setHintTextColor(muted)
             background = rounded(surface, 28)
             setPadding(dp(18), 0, dp(18), 0)
+            elevation = dp(1).toFloat()
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
@@ -940,7 +949,8 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER
                 setTextColor(if (selected) Color.WHITE else ink)
                 background = rounded(if (selected) blue else surface, 22)
-                setPadding(dp(14), dp(8), dp(14), dp(8))
+                setPadding(dp(16), dp(8), dp(16), dp(8))
+                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
                 setOnClickListener { showChats(key) }
                 isClickable = true
             }
