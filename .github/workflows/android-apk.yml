@@ -113,7 +113,9 @@ jobs:
         run: |
           set -euo pipefail
           VERSION_NAME="0.1.0-beta.${GITHUB_RUN_NUMBER}"
+          VERSION_CODE="$(date -u +%s)"
           echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
           echo "build_task=assembleDebug" >> "$GITHUB_OUTPUT"
           echo "apk_dir=android/app/build/outputs/apk/debug" >> "$GITHUB_OUTPUT"
           echo "channel=beta" >> "$GITHUB_OUTPUT"
@@ -123,7 +125,7 @@ jobs:
         working-directory: android
         env:
           ANDROID_SIGNING_PASSWORD: ${{ secrets.ANDROID_SIGNING_PASSWORD }}
-        run: VERSION_CODE="$(date -u +%s)"; gradle --no-daemon ${{ steps.version.outputs.build_task }} -PAPP_VERSION_CODE="$VERSION_CODE" -PAPP_VERSION_NAME=${{ steps.version.outputs.version_name }}
+        run: gradle --no-daemon ${{ steps.version.outputs.build_task }} -PAPP_VERSION_CODE=${{ steps.version.outputs.version_code }} -PAPP_VERSION_NAME=${{ steps.version.outputs.version_name }}
 
       - name: Verify APK signature, alignment, SDK and ABI
         shell: bash
@@ -147,12 +149,45 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Rename beta APK for updater
+        if: steps.version.outputs.channel == 'beta'
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$(find "${{ steps.version.outputs.apk_dir }}" -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          test -n "$APK"
+          mv "$APK" "${{ steps.version.outputs.apk_dir }}/omega-messenger-beta.apk"
+
+      - name: Publish beta to public releases repository
+        if: steps.version.outputs.channel == 'beta'
+        uses: softprops/action-gh-release@v2
+        with:
+          repository: nirzon-islam/OmegA-Messenger-Releases
+          token: ${{ secrets.RELEASES_REPO_TOKEN }}
+          tag_name: beta-${{ steps.version.outputs.version_name }}
+          name: OmegA Messenger Beta ${{ steps.version.outputs.version_name }}
+          prerelease: true
+          draft: false
+          body: |
+            OOMEGA_VERSION_CODE: ${{ steps.version.outputs.version_code }}
+
+            Automated OmegA Messenger beta build.
+          files: ${{ steps.version.outputs.apk_dir }}/omega-messenger-beta.apk
+
       - name: Publish stable GitHub Release
         if: steps.version.outputs.channel == 'stable'
         uses: softprops/action-gh-release@v2
         with:
+          repository: nirzon-islam/OmegA-Messenger-Releases
+          token: ${{ secrets.RELEASES_REPO_TOKEN }}
+          tag_name: v${{ steps.version.outputs.version_name }}
           name: OmegA Messenger v${{ steps.version.outputs.version_name }}
-          generate_release_notes: true
+          prerelease: false
+          draft: false
+          body: |
+            OOMEGA_VERSION_CODE: ${{ steps.version.outputs.version_code }}
+
+            Automated OmegA Messenger stable build.
           files: ${{ steps.version.outputs.apk_dir }}/*.apk
 
 
