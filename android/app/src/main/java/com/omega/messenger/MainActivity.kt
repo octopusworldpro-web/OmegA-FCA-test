@@ -91,7 +91,7 @@ class MainActivity : Activity() {
     private val notificationEvents = mutableListOf<JSONObject>()
     private var threadListContainer: LinearLayout? = null
     private var threadListScroll: ScrollView? = null
-    private var threadRefreshIndicator: TextView? = null
+    private var threadRefreshIndicator: View? = null
     private var messageListContainer: LinearLayout? = null
     private var messageScroll: ScrollView? = null
     private var searchQuery = ""
@@ -1348,12 +1348,15 @@ class MainActivity : Activity() {
         }
         root.addView(folders)
 
-        threadRefreshIndicator = label("↓  Pull down to refresh", 11, muted, false).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, dp(4), 0, dp(4))
+        threadRefreshIndicator = FrameLayout(this).apply {
             visibility = View.GONE
+            addView(ProgressBar(this@MainActivity).apply {
+                isIndeterminate = true
+                indeterminateDrawable?.setTint(blue)
+                contentDescription = "Refreshing conversations"
+            }, FrameLayout.LayoutParams(dp(42), dp(42), Gravity.CENTER))
         }
-        root.addView(threadRefreshIndicator)
+        root.addView(threadRefreshIndicator, LinearLayout.LayoutParams(-1, dp(50)))
 
         val listHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1416,26 +1419,17 @@ class MainActivity : Activity() {
                     android.view.MotionEvent.ACTION_MOVE -> {
                         val distance = event.y - pullStartY
                         if (trackingPull && distance > dp(12)) {
-                            threadRefreshIndicator?.apply {
-                                text = if (distance >= dp(72)) "↑  Release to update conversations" else "↓  Pull to update conversations"
-                                visibility = View.VISIBLE
-                            }
+                            threadRefreshIndicator?.visibility = View.VISIBLE
                         }
                     }
                     android.view.MotionEvent.ACTION_UP -> {
                         val distance = event.y - pullStartY
                         if (trackingPull && distance >= dp(72) && !refreshInProgress) {
                             refreshInProgress = true
-                            threadRefreshIndicator?.apply {
-                                text = "⟳  Updating conversations…"
-                                visibility = View.VISIBLE
-                            }
+                            threadRefreshIndicator?.visibility = View.VISIBLE
                             refreshThreads {
                                 refreshInProgress = false
-                                threadRefreshIndicator?.apply {
-                                    text = "↓  Pull down to refresh"
-                                    visibility = View.GONE
-                                }
+                                threadRefreshIndicator?.visibility = View.GONE
                             }
                         } else {
                             threadRefreshIndicator?.visibility = View.GONE
