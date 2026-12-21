@@ -1093,7 +1093,7 @@ class MainActivity : Activity() {
             handler.post {
                 getSharedPreferences("omega_session", Context.MODE_PRIVATE).edit().remove("facebook_session_invalid").apply()
                 syncFacebookCookies(response.optString("cookie").ifBlank { stored.cookie })
-                sessionUserId = userId
+                activateAccount(userId)
                 latestEventId = 0L
                 notificationEvents.clear()
                 showChats()
@@ -1385,7 +1385,7 @@ class MainActivity : Activity() {
                         // Keep the shared WebView cookie jar so Facebook browser and
                         // native FCA inbox remain signed in to the same account.
                         syncFacebookCookies(savedCookie)
-                        sessionUserId = userId
+                        activateAccount(userId)
                         latestEventId = 0L
                         notificationEvents.clear()
                         showChats()
