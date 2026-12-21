@@ -1510,6 +1510,10 @@ class MainActivity : Activity() {
         }.apply {
             divider = null
             isVerticalScrollBarEnabled = false
+            // Keep the newest message anchored at the bottom from the first layout.
+            // No visible top-to-bottom correction/scroll animation on conversation open.
+            stackFromBottom = true
+            transcriptMode = ListView.TRANSCRIPT_MODE_ALWAYS_SCROLL
             visibility = View.INVISIBLE
         }
         messageListContainer = ConversationMessageAdapter()
@@ -1526,7 +1530,7 @@ class MainActivity : Activity() {
         val latestButton = actionButton("↓").apply {
             contentDescription = "Go to latest message"
             visibility = View.GONE
-            setOnClickListener { scroll.post { scroll.setSelection((scroll.count - 1).coerceAtLeast(0)) } }
+            setOnClickListener { scroll.setSelection((scroll.count - 1).coerceAtLeast(0)) }
         }
         conversationFrame.addView(oldestButton, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.END).apply {
             setMargins(0, dp(12), dp(12), 0)
@@ -1694,7 +1698,7 @@ class MainActivity : Activity() {
                             setPadding(dp(8), dp(24), dp(8), dp(24))
                         })
                         messageScroll?.visibility = View.VISIBLE
-                    } else renderMessages(currentMessages, scrollToBottom = wasAtBottom)
+                    } else renderMessages(currentMessages, scrollToBottom = true)
                     onComplete?.invoke()
                 }
             } catch (error: Exception) {
@@ -2079,11 +2083,20 @@ class MainActivity : Activity() {
         currentMessages = messages
         if (selectedThreadId.isNotBlank()) messageMemoryCache[selectedThreadId] = JSONArray(messages.toString())
         val adapter = messageListContainer ?: return
+        if (!scrollToBottom && list != null) list.transcriptMode = ListView.TRANSCRIPT_MODE_NORMAL
         adapter.submit(messages)
+        if (scrollToBottom && list != null) list.setSelection((list.count - 1).coerceAtLeast(0))
         list?.post {
             if (list !== messageScroll || currentScreen != "conversation") return@post
-            if (scrollToBottom) list.setSelection((list.count - 1).coerceAtLeast(0))
-            else list.setSelectionFromTop(previousPosition.coerceAtMost((list.count - 1).coerceAtLeast(0)), previousTop)
+            if (scrollToBottom) {
+                // Selection is applied while the list is still hidden, so the user
+                // never sees it travel from the first message to the newest one.
+                list.setSelection((list.count - 1).coerceAtLeast(0))
+                list.transcriptMode = ListView.TRANSCRIPT_MODE_ALWAYS_SCROLL
+            } else {
+                list.setSelectionFromTop(previousPosition.coerceAtMost((list.count - 1).coerceAtLeast(0)), previousTop)
+                list.transcriptMode = ListView.TRANSCRIPT_MODE_ALWAYS_SCROLL
+            }
             list.visibility = View.VISIBLE
             conversationScrollPositions[selectedThreadId] = list.firstVisiblePosition
             onRendered?.invoke()
