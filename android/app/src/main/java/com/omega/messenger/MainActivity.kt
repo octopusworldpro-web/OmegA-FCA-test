@@ -160,7 +160,12 @@ class MainActivity : Activity() {
                                 val item = incoming.optJSONObject(index) ?: continue
                                 notificationEvents.add(0, JSONObject(item.toString()))
                                 val event = item.optJSONObject("event") ?: continue
-                                val eventThread = event.optString("threadID").ifBlank { event.optString("threadId") }
+                                val nestedMessage = event.optJSONObject("message")
+                                val eventThread = event.optString("threadID").ifBlank {
+                                    event.optString("threadId").ifBlank {
+                                        nestedMessage?.optString("threadID").orEmpty().ifBlank { nestedMessage?.optString("threadId").orEmpty() }
+                                    }
+                                }
                                 if (currentScreen == "conversation" && eventThread == selectedThreadId && isUnsendEvent(event)) {
                                     applyUnsendEvent(event)
                                     continue
@@ -2201,8 +2206,10 @@ class MainActivity : Activity() {
         messageMemoryCache[threadId] = JSONArray(merged.toString())
         renderMessages(merged, scrollToBottom = wasAtBottom)
         // Keep the just-received event if the app is closed before history reconciliation.
+        val cacheSnapshot = JSONArray(merged.toString())
+        val cacheUserId = sessionUserId
         io.execute {
-            try { MessageCache.save(this, sessionUserId, threadId, merged) }
+            try { MessageCache.save(this, cacheUserId, threadId, cacheSnapshot) }
             catch (error: Exception) { android.util.Log.w("OmegAMessages", "Realtime message cache save failed", error) }
         }
         return true
