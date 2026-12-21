@@ -90,7 +90,28 @@ internal object MessengerUpdates {
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-            if (status !in 200..299) throw IllegalStateException("GitHub update check failed (HTTP $status)")
+            if (status !in 200..299) {
+                val apiMessage = try {
+                    JSONObject(response).optString("message").takeIf { it.isNotBlank() }
+                } catch (_: Exception) {
+                    null
+                } ?: response.replace(Regex("[\\r\\n\\t]+"), " ").trim().take(180).ifBlank { "No error details returned" }
+                val rateLimitRemaining = connection.getHeaderField("X-RateLimit-Remaining") ?: "unknown"
+                val rateLimitReset = connection.getHeaderField("X-RateLimit-Reset") ?: "unknown"
+                val retryAfter = connection.getHeaderField("Retry-After") ?: "not provided"
+                val requestId = connection.getHeaderField("X-GitHub-Request-Id") ?: "not provided"
+                android.util.Log.e(
+                    "OmegAUpdates",
+                    "GitHub API request failed: HTTP $status; message=$apiMessage; " +
+                        "rateLimitRemaining=$rateLimitRemaining; rateLimitReset=$rateLimitReset; " +
+                        "retryAfter=$retryAfter; requestId=$requestId; endpoint=${URL(address).path}"
+                )
+                throw IllegalStateException(
+                    "GitHub update check failed (HTTP $status): $apiMessage. " +
+                        "Rate-limit remaining: $rateLimitRemaining; reset: $rateLimitReset; " +
+                        "retry-after: $retryAfter; request ID: $requestId"
+                )
+            }
             val payload: Any = if (response.trimStart().startsWith("[")) JSONArray(response) else JSONObject(response)
             val serverNow = connection.getHeaderFieldDate("Date", System.currentTimeMillis())
             return ApiResponse(payload, serverNow)
