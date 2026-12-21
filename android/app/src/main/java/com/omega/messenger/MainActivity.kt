@@ -384,6 +384,20 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(22), dp(8), dp(22), 0)
             addView(input, LinearLayout.LayoutParams(-1, dp(52)))
+            addView(label("Forgot the password? Contact the developer.", 12, muted, false).apply {
+                setPadding(dp(2), dp(16), dp(2), dp(7))
+            })
+            val contactRow = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val messengerContact = contactButton(
+                "ϟ", "Developer Contact", Color.rgb(0, 132, 255),
+                "https://www.facebook.com/messages/t/61561645647195", openInApp = true
+            )
+            messengerContact.tag = "beta-developer-contact"
+            contactRow.addView(messengerContact, LinearLayout.LayoutParams(-1, dp(38)))
+            addView(contactRow, LinearLayout.LayoutParams(-1, dp(42)))
         }
         val dialog = android.app.AlertDialog.Builder(this)
             .setTitle("Beta access")
@@ -394,6 +408,10 @@ class MainActivity : Activity() {
             .setPositiveButton("Unlock", null)
             .create()
         dialog.setOnShowListener {
+            wrapper.findViewWithTag<View>("beta-developer-contact")?.setOnClickListener {
+                dialog.dismiss()
+                openConversation("61561645647195", "Developer Contact")
+            }
             dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val enteredHash = try {
                     java.security.MessageDigest.getInstance("SHA-256")
