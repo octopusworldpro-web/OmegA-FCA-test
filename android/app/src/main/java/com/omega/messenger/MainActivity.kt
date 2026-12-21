@@ -4605,11 +4605,49 @@ class MainActivity : Activity() {
             background = rounded(page, 16)
         }
         notesPanel.addView(label("WHAT'S NEW", 10, muted, true))
-        notesPanel.addView(label(cleanNotes, 14, ink, false).apply {
-            setPadding(0, dp(8), 0, 0)
-            maxLines = 8
-            ellipsize = android.text.TextUtils.TruncateAt.END
-        })
+        val noteTagStyles = mapOf(
+            "FEATURE" to (Color.rgb(39, 145, 116) to "FEATURE"),
+            "FIX" to (Color.rgb(210, 92, 83) to "FIX"),
+            "IMPROVEMENT" to (Color.rgb(65, 125, 205) to "IMPROVEMENT"),
+            "UI" to (Color.rgb(135, 100, 205) to "UI"),
+            "SECURITY" to (Color.rgb(190, 125, 45) to "SECURITY"),
+            "PERFORMANCE" to (Color.rgb(35, 145, 155) to "PERFORMANCE"),
+            "IMPORTANT" to (Color.rgb(205, 105, 45) to "IMPORTANT"),
+            "NOTE" to (Color.rgb(105, 120, 140) to "NOTE")
+        )
+        val noteRows = cleanNotes.lineSequence().filter { it.isNotBlank() }.take(12)
+        noteRows.forEach { line ->
+            val match = Regex("^\\[([A-Za-z_ -]+)]\\s*(.*)$").matchEntire(line)
+            val tag = match?.groupValues?.get(1)?.trim()?.uppercase(java.util.Locale.ROOT)
+            val message = match?.groupValues?.get(2)?.trim().orEmpty()
+            val style = tag?.let { noteTagStyles[it] }
+            if (style != null && message.isNotBlank()) {
+                val noteRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.TOP
+                    setPadding(0, dp(7), 0, dp(3))
+                }
+                val tagView = TextView(this).apply {
+                    text = style.second
+                    textSize = 9f
+                    letterSpacing = 0.035f
+                    typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                    setTextColor(Color.WHITE)
+                    gravity = Gravity.CENTER
+                    setPadding(dp(8), dp(5), dp(8), dp(5))
+                    background = rounded(style.first, 9)
+                }
+                noteRow.addView(tagView, LinearLayout.LayoutParams(-2, -2).apply {
+                    setMargins(0, dp(1), dp(9), 0)
+                })
+                noteRow.addView(label(message, 13, ink, false), LinearLayout.LayoutParams(0, -2, 1f))
+                notesPanel.addView(noteRow)
+            } else {
+                notesPanel.addView(label(if (match != null) line else line, 13, ink, false).apply {
+                    setPadding(0, dp(7), 0, dp(3))
+                })
+            }
+        }
         card.addView(notesPanel, LinearLayout.LayoutParams(-1, -2))
 
         val actions = LinearLayout(this).apply {
