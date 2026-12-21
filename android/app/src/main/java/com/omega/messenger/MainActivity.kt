@@ -4428,20 +4428,27 @@ class MainActivity : Activity() {
         })
         val updatePrefs = getSharedPreferences("omega_updates", Context.MODE_PRIVATE)
         val installBeta = updatePrefs.getString("channel", "stable") == "beta"
+        val updateButton = actionButton("Check for Updates")
+        settingsContent.addView(updateButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
+            setMargins(dp(18), dp(2), dp(18), dp(2))
+        })
+        updateButton.setOnClickListener { checkForMessengerUpdate(updateButton) }
         val betaOption = android.widget.CheckBox(this).apply {
             text = "Install Beta Version"
             isChecked = installBeta
-            textSize = 14f
+            textSize = 12f
             setTextColor(ink)
             buttonTintList = android.content.res.ColorStateList.valueOf(blue)
-            setPadding(dp(14), dp(4), dp(14), dp(4))
+            setPadding(0, 0, 0, 0)
+            minHeight = 0
             setOnCheckedChangeListener { _, checked ->
                 updatePrefs.edit().putString("channel", if (checked) "beta" else "stable").apply()
                 showSettings()
             }
         }
-        settingsContent.addView(betaOption, LinearLayout.LayoutParams(-1, dp(48)).apply {
-            setMargins(dp(10), dp(2), dp(10), dp(2))
+        settingsContent.addView(betaOption, LinearLayout.LayoutParams(-2, dp(34)).apply {
+            gravity = Gravity.START
+            setMargins(dp(18), 0, dp(18), dp(2))
         })
         if (installBeta) {
             settingsContent.addView(label(
@@ -4449,11 +4456,6 @@ class MainActivity : Activity() {
                 12, muted, false
             ).apply { setPadding(dp(18), 0, dp(18), dp(10)) })
         }
-        val updateButton = actionButton("Check for Updates")
-        settingsContent.addView(updateButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
-            setMargins(dp(18), dp(2), dp(18), dp(8))
-        })
-        updateButton.setOnClickListener { checkForMessengerUpdate(updateButton) }
         settingsContent.addView(label("Channel: ${if (installBeta) "Beta" else "Stable"} · Stable is the default update channel.", 12, muted, false).apply {
             setPadding(dp(18), dp(0), dp(18), dp(12))
         })
