@@ -70,6 +70,19 @@ function requireContext() {
   return activeContext;
 }
 
+function facebookSessionFailure(error) {
+  const code = Number(error && (error.errorCode || error.code || error.statusCode));
+  const message = String(error && error.message || error || '').toLowerCase();
+  if (code === 190 || code === 401) return true;
+  return ['checkpoint', 'session expired', 'invalid session', 'invalid cookie', 'login required', 'not logged in', 'authentication failed', 'user must log in', 'oauth exception', 'www.facebook.com/login'].some((part) => message.includes(part));
+}
+
+async function invalidateCurrentSession(error) {
+  const reason = safeError(error);
+  await closeCurrentSession();
+  enqueueEvent({ type: 'session_invalid', reason: /checkpoint|challenge/i.test(reason) ? 'Facebook security checkpoint detected. Sign in again after completing the check.' : 'Facebook session expired or is no longer valid. Sign in again to continue.' });
+}
+
 async function closeCurrentSession() {
   if (mqttListener) {
     try {
@@ -187,6 +200,13 @@ async function handle(method, payload) {
         enqueueEvent({ type: 'error', message: 'Realtime listener could not start: ' + safeError(error) });
       }
       return { userId, cookie: returnedCookie };
+    }
+
+    case 'validateSession': {
+      const api = requireContext().api;
+      if (typeof api.getThreadList !== 'function') throw new Error('Session validation is unavailable');
+      await api.getThreadList(1, null, ['INBOX']);
+      return { valid: true };
     }
 
     case 'sessionStatus': {
@@ -553,7 +573,6 @@ async function handle(method, payload) {
     }
 
     case 'events': {
-      requireContext();
       const after = Math.max(0, Number(payload.after) || 0);
       const collect = () => ({
         latestId: eventSequence,
@@ -561,6 +580,7 @@ async function handle(method, payload) {
       });
       const available = collect();
       if (available.events.length) return available;
+      if (!activeContext || !activeContext.api) throw new Error('Not logged in');
       // Hold one authenticated bridge request open. MQTT wakes it immediately,
       // so Android does not have to poll history or wait for a fixed interval.
       return await new Promise((resolve) => {
@@ -617,7 +637,10 @@ const server = net.createServer((socket) => {
     Promise.resolve()
       .then(() => handle(String(request.method || ''), request.payload || {}))
       .then((result) => socket.end(JSON.stringify({ id: request.id, ok: true, result }) + '\n'))
-      .catch((error) => socket.end(JSON.stringify({ id: request.id, ok: false, error: safeError(error) }) + '\n'));
+      .catch(async (error) => {
+        if (activeContext && facebookSessionFailure(error)) await invalidateCurrentSession(error);
+        socket.end(JSON.stringify({ id: request.id, ok: false, error: safeError(error) }) + '\n');
+      }));
   });
 });
 
