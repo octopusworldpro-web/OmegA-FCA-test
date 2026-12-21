@@ -100,6 +100,10 @@ class MainActivity : Activity() {
     private var searchRunnable: Runnable? = null
     private var currentFolder = "INBOX"
     private var currentMessages = JSONArray()
+    // Keep recently opened conversations immediately available in memory so reopening
+    // a chat never flashes a loading screen while the encrypted disk snapshot is read.
+    private val messageMemoryCache = mutableMapOf<String, JSONArray>()
+    private val conversationScrollPositions = mutableMapOf<String, Int>()
     private var messageRefreshRequestId = 0
     private var lastConversationRefreshAt = 0L
     private var conversationRefreshInProgress = false
@@ -1630,12 +1634,16 @@ class MainActivity : Activity() {
     }
 
     private fun openConversation(threadId: String, title: String) {
+        if (currentScreen == "conversation" && selectedThreadId.isNotBlank()) {
+            messageScroll?.let { conversationScrollPositions[selectedThreadId] = it.scrollY }
+        }
+        val inMemorySnapshot = messageMemoryCache[threadId]?.let { JSONArray(it.toString()) }
         currentScreen = "conversation"
         selectedThreadId = threadId
         lastConversationRefreshAt = System.currentTimeMillis()
         selectedThreadName = title
-        // Decrypt the encrypted message snapshot off the UI thread after the conversation shell is visible.
-        currentMessages = JSONArray()
+        // Reuse the in-memory snapshot immediately; disk and network refreshes stay in the background.
+        currentMessages = inMemorySnapshot ?: JSONArray()
         loadingOlderMessages = false
         hasMoreMessages = true
         messageRefreshRequestId++
@@ -1766,13 +1774,17 @@ class MainActivity : Activity() {
             setOnClickListener { loadOlderMessages(threadId) }
         }
         messageListContainer?.addView(loadOlder)
-        if (currentMessages.length() > 0) renderMessages(currentMessages, scrollToBottom = true)
+        if (currentMessages.length() > 0) renderMessages(currentMessages, scrollToBottom = false)
         else messageListContainer?.addView(messageLoadingRow("Loading messages…"))
         messageScroll = scroll
-        // The first cached render can happen before messageScroll is assigned.
-        // Always position the newly attached conversation at the newest message.
+        // Restore the previous reading position; only a first-time conversation opens at the latest message.
         if (currentMessages.length() > 0) {
-            scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+            val savedPosition = conversationScrollPositions[threadId]
+            scroll.post {
+                if (savedPosition != null) scroll.scrollTo(0, savedPosition.coerceAtMost(
+                    (scroll.getChildAt(0)?.height ?: 0).minus(scroll.height).coerceAtLeast(0)
+                )) else scroll.fullScroll(View.FOCUS_DOWN)
+            }
         }
         val conversationFrame = FrameLayout(this)
         conversationFrame.addView(scroll, FrameLayout.LayoutParams(-1, -1))
@@ -1879,24 +1891,27 @@ class MainActivity : Activity() {
                 true
             } else false
         }
-        // Restore the encrypted snapshot before starting the network refresh. Starting
-        // both at once lets the server response win the race and bypass the on-device cache.
-        io.execute {
-            val cached = try {
-                normalizeMessageOrder(MessageCache.load(this, sessionUserId, threadId) ?: JSONArray())
-            } catch (error: Exception) {
-                android.util.Log.w("OmegAMessages", "Message cache read failed", error)
-                JSONArray()
-            }
-            handler.post {
-                if (threadId != selectedThreadId || currentScreen != "conversation") return@post
-                if (cached.length() > 0) {
-                    currentMessages = mergeMessages(cached, currentMessages)
-                    renderMessages(currentMessages, scrollToBottom = true)
+        if (inMemorySnapshot != null && inMemorySnapshot.length() > 0) {
+            // The chat is already visible from memory. Refresh quietly in the background.
+            refreshMessages(threadId)
+        } else {
+            // First open: restore the encrypted snapshot before starting the network refresh.
+            io.execute {
+                val cached = try {
+                    normalizeMessageOrder(MessageCache.load(this, sessionUserId, threadId) ?: JSONArray())
+                } catch (error: Exception) {
+                    android.util.Log.w("OmegAMessages", "Message cache read failed", error)
+                    JSONArray()
                 }
-                // Fetch only after the cache is restored, so refresh merges with the
-                // complete local snapshot instead of replacing or racing past it.
-                refreshMessages(threadId)
+                handler.post {
+                    if (threadId != selectedThreadId || currentScreen != "conversation") return@post
+                    if (cached.length() > 0) {
+                        currentMessages = mergeMessages(cached, currentMessages)
+                        messageMemoryCache[threadId] = JSONArray(currentMessages.toString())
+                        renderMessages(currentMessages, scrollToBottom = true)
+                    }
+                    refreshMessages(threadId)
+                }
             }
         }
         markRead(threadId)
@@ -2256,7 +2271,11 @@ class MainActivity : Activity() {
     }
 
     private fun renderMessages(messages: JSONArray, scrollToBottom: Boolean = true) {
+        val previousScrollY = messageScroll?.scrollY ?: conversationScrollPositions[selectedThreadId] ?: 0
         currentMessages = messages
+        if (selectedThreadId.isNotBlank()) {
+            messageMemoryCache[selectedThreadId] = JSONArray(messages.toString())
+        }
         val container = messageListContainer ?: return
         container.removeAllViews()
         container.addView(label("↑  Load older messages", 12, blue, true).apply {
@@ -2412,6 +2431,7 @@ class MainActivity : Activity() {
             for (a in 0 until attachments.length()) {
                 val attachment = attachments.optJSONObject(a) ?: continue
                 val type = attachment.optString("type").lowercase()
+                val viewOnce = isViewOnceMessage(message)
                 val urlKeys = if (type.contains("video") || type.contains("audio")) {
                     listOf("playableUrl", "url", "previewUrl", "thumbnailUrl")
                 } else {
@@ -2420,6 +2440,13 @@ class MainActivity : Activity() {
                 val url = urlKeys.map { attachment.optString(it) }
                     .firstOrNull { it.startsWith("http") }.orEmpty()
                 val filename = attachment.optString("filename").ifBlank { attachment.optString("name") }
+                if (viewOnce) {
+                    bubble.addView(label("◉  View once · Open in browser", 13, if (mine) Color.WHITE else blue, true).apply {
+                        setPadding(dp(8), dp(12), dp(8), dp(12))
+                        if (url.isNotBlank()) setOnClickListener { openExternalInChrome(url) }
+                    })
+                    continue
+                }
                 if (type.contains("photo") || type.contains("image") || type.contains("sticker") || type.contains("animated")) {
                     if (url.isNotBlank()) {
                         val image = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setOnClickListener { openMedia(url) } }
@@ -2520,7 +2547,15 @@ class MainActivity : Activity() {
             row.addView(bubble, LinearLayout.LayoutParams(if (singleEmoji) -2 else (resources.displayMetrics.widthPixels * 0.76f).toInt(), -2))
             container.addView(row)
         }
-        if (scrollToBottom) messageScroll?.post { messageScroll?.fullScroll(View.FOCUS_DOWN) }
+        messageScroll?.post {
+            if (scrollToBottom) messageScroll?.fullScroll(View.FOCUS_DOWN)
+            else {
+                messageScroll?.scrollTo(0, previousScrollY.coerceAtMost(
+                    ((messageScroll?.getChildAt(0)?.height ?: 0) - (messageScroll?.height ?: 0)).coerceAtLeast(0)
+                ))
+            }
+            messageScroll?.let { conversationScrollPositions[selectedThreadId] = it.scrollY }
+        }
     }
 
     private fun senderDisplayName(message: JSONObject): String {
@@ -5189,6 +5224,12 @@ class MainActivity : Activity() {
         }
         imageIo.execute {
             try {
+                val diskCached = MediaCache.load(this, url)
+                if (diskCached != null) {
+                    avatarCache.put(url, diskCached)
+                    handler.post { if (view.tag == url) view.setImageBitmap(diskCached) }
+                    return@execute
+                }
                 val connection = URL(url).openConnection()
                 connection.connectTimeout = 10000
                 connection.readTimeout = 15000
@@ -5196,6 +5237,8 @@ class MainActivity : Activity() {
                 val bitmap = connection.getInputStream().use { BitmapFactory.decodeStream(it) }
                 if (bitmap != null) {
                     avatarCache.put(url, bitmap)
+                    try { MediaCache.save(this, url, bitmap) }
+                    catch (error: Exception) { android.util.Log.w("OmegAMedia", "Image cache save failed", error) }
                     handler.post {
                         if (view.tag == url) view.setImageBitmap(bitmap)
                     }
