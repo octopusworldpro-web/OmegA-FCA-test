@@ -153,3 +153,12 @@ No feature in this document is considered implemented merely because it is liste
 - Existing purpose-built Beta access, update-available, reaction picker, and Messenger action-sheet layouts retain their custom layouts and matching rounded OmegA styling.
 - Android-owned system permission and package-installer screens remain controlled by Android and cannot be themed by the app.
 - Source/UI changes are recorded; build and device visual verification must be confirmed by the corresponding Android Actions run before marking the popup redesign verified.
+
+
+## Update delivery and diagnostic logs — 2026-12-21
+
+- Stable and Beta clients read separate public JSON manifests (`latest-stable.json` and `latest-beta.json`) from the public releases repository's `main` branch. The Android client no longer polls GitHub's rate-limited Releases API for update discovery.
+- The Beta and Stable publishing jobs update only their own manifest after the corresponding GitHub Release and APK asset are published. Each manifest records channel, version name/code, release notes, APK URL, and release publication timestamp.
+- The client uses the HTTP Date header from the manifest host as the server clock, preserving the existing Stable 7-day and Beta 2-day release-validity calculations.
+- Update-check errors shown in Settings are intentionally concise. Detailed updater checks, version results, and failures are written to the app-private diagnostic log, visible under Settings → Debug Logs. Existing logger redaction is retained.
+- The public releases repository currently has Beta releases but no Stable release. The first Stable publishing workflow will create `latest-stable.json`; until then, a missing Stable manifest is logged and does not interrupt app startup.
