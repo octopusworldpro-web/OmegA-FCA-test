@@ -204,3 +204,13 @@ No feature in this document is considered implemented merely because it is liste
 - Before publishing, both workflows verify the APK signature, zip alignment, package ID, exact version name/code, Android SDK metadata, arm64 ABI, ZIP integrity, and SHA-256.
 - The Beta workflow publishes only latest-beta.json; the Stable workflow publishes only latest-stable.json. Stable remains a separate release after Beta acceptance.
 - APK installation and in-app acceptance still require a physical-device check; CI metadata/signature validation alone is not a claim of device acceptance.
+
+
+## Cross-channel update handling — 2026-12-21
+
+- The Settings update checker evaluates the selected channel's release manifest independently of the installed channel.
+- A release is reported as already installed only when its version name matches the installed package and its version code is not newer.
+- If the selected channel's manifest points to a lower/equal version code with a different version name, the app explains that Android blocks an in-place downgrade instead of incorrectly reporting that the selected channel is already installed.
+- A channel switch is installable when the target channel publishes a package with a version code greater than the installed package. Both Beta and Stable workflows must continue allocating version codes above the maximum recorded in both channel manifests.
+- Existing app data is preserved by an ordinary in-place update. Do not ask users to uninstall the app to switch channels.
+- The currently published Stable package may be older than an already-installed Beta package; publishing a newer Stable release is required before Android can switch back to it. The same monotonic version-code rule applies to Stable-to-Beta updates.
