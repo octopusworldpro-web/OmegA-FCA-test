@@ -363,6 +363,7 @@ class MainActivity : Activity() {
     }
 
     private fun startMessengerRuntime() {
+        checkForMessengerUpdateSilently()
         NodeRuntime.start(this) { status ->
             runtimeStatus.text = status
             if (status.contains("FCA bridge connected")) restoreOrShowLogin()
@@ -372,6 +373,35 @@ class MainActivity : Activity() {
                 status.contains("did not report ready", ignoreCase = true) ||
                 status.contains("exited", ignoreCase = true)) {
                 showRuntimeError(status)
+            }
+        }
+    }
+
+    // Startup checks are intentionally silent unless a newer release is available.
+    // Manual checks keep their existing success and error feedback.
+    private fun checkForMessengerUpdateSilently() {
+        val channel = getSharedPreferences("omega_updates", Context.MODE_PRIVATE)
+            .getString("channel", "stable")?.lowercase(java.util.Locale.ROOT)
+            ?.takeIf { it == "beta" } ?: "stable"
+        io.execute {
+            try {
+                val release = MessengerUpdates.latest(channel)
+                val installed = if (Build.VERSION.SDK_INT >= 28) {
+                    packageManager.getPackageInfo(packageName, 0).longVersionCode
+                } else {
+                    @Suppress("DEPRECATION")
+                    packageManager.getPackageInfo(packageName, 0).versionCode.toLong()
+                }
+                if (release.versionCode > installed) {
+                    handler.post {
+                        if (!isFinishing && !isDestroyed && currentScreen != "stable-locked") {
+                            showMessengerUpdateDialog(release, channel)
+                        }
+                    }
+                }
+            } catch (error: Exception) {
+                // No update or a temporary network/API failure must not interrupt app startup.
+                android.util.Log.w("OmegAUpdates", "Silent $channel startup update check failed", error)
             }
         }
     }
