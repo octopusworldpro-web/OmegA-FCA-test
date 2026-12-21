@@ -868,16 +868,25 @@ class MainActivity : Activity() {
         io.execute {
             try {
                 val release = MessengerUpdates.latest("beta")
-                val installed = if (Build.VERSION.SDK_INT >= 28) packageManager.getPackageInfo(packageName, 0).longVersionCode
+                val packageInfo = packageManager.getPackageInfo(packageName, 0)
+                val installed = if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode
                     else {
                         @Suppress("DEPRECATION")
-                        packageManager.getPackageInfo(packageName, 0).versionCode.toLong()
+                        packageInfo.versionCode.toLong()
                     }
+                val installedName = packageInfo.versionName.orEmpty()
                 handler.post {
                     button.isEnabled = true
                     button.text = "Check Beta Update"
-                    if (release.versionCode <= installed) {
-                        toast("No newer Beta update is available yet.")
+                    if (release.versionCode <= installed && release.versionName == installedName) {
+                        toast("You're already using the latest Beta release.")
+                    } else if (release.versionCode <= installed) {
+                        dialogBuilder().setTitle("Newer Beta package required")
+                            .setMessage(
+                                "The latest Beta release (${release.versionName}) is not newer than the installed package ($installedName). Android cannot install it over the current app. Publish a newer Beta build to switch safely. Your app data will remain untouched."
+                            )
+                            .setPositiveButton("OK", null)
+                            .show()
                     } else {
                         dialogBuilder().setTitle("OmegA Messenger Beta " + release.versionName)
                             .setMessage(
@@ -941,16 +950,25 @@ class MainActivity : Activity() {
         io.execute {
             try {
                 val release = MessengerUpdates.latest("stable")
-                val installed = if (Build.VERSION.SDK_INT >= 28) packageManager.getPackageInfo(packageName, 0).longVersionCode
+                val packageInfo = packageManager.getPackageInfo(packageName, 0)
+                val installed = if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode
                     else {
                         @Suppress("DEPRECATION")
-                        packageManager.getPackageInfo(packageName, 0).versionCode.toLong()
+                        packageInfo.versionCode.toLong()
                     }
+                val installedName = packageInfo.versionName.orEmpty()
                 handler.post {
                     button.isEnabled = true
                     button.text = "Check Stable Update"
-                    if (release.versionCode <= installed) {
-                        toast("No newer Stable update is available yet.")
+                    if (release.versionCode <= installed && release.versionName == installedName) {
+                        toast("You're already using the latest Stable release.")
+                    } else if (release.versionCode <= installed) {
+                        dialogBuilder().setTitle("Newer Stable package required")
+                            .setMessage(
+                                "The latest Stable release (${release.versionName}) is older than the installed package ($installedName). Android cannot install it over the current app. Publish a newer Stable build to switch safely. Your app data will remain untouched."
+                            )
+                            .setPositiveButton("OK", null)
+                            .show()
                     } else {
                         dialogBuilder().setTitle("OmegA Messenger " + release.versionName)
                             .setMessage("Install the latest Stable release to unlock Messenger.\n\n" + release.notes)
@@ -4926,18 +4944,27 @@ class MainActivity : Activity() {
         io.execute {
             try {
                 val release = MessengerUpdates.latest(channel)
-                val installed = if (Build.VERSION.SDK_INT >= 28) {
-                    packageManager.getPackageInfo(packageName, 0).longVersionCode
-                } else {
-                    @Suppress("DEPRECATION")
-                    packageManager.getPackageInfo(packageName, 0).versionCode.toLong()
-                }
+                val packageInfo = packageManager.getPackageInfo(packageName, 0)
+                val installed = if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode
+                    else {
+                        @Suppress("DEPRECATION")
+                        packageInfo.versionCode.toLong()
+                    }
+                val installedName = packageInfo.versionName.orEmpty()
                 handler.post {
                     button.isEnabled = true
                     button.text = "Check for Updates"
-                    if (release.versionCode <= installed) {
-                        AppDebugLog.record("INFO", "UPDATES", "Manual $channel check: app is up to date (installed=$installed)")
+                    if (release.versionCode <= installed && release.versionName == installedName) {
+                        AppDebugLog.record("INFO", "UPDATES", "Manual $channel check: installed release matches selected channel (version=$installedName, code=$installed)")
                         toast("You're using the latest ${channel} version.")
+                    } else if (release.versionCode <= installed) {
+                        AppDebugLog.record("WARN", "UPDATES", "Manual $channel channel switch unavailable: target=${release.versionName} code=${release.versionCode}, installed=$installedName code=$installed")
+                        dialogBuilder().setTitle("Newer ${channel.replaceFirstChar { it.uppercase() }} release required")
+                            .setMessage(
+                                "The latest ${channel} release (${release.versionName}) is older than the installed package ($installedName). Android blocks installing an older version over a newer one. Once a newer ${channel} build is published, you can switch channels here without uninstalling or losing app data."
+                            )
+                            .setPositiveButton("OK", null)
+                            .show()
                     } else {
                         AppDebugLog.record("INFO", "UPDATES", "Manual $channel check found version ${release.versionName}")
                         showMessengerUpdateDialog(release, channel)
