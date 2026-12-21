@@ -4144,13 +4144,7 @@ class MainActivity : Activity() {
                     if (release.versionCode <= installed) {
                         toast("You're using the latest ${channel} version.")
                     } else {
-                        val notes = release.notes.ifBlank { "No release notes provided." }
-                        dialogBuilder()
-                            .setTitle("OmegA Messenger ${release.versionName}")
-                            .setMessage("A new ${channel} update is available.\\n\\n$notes")
-                            .setNegativeButton("Later", null)
-                            .setPositiveButton("Download") { _, _ -> downloadMessengerUpdate(release) }
-                            .show()
+                        showMessengerUpdateDialog(release, channel)
                     }
                 }
             } catch (error: Exception) {
@@ -4161,6 +4155,107 @@ class MainActivity : Activity() {
                 }
             }
         }
+    }
+
+    private fun showMessengerUpdateDialog(release: MessengerRelease, channel: String) {
+        val cleanNotes = release.notes
+            .lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .filterNot { it.startsWith("OOMEGA_VERSION_CODE:", true) }
+            .filterNot { it.startsWith("Automated OmegA Messenger", true) }
+            .filterNot { it.equals("Stable", true) || it.equals("Beta", true) }
+            .joinToString("\n")
+            .ifBlank { "This update includes the latest improvements and fixes." }
+
+        val dialog = android.app.Dialog(this)
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(20), dp(22), dp(18))
+            background = rounded(surface, 24)
+        }
+        val topLine = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val brand = label("OmegA messenger", 17, ink, true)
+        topLine.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        val channelBadge = TextView(this).apply {
+            text = channel.uppercase(java.util.Locale.ROOT)
+            textSize = 10f
+            letterSpacing = 0.08f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            setPadding(dp(11), dp(6), dp(11), dp(6))
+            background = rounded(if (channel.equals("beta", true)) Color.rgb(122, 92, 220) else Color.rgb(35, 160, 105), 18)
+        }
+        topLine.addView(channelBadge)
+        card.addView(topLine)
+
+        card.addView(label("A new update is ready", 23, ink, true).apply {
+            setPadding(0, dp(18), 0, dp(4))
+        })
+        card.addView(label("Version ${release.versionName}", 14, blue, true))
+        card.addView(label("A newer version of OmegA messenger is available. Update to get the latest improvements.", 13, muted, false).apply {
+            setPadding(0, dp(8), 0, dp(18))
+        })
+
+        val notesPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = rounded(page, 16)
+        }
+        notesPanel.addView(label("WHAT'S NEW", 10, muted, true))
+        notesPanel.addView(label(cleanNotes, 14, ink, false).apply {
+            setPadding(0, dp(8), 0, 0)
+            maxLines = 8
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        })
+        card.addView(notesPanel, LinearLayout.LayoutParams(-1, -2))
+
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(18), 0, 0)
+        }
+        val later = TextView(this).apply {
+            text = "Later"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(muted)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            background = rounded(page, 18)
+            isClickable = true
+            isFocusable = true
+            setPadding(dp(18), dp(13), dp(18), dp(13))
+            setOnClickListener { dialog.dismiss() }
+        }
+        actions.addView(later, LinearLayout.LayoutParams(0, dp(48), 1f).apply { setMargins(0, 0, dp(9), 0) })
+        val download = TextView(this).apply {
+            text = "Download update  ↓"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            background = rounded(blue, 18)
+            isClickable = true
+            isFocusable = true
+            setPadding(dp(15), dp(13), dp(15), dp(13))
+            setOnClickListener {
+                dialog.dismiss()
+                downloadMessengerUpdate(release)
+            }
+        }
+        actions.addView(download, LinearLayout.LayoutParams(0, dp(48), 1f))
+        card.addView(actions)
+
+        dialog.setContentView(card)
+        dialog.setCancelable(true)
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.show()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.window?.setLayout((resources.displayMetrics.widthPixels - dp(36)).coerceAtLeast(dp(280)), -2)
     }
 
     private fun downloadMessengerUpdate(release: MessengerRelease) {
