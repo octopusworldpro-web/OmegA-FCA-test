@@ -83,6 +83,21 @@ class MainActivity : Activity() {
     private lateinit var root: LinearLayout
     private lateinit var runtimeStatus: TextView
     private var sessionUserId = ""
+
+    // In-memory conversation state must never be shared between Facebook accounts.
+    private fun accountThreadKey(userId: String, threadId: String): String = "$userId:$threadId"
+    private fun currentAccountThreadKey(threadId: String): String = accountThreadKey(sessionUserId, threadId)
+
+    private fun activateAccount(userId: String) {
+        if (userId.isBlank()) return
+        sessionUserId = userId
+        messageMemoryCache.clear()
+        conversationScrollPositions.clear()
+        currentMessages = JSONArray()
+        messageRefreshRequestId++
+        conversationRefreshInProgress = false
+        loadingOlderMessages = false
+    }
     private var selectedThreadId = ""
     private var selectedThreadName = ""
     private var latestEventId = 0L
@@ -1213,7 +1228,7 @@ class MainActivity : Activity() {
                         cookieInput.setText("")
                         syncFacebookCookies(cookie)
                         getSharedPreferences("omega_session", Context.MODE_PRIVATE).edit().remove("facebook_session_invalid").apply()
-                        sessionUserId = userId
+                        activateAccount(userId)
                         latestEventId = 0L
                         notificationEvents.clear()
                         showChats()
@@ -1744,17 +1759,21 @@ class MainActivity : Activity() {
     private fun saveConversationPosition() {
         if (currentScreen != "conversation" || selectedThreadId.isBlank()) return
         val position = messageScroll?.scrollY ?: return
-        conversationScrollPositions[selectedThreadId] = position
+        val cacheKey = currentAccountThreadKey(selectedThreadId)
+        conversationScrollPositions[cacheKey] = position
         getSharedPreferences("omega_conversation_state", Context.MODE_PRIVATE)
-            .edit().putInt("scroll_$selectedThreadId", position).apply()
+            .edit().putInt("scroll_${sessionUserId}_$selectedThreadId", position).apply()
     }
 
     private fun openConversation(threadId: String, title: String) {
         saveConversationPosition()
-        val restoredPosition = conversationScrollPositions[threadId]
+        val accountId = sessionUserId
+        if (accountId.isBlank()) return
+        val cacheKey = accountThreadKey(accountId, threadId)
+        val restoredPosition = conversationScrollPositions[cacheKey]
             ?: getSharedPreferences("omega_conversation_state", Context.MODE_PRIVATE)
-                .getInt("scroll_$threadId", -1).takeIf { it >= 0 }
-        val inMemorySnapshot = messageMemoryCache[threadId]?.let { JSONArray(it.toString()) }
+                .getInt("scroll_${accountId}_$threadId", -1).takeIf { it >= 0 }
+        val inMemorySnapshot = messageMemoryCache[cacheKey]?.let { JSONArray(it.toString()) }
         currentScreen = "conversation"
         selectedThreadId = threadId
         lastConversationRefreshAt = System.currentTimeMillis()
@@ -1902,7 +1921,7 @@ class MainActivity : Activity() {
                 val maxScroll = ((scroll.getChildAt(0)?.height ?: 0) - scroll.height).coerceAtLeast(0)
                 val target = restoredPosition?.coerceAtMost(maxScroll) ?: maxScroll
                 scroll.scrollTo(0, target)
-                conversationScrollPositions[threadId] = scroll.scrollY
+                conversationScrollPositions[cacheKey] = scroll.scrollY
             }
         }
         val conversationFrame = FrameLayout(this)
@@ -2033,23 +2052,23 @@ class MainActivity : Activity() {
             // First open: restore the encrypted snapshot before starting the network refresh.
             io.execute {
                 val cached = try {
-                    normalizeMessageOrder(MessageCache.load(this, sessionUserId, threadId) ?: JSONArray())
+                    normalizeMessageOrder(MessageCache.load(this, accountId, threadId) ?: JSONArray())
                 } catch (error: Exception) {
                     android.util.Log.w("OmegAMessages", "Message cache read failed", error)
                     JSONArray()
                 }
                 handler.post {
-                    if (threadId != selectedThreadId || currentScreen != "conversation") return@post
+                    if (sessionUserId != accountId || threadId != selectedThreadId || currentScreen != "conversation") return@post
                     if (cached.length() > 0) {
                         currentMessages = mergeMessages(cached, currentMessages)
-                        messageMemoryCache[threadId] = JSONArray(currentMessages.toString())
+                        messageMemoryCache[cacheKey] = JSONArray(currentMessages.toString())
                         renderMessages(currentMessages, scrollToBottom = restoredPosition == null)
                         if (restoredPosition != null) {
                             messageScroll?.post {
                                 val view = messageScroll ?: return@post
                                 val maxScroll = ((view.getChildAt(0)?.height ?: 0) - view.height).coerceAtLeast(0)
                                 view.scrollTo(0, restoredPosition.coerceAtMost(maxScroll))
-                                conversationScrollPositions[threadId] = view.scrollY
+                                conversationScrollPositions[cacheKey] = view.scrollY
                             }
                         }
                     }
@@ -2098,7 +2117,7 @@ class MainActivity : Activity() {
                     // A no-change background refresh must not rebuild every bubble. That
                     // expensive full layout pass caused the short freeze on every chat revisit.
                     if (!messagesChanged && currentMessages.length() > 0) {
-                        messageMemoryCache[threadId] = JSONArray(currentMessages.toString())
+                        messageMemoryCache[currentAccountThreadKey(threadId)] = JSONArray(currentMessages.toString())
                     } else if (currentMessages.length() == 0) {
                         messageListContainer?.removeAllViews()
                         messageListContainer?.addView(label("No messages yet", 13, muted, false).apply {
@@ -2297,7 +2316,7 @@ class MainActivity : Activity() {
         val merged = mergeMessages(currentMessages, JSONArray().put(message))
         if (merged.toString() == currentMessages.toString()) return false
         currentMessages = merged
-        messageMemoryCache[threadId] = JSONArray(merged.toString())
+        messageMemoryCache[currentAccountThreadKey(threadId)] = JSONArray(merged.toString())
         renderMessages(merged, scrollToBottom = wasAtBottom)
         // Keep the just-received event if the app is closed before history reconciliation.
         val cacheSnapshot = JSONArray(merged.toString())
@@ -2363,7 +2382,7 @@ class MainActivity : Activity() {
     private fun applyUnsendEvent(event: JSONObject) {
         val updated = UnsendMessageCache.applyTo(currentMessages, event, selectedThreadId) ?: return
         currentMessages = updated
-        messageMemoryCache[selectedThreadId] = JSONArray(updated.toString())
+        messageMemoryCache[currentAccountThreadKey(selectedThreadId)] = JSONArray(updated.toString())
         try { MessageCache.save(this, sessionUserId, selectedThreadId, updated) }
         catch (error: Exception) { android.util.Log.w("OmegAMessages", "Deleted message cache save failed", error) }
         renderMessages(updated, scrollToBottom = false)
@@ -2446,10 +2465,10 @@ class MainActivity : Activity() {
     }
 
     private fun renderMessages(messages: JSONArray, scrollToBottom: Boolean = false) {
-        val previousScrollY = messageScroll?.scrollY ?: conversationScrollPositions[selectedThreadId] ?: 0
+        val previousScrollY = messageScroll?.scrollY ?: conversationScrollPositions[currentAccountThreadKey(selectedThreadId)] ?: 0
         currentMessages = messages
         if (selectedThreadId.isNotBlank()) {
-            messageMemoryCache[selectedThreadId] = JSONArray(messages.toString())
+            messageMemoryCache[currentAccountThreadKey(selectedThreadId)] = JSONArray(messages.toString())
         }
         val container = messageListContainer ?: return
         container.removeAllViews()
@@ -2747,7 +2766,7 @@ class MainActivity : Activity() {
                     ((messageScroll?.getChildAt(0)?.height ?: 0) - (messageScroll?.height ?: 0)).coerceAtLeast(0)
                 ))
             }
-            messageScroll?.let { conversationScrollPositions[selectedThreadId] = it.scrollY }
+            messageScroll?.let { conversationScrollPositions[currentAccountThreadKey(selectedThreadId)] = it.scrollY }
         }
     }
 
@@ -4270,6 +4289,11 @@ class MainActivity : Activity() {
         stopService(Intent(this, BackgroundMessagingService::class.java))
         val oldUserId = sessionUserId
         sessionUserId = ""
+        messageMemoryCache.clear()
+        conversationScrollPositions.clear()
+        currentMessages = JSONArray()
+        messageRefreshRequestId++
+        conversationRefreshInProgress = false
         selectedThreadId = ""
         latestEventId = 0L
         notificationEvents.clear()
