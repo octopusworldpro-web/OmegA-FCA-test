@@ -1303,10 +1303,16 @@ class MainActivity : Activity() {
                 !isAllowedFacebookLoginUrl(Uri.parse(url))
 
             override fun onPageFinished(view: WebView, url: String) {
-                status.text = if (isFacebookSecurityCheckpointUrl(url)) {
-                    "Facebook security check detected. Complete it manually, then tap Continue."
-                } else {
-                    "Finish signing in on Facebook. When your account is open, tap Continue."
+                if (isFacebookSecurityCheckpointUrl(url)) {
+                    status.text = "Facebook security checkpoint detected. Do not continue in OmegA until Facebook clears it."
+                    return
+                }
+                detectFacebookHumanCheckpoint(view) { detected ->
+                    status.text = if (detected) {
+                        "Facebook requires human verification. Finish it in the official Facebook app or browser, then sign in again."
+                    } else {
+                        "Finish signing in on Facebook. When your account is open, tap Continue."
+                    }
                 }
             }
         }
@@ -1323,9 +1329,21 @@ class MainActivity : Activity() {
         footer.addView(continueButton, LinearLayout.LayoutParams(-1, dp(50)))
         continueButton.setOnClickListener {
             if (isFacebookSecurityCheckpointUrl(webView.url.orEmpty())) {
-                status.text = "Facebook checkpoint is still active. Complete the security check first."
+                status.text = "Facebook checkpoint is still active. Finish verification in Facebook before reconnecting OmegA."
                 return@setOnClickListener
             }
+            detectFacebookHumanCheckpoint(webView) { detected ->
+                if (detected) {
+                    status.text = "Human verification is still active. OmegA will not import this session. Finish verification in the official Facebook app or browser, then sign in again."
+                } else {
+                    continueFacebookSessionImport(webView, status, continueButton)
+                }
+            }
+        }
+        root.addView(footer, LinearLayout.LayoutParams(-1, -2))
+    }
+
+    private fun continueFacebookSessionImport(webView: WebView, status: TextView, continueButton: Button) {
             val cookie = CookieManager.getInstance().getCookie("https://www.facebook.com").orEmpty()
             val cookieUid = Regex("""(?:^|;\s*)c_user=([^;]+)""").find(cookie)?.groupValues?.getOrNull(1).orEmpty()
             val hasSession = cookieUid.isNotBlank() && Regex("""(?:^|;\s*)xs=([^;]+)""").containsMatchIn(cookie)
@@ -1366,8 +1384,11 @@ class MainActivity : Activity() {
                     }
                 }
             }
-        }
-        root.addView(footer, LinearLayout.LayoutParams(-1, -2))
+    }
+
+    private fun detectFacebookHumanCheckpoint(webView: WebView, callback: (Boolean) -> Unit) {
+        val script = "(function(){var t=(document.body&&document.body.innerText||'').toLowerCase();return /confirm(?: that)? (?:you are|you're) (?:a )?human|verify (?:that )?(?:you are|you're) human|human verification|security checkpoint/.test(t);})()"
+        webView.evaluateJavascript(script) { result -> callback(result == "true") }
     }
 
     private fun showChats(folder: String = "INBOX") {
