@@ -75,6 +75,7 @@ class MainActivity : Activity() {
     private val threadRefreshCallbacks = mutableListOf<() -> Unit>()
     private val sessionRestoreStarted = AtomicBoolean(false)
     private var stableExpiryTask: Runnable? = null
+    private var stableMonitorTask: Runnable? = null
 
     private lateinit var root: LinearLayout
     private lateinit var runtimeStatus: TextView
@@ -406,6 +407,7 @@ class MainActivity : Activity() {
                     if (expired) showStableLockedScreen()
                     else {
                         scheduleStableExpiry(latest, installedCode)
+                        scheduleStableReleaseMonitor(installedCode)
                         startMessengerRuntime()
                     }
                 }
@@ -452,6 +454,34 @@ class MainActivity : Activity() {
         handler.postDelayed(task, delay)
     }
 
+    private fun scheduleStableReleaseMonitor(installedCode: Long) {
+        stableMonitorTask?.let { handler.removeCallbacks(it) }
+        val task = object : Runnable {
+            override fun run() {
+                if (isFinishing || currentScreen == "stable-locked") return
+                io.execute {
+                    try {
+                        val latest = MessengerUpdates.latest("stable")
+                        if (latest.versionCode > installedCode) {
+                            handler.post {
+                                val expired = latest.serverNowMillis >= latest.publishedAtMillis + 72L * 60L * 60L * 1000L
+                                if (expired) {
+                                    getSharedPreferences("omega_updates", Context.MODE_PRIVATE).edit()
+                                        .putBoolean("stable_locked", true).apply()
+                                    showStableLockedScreen()
+                                } else scheduleStableExpiry(latest, installedCode)
+                            }
+                        }
+                    } catch (error: Exception) {
+                        android.util.Log.w("OmegAUpdates", "Periodic Stable release check failed", error)
+                    }
+                    handler.postDelayed(this, 15L * 60L * 1000L)
+                }
+            }
+        }
+        stableMonitorTask = task
+        handler.postDelayed(task, 15L * 60L * 1000L)
+    }
     private fun showStableLockedScreen() {
         currentScreen = "stable-locked"
         polling = false
