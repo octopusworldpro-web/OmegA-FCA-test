@@ -1915,32 +1915,66 @@ class MainActivity : Activity() {
         val composerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10), dp(8), dp(10), dp(8))
+            setPadding(dp(12), dp(7), dp(12), dp(8))
         }
-        val attach = actionButton("+").apply { textSize = 22f }
-        composerRow.addView(attach, LinearLayout.LayoutParams(dp(46), dp(46)))
+        val attach = actionButton("+").apply {
+            textSize = 24f
+            elevation = dp(2).toFloat()
+        }
+        composerRow.addView(attach, LinearLayout.LayoutParams(dp(44), dp(44)))
+        val inputShell = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = rounded(if (themeMode == "LIGHT") Color.rgb(241, 243, 246) else Color.rgb(29, 29, 31), 26)
+            setPadding(dp(12), dp(2), dp(7), dp(2))
+        }
         composer = EditText(this).apply {
             hint = "Message"
             textSize = 16f
             setTextColor(ink)
             setHintTextColor(muted)
-            background = rounded(surface, 22)
-            setPadding(dp(14), dp(8), dp(14), dp(8))
+            background = null
+            setPadding(dp(3), dp(9), dp(3), dp(9))
             minLines = 1
             maxLines = 4
             imeOptions = EditorInfo.IME_ACTION_SEND
+            isSingleLine = false
         }
-        composerRow.addView(composer, LinearLayout.LayoutParams(0, -2, 1f).apply {
-            setMargins(dp(8), 0, dp(8), 0)
+        inputShell.addView(composer, LinearLayout.LayoutParams(0, -2, 1f))
+        val camera = TextView(this).apply {
+            text = "📷"
+            textSize = 20f
+            gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = true
+            background = selectableBackground()
+            contentDescription = "Add photo or file"
+        }
+        inputShell.addView(camera, LinearLayout.LayoutParams(dp(38), dp(40)))
+        val emoji = TextView(this).apply {
+            text = "☺"
+            textSize = 25f
+            gravity = Gravity.CENTER
+            setTextColor(if (themeMode == "LIGHT") Color.rgb(90, 96, 108) else Color.rgb(205, 208, 215))
+            isClickable = true
+            isFocusable = true
+            background = selectableBackground()
+            contentDescription = "Choose emoji"
+        }
+        inputShell.addView(emoji, LinearLayout.LayoutParams(dp(38), dp(40)))
+        composerRow.addView(inputShell, LinearLayout.LayoutParams(0, -2, 1f).apply {
+            setMargins(dp(9), 0, dp(9), 0)
         })
         sendStatus = label("", 11, muted, false).apply {
             visibility = View.GONE
             setPadding(dp(14), 0, dp(8), 0)
         }
-        composerRow.addView(sendStatus, LinearLayout.LayoutParams(0, -2, 1f))
-        val send = actionButton("➤")
+        val send = actionButton("➤").apply {
+            textSize = 19f
+            elevation = dp(2).toFloat()
+        }
         sendButton = send
-        composerRow.addView(send, LinearLayout.LayoutParams(dp(46), dp(46)))
+        composerRow.addView(send, LinearLayout.LayoutParams(dp(44), dp(44)))
         root.addView(composerRow)
 
         composer?.addTextChangedListener(object : TextWatcher {
@@ -1951,6 +1985,8 @@ class MainActivity : Activity() {
             override fun afterTextChanged(s: Editable?) = Unit
         })
         attach.setOnClickListener { chooseAttachment() }
+        camera.setOnClickListener { chooseAttachment() }
+        emoji.setOnClickListener { showComposerEmojiPicker(emoji) }
         send.setOnClickListener { sendCurrentMessage() }
         composer?.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_SEND) {
@@ -2398,7 +2434,10 @@ class MainActivity : Activity() {
             val deletedText = if (message.optBoolean("isUnsent", false)) "This message was unsent" else "This message was deleted"
             val viewOnceMessage = !deleted && isViewOnceMessage(message)
             val body = if (deleted) deletedText else message.optString("body").takeIf { it != "null" }.orEmpty()
-            val text = if (deleted) deletedText else if (body.isNotBlank()) body
+            val unavailablePlaceholder = body.equals("Message unavailable", true) ||
+                message.optString("snippet").trim().equals("Message unavailable", true)
+            val text = if (deleted) deletedText else if (viewOnceMessage && unavailablePlaceholder) "View once message"
+                else if (body.isNotBlank()) body
                 else if (viewOnceMessage) "View once message" else message.optString("snippet").takeIf { it != "null" }.orEmpty()
             val attachments = if (deleted) JSONArray() else message.optJSONArray("attachments") ?: JSONArray()
             if (message.optString("type") == "event") {
@@ -2537,6 +2576,15 @@ class MainActivity : Activity() {
                 bubble.addView(quote, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, 0, 0, dp(6)) })
             }
             if (text.isNotBlank()) bubble.addView(messageBodyView(text, message.opt("mentions"), mine, singleEmoji))
+            if (viewOnceMessage && attachments.length() == 0) {
+                bubble.addView(label("◉  View once · Open in browser", 14, blue, true).apply {
+                    setPadding(dp(8), dp(12), dp(8), dp(12))
+                    isClickable = true
+                    isFocusable = true
+                    background = selectableBackground()
+                    setOnClickListener { openViewOnceMedia(message, 0, "") }
+                })
+            }
             for (a in 0 until attachments.length()) {
                 val attachment = attachments.optJSONObject(a) ?: continue
                 val type = attachment.optString("type").lowercase()
@@ -3412,7 +3460,10 @@ class MainActivity : Activity() {
             openExternalInChrome(cachedUrl)
             return
         }
-        val messageId = message.optString("messageID").ifBlank { message.optString("messageId") }
+        val messageId = message.optString("messageID")
+            .ifBlank { message.optString("messageId") }
+            .ifBlank { message.optString("message_id") }
+            .ifBlank { message.optString("mid") }
         if (messageId.isBlank() || selectedThreadId.isBlank()) {
             toast("View-once media link is no longer available.")
             return
@@ -3445,17 +3496,67 @@ class MainActivity : Activity() {
     }
 
     private fun isViewOnceMessage(message: JSONObject): Boolean {
-        val flags = arrayOf("isViewOnce", "viewOnce", "isOneView", "oneView", "isOneTime",
-            "isEphemeral", "ephemeral", "view_once", "is_view_once")
-        if (flags.any { message.optBoolean(it, false) }) return true
-        val attachments = message.optJSONArray("attachments") ?: JSONArray()
-        for (i in 0 until attachments.length()) {
-            val item = attachments.optJSONObject(i) ?: continue
-            if (flags.any { item.optBoolean(it, false) }) return true
-            val type = item.optString("type").lowercase()
-            if (type.contains("view_once") || type.contains("view-once") || type.contains("one_view")) return true
+        val flagNames = setOf(
+            "isviewonce", "viewonce", "isoneview", "oneview", "isonetime",
+            "isephemeral", "ephemeral", "view_once", "is_view_once",
+            "viewoncemedia", "ephemeralmedia", "isviewonceattachment"
+        )
+        fun truthy(value: Any?): Boolean = when (value) {
+            is Boolean -> value
+            is Number -> value.toInt() != 0
+            is String -> value.equals("true", true) || value == "1"
+            else -> false
         }
-        return false
+        fun inspect(value: Any?, depth: Int = 0): Boolean {
+            if (depth > 7) return false
+            return when (value) {
+                is JSONObject -> {
+                    val keys = value.keys()
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        val item = value.opt(key)
+                        val normalized = key.replace(Regex("[^A-Za-z0-9_]"), "").lowercase()
+                        if (normalized in flagNames && truthy(item)) return true
+                        if (normalized == "type" && item is String &&
+                            (item.contains("view_once", true) || item.contains("view-once", true) ||
+                             item.contains("one_view", true) || item.contains("ephemeral", true))) return true
+                        if (inspect(item, depth + 1)) return true
+                    }
+                    false
+                }
+                is JSONArray -> (0 until value.length()).any { inspect(value.opt(it), depth + 1) }
+                else -> false
+            }
+        }
+        if (inspect(message)) return true
+        // Some history responses replace expired one-view payloads with this placeholder.
+        // Keep it tappable so an explicit open can request fresh metadata from the session.
+        val body = message.optString("body").trim()
+        val snippet = message.optString("snippet").trim()
+        return (body.equals("Message unavailable", true) || snippet.equals("Message unavailable", true)) &&
+            message.optString("messageID").ifBlank { message.optString("messageId") }.isNotBlank()
+    }
+
+    private fun showComposerEmojiPicker(anchor: View) {
+        val emojis = arrayOf(
+            "😀", "😁", "😂", "🤣", "😊", "🥰", "😍", "😘",
+            "😉", "🙃", "🥹", "😭", "😎", "🤔", "🤗", "🤭",
+            "😅", "😴", "😡", "❤️", "🫶", "👍", "👎", "🙏",
+            "🔥", "✨", "🎉", "💯", "🌹", "🥺", "😋", "🤍"
+        )
+        val popup = android.widget.PopupMenu(this, anchor)
+        emojis.forEachIndexed { index, emojiValue ->
+            popup.menu.add(0, index, index, emojiValue)
+        }
+        popup.setOnMenuItemClickListener { item ->
+            val edit = composer ?: return@setOnMenuItemClickListener false
+            val start = edit.selectionStart.coerceAtLeast(0)
+            val end = edit.selectionEnd.coerceAtLeast(start)
+            edit.text.replace(start, end, emojis[item.itemId])
+            edit.requestFocus()
+            true
+        }
+        popup.show()
     }
 
     private fun saveMessageLocally(message: JSONObject) {

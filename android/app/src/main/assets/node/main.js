@@ -435,10 +435,11 @@ async function handle(method, payload) {
           try {
             if (typeof api.getThreadHistory === 'function') {
               const history = await api.getThreadHistory(threadId, 100, null);
-              const match = (Array.isArray(history) ? history : []).find((item) =>
-                String(item && (item.messageID || item.messageId || item.mid) || '') === messageId
+              const rows = Array.isArray(history) ? history : [];
+              const match = rows.find((item) =>
+                String(item && (item.messageID || item.messageId || item.message_id || item.mid) || '') === messageId
               );
-              if (match && (!message || hasMediaUrl(match.attachments))) message = match;
+              if (match && (!message || hasMediaUrl(match))) message = match;
             }
           } catch (historyError) {
             if (!message) throw historyError;
