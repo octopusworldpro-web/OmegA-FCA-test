@@ -1831,6 +1831,8 @@ class MainActivity : Activity() {
                 true
             } else false
         }
+        // Restore the encrypted snapshot before starting the network refresh. Starting
+        // both at once lets the server response win the race and bypass the on-device cache.
         io.execute {
             val cached = try {
                 normalizeMessageOrder(MessageCache.load(this, sessionUserId, threadId) ?: JSONArray())
@@ -1839,15 +1841,17 @@ class MainActivity : Activity() {
                 JSONArray()
             }
             handler.post {
-                if (threadId == selectedThreadId && currentScreen == "conversation" &&
-                    currentMessages.length() == 0 && cached.length() > 0) {
-                    currentMessages = cached
-                    renderMessages(cached, scrollToBottom = true)
+                if (threadId != selectedThreadId || currentScreen != "conversation") return@post
+                if (cached.length() > 0) {
+                    currentMessages = mergeMessages(cached, currentMessages)
+                    renderMessages(currentMessages, scrollToBottom = true)
                 }
+                // Fetch only after the cache is restored, so refresh merges with the
+                // complete local snapshot instead of replacing or racing past it.
+                refreshMessages(threadId)
             }
         }
         markRead(threadId)
-        refreshMessages(threadId)
     }
 
     private fun refreshMessages(threadId: String, onComplete: (() -> Unit)? = null) {
