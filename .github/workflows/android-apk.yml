@@ -179,27 +179,11 @@ jobs:
           test -n "$APK"
           mv "$APK" "${{ steps.version.outputs.apk_dir }}/omega-messenger-stable.apk"
 
-      - name: Package APK as a downloadable ZIP
-        shell: bash
-        env:
-          APK_DIR: ${{ steps.version.outputs.apk_dir }}
-          CHANNEL: ${{ steps.version.outputs.channel }}
-          VERSION_NAME: ${{ steps.version.outputs.version_name }}
-        run: |
-          set -euo pipefail
-          APK="$(find "$APK_DIR" -maxdepth 1 -type f -name '*.apk' -print -quit)"
-          test -n "$APK"
-          mkdir -p artifacts
-          ZIP_NAME="omega-messenger-${CHANNEL}-${VERSION_NAME}.zip"
-          zip -j -q "artifacts/$ZIP_NAME" "$APK"
-          unzip -t "artifacts/$ZIP_NAME"
-          echo "Created artifacts/$ZIP_NAME"
-
-      - name: Upload APK ZIP artifact
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: omega-messenger-${{ steps.version.outputs.channel }}-${{ steps.version.outputs.version_name }}
-          path: artifacts/omega-messenger-${{ steps.version.outputs.channel }}-${{ steps.version.outputs.version_name }}.zip
+          path: ${{ steps.version.outputs.apk_dir }}/*.apk
           if-no-files-found: error
           retention-days: 14
 
