@@ -2234,7 +2234,53 @@ class MainActivity : Activity() {
                 isClickable = true
                 setOnClickListener { showSenderInfo(message) }
             }, LinearLayout.LayoutParams(dp(30), dp(30)).apply { gravity = Gravity.BOTTOM; setMargins(0, 0, dp(6), 0) })
-            val bubble = LinearLayout(this).apply {
+            val bubble = object : LinearLayout(this@MainActivity) {
+                private var swipeDownX = 0f
+                private var swipeDownY = 0f
+                private var replySwipeClaimed = false
+
+                override fun onInterceptTouchEvent(event: android.view.MotionEvent): Boolean {
+                    when (event.actionMasked) {
+                        android.view.MotionEvent.ACTION_DOWN -> {
+                            swipeDownX = event.x
+                            swipeDownY = event.y
+                            replySwipeClaimed = false
+                        }
+                        android.view.MotionEvent.ACTION_MOVE -> {
+                            val dx = event.x - swipeDownX
+                            val dy = event.y - swipeDownY
+                            val directionMatches = if (mine) dx < 0f else dx > 0f
+                            if (!selectionMode && directionMatches &&
+                                kotlin.math.abs(dx) >= dp(24) &&
+                                kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.15f) {
+                                replySwipeClaimed = true
+                                parent?.requestDisallowInterceptTouchEvent(true)
+                                return true
+                            }
+                        }
+                        android.view.MotionEvent.ACTION_UP,
+                        android.view.MotionEvent.ACTION_CANCEL -> {
+                            replySwipeClaimed = false
+                        }
+                    }
+                    return false
+                }
+
+                override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+                    if (replySwipeClaimed || event.actionMasked == android.view.MotionEvent.ACTION_UP) {
+                        if (event.actionMasked == android.view.MotionEvent.ACTION_UP && replySwipeClaimed) {
+                            setReplyTarget(message)
+                            performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+                            animate().translationX(0f).setDuration(120).start()
+                            replySwipeClaimed = false
+                            return true
+                        }
+                        if (event.actionMasked == android.view.MotionEvent.ACTION_CANCEL) replySwipeClaimed = false
+                        return true
+                    }
+                    return super.onTouchEvent(event)
+                }
+            }.apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(if (singleEmoji) 0 else dp(13), if (singleEmoji) 0 else dp(9), if (singleEmoji) 0 else dp(13), if (singleEmoji) 0 else dp(7))
                 background = if (singleEmoji) android.graphics.drawable.ColorDrawable(Color.TRANSPARENT) else rounded(if (message.optString("messageID") in selectedMessageIds) Color.rgb(75, 115, 165) else if (mine) Color.rgb(0, 132, 255) else if (themeMode == "LIGHT") Color.rgb(238, 240, 244) else Color.rgb(36, 36, 38), 18)
@@ -2244,7 +2290,6 @@ class MainActivity : Activity() {
                     if (selectionMode) toggleMessageSelection(message.optString("messageID")) else showMessageActions(message, mine, text)
                     true
                 }
-
             }
             if (!mine) bubble.addView(label(senderDisplayName(message), 12, if (themeMode == "LIGHT") Color.rgb(30, 90, 160) else Color.rgb(120, 180, 255), true).apply {
                 isClickable = true
@@ -2371,27 +2416,6 @@ class MainActivity : Activity() {
                 9, if (deleted) muted else if (mine) Color.rgb(225, 240, 255) else muted, false)
             bubble.addView(meta.apply { gravity = Gravity.END; setPadding(0, dp(5), 0, 0) })
             row.addView(bubble, LinearLayout.LayoutParams(if (singleEmoji) -2 else (resources.displayMetrics.widthPixels * 0.76f).toInt(), -2))
-            var downX = 0f
-            var downY = 0f
-            bubble.setOnTouchListener { _, event ->
-                when (event.actionMasked) {
-                    android.view.MotionEvent.ACTION_DOWN -> {
-                        downX = event.rawX
-                        downY = event.rawY
-                    }
-                    android.view.MotionEvent.ACTION_UP -> {
-                        val dx = event.rawX - downX
-                        val dy = event.rawY - downY
-                        val correctDirection = if (mine) dx <= -dp(72) else dx >= dp(72)
-                        if (correctDirection && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.35f && !selectionMode) {
-                            bubble.animate().translationX(0f).setDuration(120).start()
-                            setReplyTarget(message)
-                            return@setOnTouchListener true
-                        }
-                    }
-                }
-                false
-            }
             container.addView(row)
         }
         if (scrollToBottom) messageScroll?.post { messageScroll?.fullScroll(View.FOCUS_DOWN) }
