@@ -112,10 +112,11 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
+          VERSION_INPUT: ${{ inputs.version_name }}
         run: |
           set -euo pipefail
           if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
-            VERSION_NAME="${{ inputs.version_name }}"
+            VERSION_NAME="$VERSION_INPUT"
           else
             VERSION_NAME="${GITHUB_REF#refs/tags/v}"
           fi
