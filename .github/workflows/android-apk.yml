@@ -116,7 +116,7 @@ jobs:
         run: |
           set -euo pipefail
           CHANNEL="beta"
-          VERSION_NAME="0.1.0-beta.${GITHUB_RUN_NUMBER}"
+          VERSION_NAME="0.1.1-beta.${GITHUB_RUN_NUMBER}"
           BUILD_TASK="assembleDebug"
           APK_DIR="android/app/build/outputs/apk/debug"
 
