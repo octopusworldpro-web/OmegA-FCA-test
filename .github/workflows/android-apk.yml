@@ -187,8 +187,8 @@ jobs:
           BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK")"
           printf '%s\n' "$BADGING" | grep -E "^(package:|sdkVersion:|targetSdkVersion:|native-code:)"
           printf '%s\n' "$BADGING" | grep -q "package: name='com.omega.messenger'"
-          printf '%s\n' "$BADGING" | grep -q "versionCode='\${{ steps.version.outputs.version_code }}'"
-          printf '%s\n' "$BADGING" | grep -q "versionName='\${{ steps.version.outputs.version_name }}'"
+          printf '%s\n' "$BADGING" | grep -q "versionCode='${{ steps.version.outputs.version_code }}'"
+          printf '%s\n' "$BADGING" | grep -q "versionName='${{ steps.version.outputs.version_name }}'"
           printf '%s\n' "$BADGING" | grep -q "native-code: 'arm64-v8a'"
           unzip -t "$APK" >/dev/null
           sha256sum "$APK"
