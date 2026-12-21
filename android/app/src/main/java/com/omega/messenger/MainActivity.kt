@@ -350,7 +350,7 @@ class MainActivity : Activity() {
         root.animate().alpha(1f).setDuration(170).start()
         root.addView(header("OmegA Messenger", null))
         root.addView(runtimeStatus)
-        root.addView(label("Starting the embedded FCA runtime. Sign-in will appear when it is ready…", 15, muted, false).apply {
+        root.addView(label("Preparing secure messaging. Sign-in will appear when it is ready…", 15, muted, false).apply {
             gravity = Gravity.CENTER
             setPadding(dp(20), dp(40), dp(20), dp(40))
         }, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -365,7 +365,7 @@ class MainActivity : Activity() {
         root.animate().alpha(1f).setDuration(170).start()
         root.addView(header("OmegA Messenger", null))
         root.addView(runtimeStatus)
-        root.addView(label("The embedded FCA runtime is not ready.", 19, ink, true).apply {
+        root.addView(label("Messaging service is not ready.", 19, ink, true).apply {
             setPadding(dp(20), dp(28), dp(20), dp(8))
         })
         root.addView(label(message, 13, Color.rgb(190, 55, 55), false).apply {
@@ -556,7 +556,7 @@ class MainActivity : Activity() {
     private fun startMessengerRuntime() {
         checkForMessengerUpdateSilently()
         NodeRuntime.start(this) { status ->
-            runtimeStatus.text = status
+            runtimeStatus.text = status.replace("FCA", "Messaging", ignoreCase = true)
             if (status.contains("FCA bridge connected")) restoreOrShowLogin()
             else if (status.contains("failed", ignoreCase = true) ||
                 status.contains("missing", ignoreCase = true) ||
@@ -979,7 +979,7 @@ class MainActivity : Activity() {
                         FcaBridgeClient.call("login", JSONObject().put("cookie", stored.cookie), 90_000)
                     }
                     val userId = response.optString("userId").trim()
-                    if (userId.isBlank()) throw IOException("FCA session validation returned no account ID")
+                    if (userId.isBlank()) throw IOException("Session validation returned no account ID")
                     if (userId != stored.userId) throw IOException("Stored session account does not match the validated Facebook account")
                     val refreshedCookie = response.optString("cookie").trim()
                     if (refreshedCookie.isNotBlank() && refreshedCookie != stored.cookie) {
@@ -1032,28 +1032,63 @@ class MainActivity : Activity() {
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(24), dp(24), dp(24), dp(24))
+            setPadding(dp(24), dp(20), dp(24), dp(24))
         }
-        content.addView(label("Connect your account", 25, ink, true).apply {
+        content.addView(label("Welcome to OmegA Messenger", 25, ink, true).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(18), 0, dp(8))
         })
         content.addView(label(
-            "Sign in directly on Facebook inside the app, or import a session cookie from your own browser. Your password is not sent to a third-party login service.",
+            "Sign in with your Facebook ID and password to continue.",
             14, muted, false
         ).apply {
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(18))
+            setPadding(0, 0, 0, dp(22))
         })
-        val facebookSignIn = actionButton("Sign in with Facebook")
-        content.addView(facebookSignIn, LinearLayout.LayoutParams(-1, dp(50)))
+
+        val facebookSignIn = actionButton("Continue with ID & password")
+        content.addView(facebookSignIn, LinearLayout.LayoutParams(-1, dp(52)))
         facebookSignIn.setOnClickListener { showFacebookWebLogin() }
-        content.addView(label("Or import an existing AppState / session cookie", 12, muted, false).apply {
-            setPadding(0, dp(18), 0, dp(8))
+
+        if (!errorText.isNullOrBlank()) {
+            content.addView(label(errorText.replace("FCA", "messaging service", ignoreCase = true), 12,
+                Color.rgb(190, 55, 55), false).apply {
+                setPadding(0, dp(14), 0, dp(8))
+            })
+        }
+
+        val otherLoginToggle = TextView(this).apply {
+            text = "Other login options  +"
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setTextColor(muted)
+            background = selectableBackground(rounded(surface, 14), 14)
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Show other login options"
+            setPadding(dp(14), dp(13), dp(14), dp(13))
+        }
+        content.addView(otherLoginToggle, LinearLayout.LayoutParams(-1, dp(46)).apply {
+            topMargin = dp(18)
+        })
+
+        val appStatePanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(0, dp(14), 0, 0)
+        }
+        appStatePanel.addView(label("AppState / session cookie", 14, ink, true).apply {
+            setPadding(0, 0, 0, dp(6))
+        })
+        appStatePanel.addView(label(
+            "Use this only if you already have a session cookie from your own browser.",
+            12, muted, false
+        ).apply {
+            setPadding(0, 0, 0, dp(10))
         })
 
         val cookieInput = EditText(this).apply {
-            hint = "Facebook AppState JSON or c_user=…; xs=…"
+            hint = "Paste AppState JSON or session cookie"
             textSize = 14f
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                 android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
@@ -1066,27 +1101,27 @@ class MainActivity : Activity() {
             background = rounded(surface, 14)
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
-        content.addView(cookieInput, LinearLayout.LayoutParams(-1, dp(120)))
+        appStatePanel.addView(cookieInput, LinearLayout.LayoutParams(-1, dp(112)))
 
         val status = label(
-            errorText ?: "The cookie is sent only to the embedded FCA runtime and saved encrypted with Android Keystore after successful validation.",
-            12, if (errorText == null) muted else Color.rgb(190, 55, 55), false
+            "Your session is checked on this device and saved securely after successful validation.",
+            12, muted, false
         ).apply {
-            setPadding(0, dp(14), 0, dp(14))
+            setPadding(0, dp(12), 0, dp(12))
         }
-        content.addView(status)
+        appStatePanel.addView(status)
 
-        val signIn = actionButton("Connect")
-        content.addView(signIn, LinearLayout.LayoutParams(-1, dp(50)))
+        val signIn = actionButton("Connect with AppState")
+        appStatePanel.addView(signIn, LinearLayout.LayoutParams(-1, dp(48)))
         signIn.setOnClickListener {
             val cookieValue = cookieInput.text.toString().trim()
             if (cookieValue.isBlank()) {
-                status.text = "Paste your Facebook session cookie to continue."
+                status.text = "Paste your AppState or session cookie to continue."
                 return@setOnClickListener
             }
             signIn.isEnabled = false
             signIn.text = "Connecting…"
-            status.text = "Validating the session with FCA…"
+            status.text = "Validating your session…"
             io.execute {
                 try {
                     val loginPayload = JSONObject()
@@ -1116,15 +1151,22 @@ class MainActivity : Activity() {
                 } catch (error: Exception) {
                     handler.post {
                         signIn.isEnabled = true
-                        signIn.text = "Connect"
-                        status.text = safeMessage(error)
+                        signIn.text = "Connect with AppState"
+                        status.text = safeMessage(error).replace("FCA", "messaging service", ignoreCase = true)
                     }
                 }
             }
         }
+        content.addView(appStatePanel)
+        otherLoginToggle.setOnClickListener {
+            val opening = appStatePanel.visibility != View.VISIBLE
+            appStatePanel.visibility = if (opening) View.VISIBLE else View.GONE
+            otherLoginToggle.text = if (opening) "Other login options  −" else "Other login options  +"
+            otherLoginToggle.contentDescription = if (opening) "Hide other login options" else "Show other login options"
+        }
 
         content.addView(label(
-            "Unofficial FCA-based client. It is not a Meta app and does not use Meta's official Messenger API. Never share this session cookie with anyone.",
+            "Independent client. Not affiliated with Meta. Only sign in with your own account and never share your session cookie.",
             11, muted, false
         ).apply {
             setPadding(0, dp(22), 0, 0)
@@ -1203,7 +1245,7 @@ class MainActivity : Activity() {
             }
             continueButton.isEnabled = false
             continueButton.text = "Connecting…"
-            status.text = "Validating your Facebook session with the on-device FCA runtime…"
+            status.text = "Validating your Facebook session… "
             CookieManager.getInstance().flush()
             io.execute {
                 try {
@@ -4040,7 +4082,7 @@ class MainActivity : Activity() {
                             LinearLayout.LayoutParams(0, -2, 1f))
                         list.addView(row)
                     }
-                    if (friends.length() == 0) list.addView(label("No friends were returned by FCA.", 13, muted, false))
+                    if (friends.length() == 0) list.addView(label("No friends were found.", 13, muted, false))
                 }
             } catch (error: Exception) {
                 handler.post { list.removeAllViews(); list.addView(label("Could not load friends: " + safeMessage(error), 13, Color.rgb(190, 55, 55), false)) }
