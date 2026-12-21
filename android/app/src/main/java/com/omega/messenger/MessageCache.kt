@@ -5,6 +5,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.nio.ByteBuffer
 import java.security.KeyStore
@@ -39,10 +40,49 @@ object MessageCache {
         return generator.generateKey()
     }
 
+    private fun isViewOnce(message: JSONObject): Boolean {
+        val flags = arrayOf("isViewOnce", "viewOnce", "isOneView", "oneView", "isOneTime",
+            "isEphemeral", "ephemeral", "view_once", "is_view_once")
+        if (flags.any { message.optBoolean(it, false) }) return true
+        val attachments = message.optJSONArray("attachments") ?: JSONArray()
+        for (index in 0 until attachments.length()) {
+            val item = attachments.optJSONObject(index) ?: continue
+            if (flags.any { item.optBoolean(it, false) }) return true
+            val type = item.optString("type").lowercase()
+            if (type.contains("view_once") || type.contains("view-once") || type.contains("one_view")) return true
+        }
+        return false
+    }
+
+    private fun persistentSnapshot(messages: JSONArray): JSONArray {
+        val snapshot = JSONArray()
+        for (index in 0 until messages.length()) {
+            val original = messages.optJSONObject(index) ?: continue
+            val copy = JSONObject(original.toString())
+            if (isViewOnce(original)) {
+                // Keep the message record and its place in history, but never persist
+                // one-time media URLs or payload references in the durable cache.
+                val safeAttachments = JSONArray()
+                val attachments = original.optJSONArray("attachments") ?: JSONArray()
+                for (attachmentIndex in 0 until attachments.length()) {
+                    val attachment = attachments.optJSONObject(attachmentIndex) ?: continue
+                    safeAttachments.put(JSONObject()
+                        .put("type", attachment.optString("type").ifBlank { "view_once" })
+                        .put("isViewOnce", true)
+                        .put("filename", attachment.optString("filename").ifBlank { attachment.optString("name") }))
+                }
+                copy.put("attachments", safeAttachments)
+                copy.put("isViewOnce", true)
+            }
+            snapshot.put(copy)
+        }
+        return snapshot
+    }
+
     @Synchronized
     fun save(context: Context, userId: String, threadId: String, messages: JSONArray) {
         if (userId.isBlank() || threadId.isBlank()) return
-        val plain = messages.toString().toByteArray(Charsets.UTF_8)
+        val plain = persistentSnapshot(messages).toString().toByteArray(Charsets.UTF_8)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key())
         cipher.updateAAD("$userId:$threadId".toByteArray(Charsets.UTF_8))
