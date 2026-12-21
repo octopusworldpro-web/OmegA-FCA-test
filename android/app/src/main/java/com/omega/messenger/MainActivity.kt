@@ -40,6 +40,8 @@ import android.view.inputmethod.EditorInfo
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import android.widget.Button
+import android.widget.BaseAdapter
+import android.widget.ListView
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -93,8 +95,8 @@ class MainActivity : Activity() {
     private var threadListContainer: LinearLayout? = null
     private var threadListScroll: ScrollView? = null
     private var threadRefreshIndicator: View? = null
-    private var messageListContainer: LinearLayout? = null
-    private var messageScroll: ScrollView? = null
+    private var messageListContainer: ConversationMessageAdapter? = null
+    private var messageScroll: ListView? = null
     private var searchQuery = ""
     private var remoteSearchResults: JSONArray? = null
     private var searchRequestId = 0
@@ -1450,272 +1452,7 @@ class MainActivity : Activity() {
         listHeader.addView(markAll, LinearLayout.LayoutParams(-2, dp(36)))
         root.addView(listHeader)
 
-        val scroll = object : ScrollView(this) {
-            private var pullStartY = 0f
-            private var pullStartX = 0f
-            private var trackingPull = false
-            private var refreshInProgress = false
-
-            override fun onInterceptTouchEvent(event: android.view.MotionEvent): Boolean {
-                when (event.actionMasked) {
-                    android.view.MotionEvent.ACTION_DOWN -> {
-                        pullStartY = event.y
-                        pullStartX = event.x
-                        trackingPull = false
-                    }
-                    android.view.MotionEvent.ACTION_MOVE -> {
-                        val distance = event.y - pullStartY
-                        val horizontal = kotlin.math.abs(event.x - pullStartX)
-                        if (scrollY <= 0 && distance > dp(12) && distance > horizontal * 1.15f) {
-                            trackingPull = true
-                            return true
-                        }
-                    }
-                }
-                return if (trackingPull) true else super.onInterceptTouchEvent(event)
-            }
-
-            override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
-                val wasTrackingPull = trackingPull
-                when (event.actionMasked) {
-                    android.view.MotionEvent.ACTION_MOVE -> {
-                        val distance = event.y - pullStartY
-                        if (trackingPull && distance > dp(12)) {
-                            threadRefreshIndicator?.visibility = View.VISIBLE
-                        }
-                    }
-                    android.view.MotionEvent.ACTION_UP -> {
-                        val distance = event.y - pullStartY
-                        if (trackingPull && distance >= dp(72) && !refreshInProgress) {
-                            refreshInProgress = true
-                            threadRefreshIndicator?.visibility = View.VISIBLE
-                            refreshThreads {
-                                refreshInProgress = false
-                                threadRefreshIndicator?.visibility = View.GONE
-                            }
-                        } else {
-                            threadRefreshIndicator?.visibility = View.GONE
-                        }
-                        trackingPull = false
-                        pullStartY = 0f
-                        pullStartX = 0f
-                    }
-                    android.view.MotionEvent.ACTION_CANCEL -> {
-                        trackingPull = false
-                        pullStartY = 0f
-                        pullStartX = 0f
-                        threadRefreshIndicator?.visibility = View.GONE
-                    }
-                }
-                return if (wasTrackingPull) true else super.onTouchEvent(event)
-            }
-        }.apply {
-            isFillViewport = true
-            overScrollMode = View.OVER_SCROLL_NEVER
-        }
-        threadListContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), 0, dp(14), dp(12))
-        }
-        scroll.addView(threadListContainer)
-        threadListScroll = scroll
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(bottomBar())
-
-        // Paint the last encrypted snapshot immediately; refresh silently in the background.
-        threadItems = ThreadCache.load(this, sessionUserId, currentFolder) ?: JSONArray()
-        renderThreadRows()
-        refreshThreads()
-    }
-
-    private fun refreshThreads(onComplete: (() -> Unit)? = null) {
-        if (sessionUserId.isBlank()) {
-            onComplete?.invoke()
-            return
-        }
-        if (!threadRefreshInFlight.compareAndSet(false, true)) {
-            if (onComplete != null) threadRefreshCallbacks.add(onComplete)
-            return
-        }
-        val requestedFolder = currentFolder
-        val requestedUser = sessionUserId
-        io.execute {
-            try {
-                val result = FcaBridgeClient.call("threads", JSONObject().put("limit", 60).put("folder", requestedFolder))
-                val items = result.optJSONArray("threads") ?: JSONArray()
-                ThreadCache.save(this, requestedUser, requestedFolder, items)
-                handler.post {
-                    if (sessionUserId == requestedUser && currentScreen == "chats" && currentFolder == requestedFolder) {
-                        threadItems = items
-                        renderThreadRows()
-                    }
-                    finishThreadRefresh(onComplete)
-                }
-            } catch (error: Exception) {
-                handler.post {
-                    if (currentScreen == "chats" && currentFolder == requestedFolder && threadItems.length() == 0) {
-                        toast("Could not load conversations: ${safeMessage(error)}")
-                    }
-                    finishThreadRefresh(onComplete)
-                }
-            }
-        }
-    }
-
-    private fun finishThreadRefresh(onComplete: (() -> Unit)?) {
-        threadRefreshInFlight.set(false)
-        onComplete?.invoke()
-        val callbacks = threadRefreshCallbacks.toList()
-        threadRefreshCallbacks.clear()
-        callbacks.forEach { it.invoke() }
-    }
-
-    private fun renderThreadRows() {
-        val container = threadListContainer ?: return
-        val previousScrollY = threadListScroll?.scrollY ?: 0
-        container.removeAllViews()
-        val query = searchQuery.lowercase()
-        var shown = 0
-        val source = if (query.isNotEmpty() && remoteSearchResults != null) remoteSearchResults!! else threadItems
-        for (index in 0 until source.length()) {
-            val thread = source.optJSONObject(index) ?: continue
-            val id = thread.optString("threadID")
-            if (id.isBlank() || id == "null") continue
-            val participants = thread.optJSONArray("participants") ?: JSONArray()
-            val title = thread.optString("name").takeIf { it.isNotBlank() && it != "null" }
-                ?: participantTitle(participants)
-            val preview = thread.optString("snippet").takeIf { it.isNotBlank() && it != "null" } ?: "No messages yet"
-            val avatarUrl = thread.optString("imageSrc").takeIf { it.startsWith("http") } ?: participantAvatar(participants)
-            val isGroup = thread.optBoolean("isGroup", participants.length() > 2)
-            val unreadCount = thread.optInt("unreadCount", thread.optInt("unreadMessages", 0)).coerceAtLeast(0)
-            val lastMessage = thread.optJSONObject("lastMessage")
-            val timestampRaw = listOf(
-                thread.optString("lastMessageTimestamp"),
-                thread.optString("lastMessageTime"),
-                thread.optString("updatedTime"),
-                thread.optString("timestamp"),
-                thread.optString("snippetTimestamp"),
-                lastMessage?.optString("timestamp").orEmpty()
-            ).firstOrNull { it.isNotBlank() && it != "null" }.orEmpty()
-            val timeLabel = formatConversationTimestamp(timestampRaw)
-            if (query.isNotEmpty() && remoteSearchResults == null && !title.lowercase().contains(query) && !preview.lowercase().contains(query)) continue
-            container.addView(chatRow(title, preview, unreadCount, timeLabel, avatarUrl, isGroup) {
-                openConversation(id, title)
-            })
-            if (currentFolder == "PENDING" || currentFolder == "OTHER") {
-                val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END; setPadding(0, 0, 0, dp(8)) }
-                val accept = actionButton("Accept").apply { textSize = 12f }
-                val reject = actionButton("Move to Other").apply { textSize = 12f; background = rounded(Color.rgb(190, 55, 55), 22) }
-                controls.addView(accept, LinearLayout.LayoutParams(0, dp(38), 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
-                controls.addView(reject, LinearLayout.LayoutParams(0, dp(38), 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
-                accept.setOnClickListener { handleRequest(id, true) }
-                reject.setOnClickListener { handleRequest(id, false) }
-                container.addView(controls)
-            }
-            shown++
-        }
-        if (shown == 0) {
-            container.addView(label(
-                if (query.isEmpty()) "No conversations were returned for this account." else "No matching conversations.",
-                14, muted, false
-            ).apply { setPadding(dp(8), dp(24), dp(8), dp(24)) })
-        }
-        threadListScroll?.post {
-            val view = threadListScroll
-            if (view != null) view.scrollTo(0, previousScrollY.coerceAtMost((container.height - view.height).coerceAtLeast(0)))
-        }
-    }
-
-    private fun handleRequest(threadId: String, accept: Boolean) {
-        io.execute {
-            try {
-                FcaBridgeClient.call("messageRequest", JSONObject().put("threadId", threadId).put("accept", accept), 60000)
-                handler.post { toast(if (accept) "Request accepted" else "Request declined"); refreshThreads() }
-            } catch (error: Exception) {
-                handler.post { toast("Request action failed: " + safeMessage(error)) }
-            }
-        }
-    }
-
-    private fun saveConversationPosition() {
-        if (currentScreen != "conversation" || selectedThreadId.isBlank()) return
-        val position = messageScroll?.scrollY ?: return
-        conversationScrollPositions[selectedThreadId] = position
-        getSharedPreferences("omega_conversation_state", Context.MODE_PRIVATE)
-            .edit().putInt("scroll_$selectedThreadId", position).apply()
-    }
-
-    private fun openConversation(threadId: String, title: String) {
-        saveConversationPosition()
-        val inMemorySnapshot = messageMemoryCache[threadId]?.let { JSONArray(it.toString()) }
-        currentScreen = "conversation"
-        selectedThreadId = threadId
-        lastConversationRefreshAt = System.currentTimeMillis()
-        selectedThreadName = title
-        // Reuse the in-memory snapshot immediately; disk and network refreshes stay in the background.
-        currentMessages = inMemorySnapshot ?: JSONArray()
-        loadingOlderMessages = false
-        hasMoreMessages = true
-        messageRefreshRequestId++
-        selectionMode = false
-        selectedMessageIds.clear()
-        root.animate().cancel()
-        root.removeAllViews()
-        root.alpha = 0.94f
-        root.animate().alpha(1f).setDuration(170).start()
-        val thread = findThread(threadId)
-        val participants = thread?.optJSONArray("participants") ?: JSONArray()
-        val uniqueMentionIds = mutableSetOf<String>()
-        mentionMembers = (0 until participants.length()).mapNotNull { participants.optJSONObject(it) }
-            .filter { member ->
-                val id = member.optString("userID").ifBlank { member.optString("id") }.ifBlank { member.optString("userId") }
-                id.isNotBlank() && id != sessionUserId && uniqueMentionIds.add(id)
-            }.toMutableList()
-        val headerRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            setBackgroundColor(page)
-        }
-        val back = actionButton("‹")
-        headerRow.addView(back, LinearLayout.LayoutParams(dp(42), dp(42)))
-        back.setOnClickListener { showChats(currentFolder) }
-        val photo = thread?.optString("imageSrc").orEmpty().ifBlank { participantAvatar(participants) }
-        headerRow.addView(avatarView(photo, title, 42), LinearLayout.LayoutParams(dp(42), dp(42)).apply {
-            setMargins(dp(8), 0, dp(10), 0)
-        })
-        val titleColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        titleColumn.addView(label(title, 17, ink, true).apply { maxLines = 1 })
-        titleColumn.addView(label(if (thread?.optBoolean("isGroup", false) == true) "${participants.length()} members" else "Active conversation", 11, muted, false))
-        headerRow.addView(titleColumn, LinearLayout.LayoutParams(0, -2, 1f))
-        val refresh = actionButton("↻").apply { contentDescription = "Refresh messages" }
-        headerRow.addView(refresh, LinearLayout.LayoutParams(dp(42), dp(42)).apply { setMargins(0, 0, dp(6), 0) })
-        refresh.setOnClickListener {
-            refresh.isEnabled = false
-            refresh.text = "…"
-            refreshMessages(threadId) {
-                if (threadId == selectedThreadId) {
-                    refresh.isEnabled = true
-                    refresh.text = "↻"
-                }
-            }
-        }
-        val details = actionButton("⋮")
-        headerRow.addView(details, LinearLayout.LayoutParams(dp(42), dp(42)))
-        details.setOnClickListener { showConversationMenu(thread) }
-        root.addView(headerRow)
-        val conversationRefreshIndicator = FrameLayout(this).apply {
-            visibility = View.GONE
-            addView(ProgressBar(this@MainActivity).apply {
-                isIndeterminate = true
-                indeterminateDrawable?.setTint(blue)
-                contentDescription = "Refreshing messages"
-            }, FrameLayout.LayoutParams(dp(42), dp(42), Gravity.CENTER))
-        }
-        root.addView(conversationRefreshIndicator)
-        selectionBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(4), dp(10), dp(4)); visibility = View.GONE }
-        root.addView(selectionBar)
-        val scroll = object : ScrollView(this) {
+        val scroll = object : ListView(this) {
             private var pullStartY = 0f
             private var pullStartX = 0f
             private var trackingPull = false
@@ -1730,7 +1467,9 @@ class MainActivity : Activity() {
                     android.view.MotionEvent.ACTION_MOVE -> {
                         val distance = event.y - pullStartY
                         val horizontal = kotlin.math.abs(event.x - pullStartX)
-                        if (scrollY <= 0 && distance > dp(12) && distance > horizontal * 1.15f) {
+                        val first = getChildAt(0)
+                        val atTop = firstVisiblePosition == 0 && (first == null || first.top >= paddingTop)
+                        if (atTop && distance > dp(12) && distance > horizontal * 1.15f) {
                             trackingPull = true
                             return true
                         }
@@ -1743,9 +1482,7 @@ class MainActivity : Activity() {
                 when (event.actionMasked) {
                     android.view.MotionEvent.ACTION_MOVE -> {
                         val distance = event.y - pullStartY
-                        if (trackingPull && distance > dp(12)) {
-                            conversationRefreshIndicator.visibility = View.VISIBLE
-                        }
+                        if (trackingPull && distance > dp(12)) conversationRefreshIndicator.visibility = View.VISIBLE
                     }
                     android.view.MotionEvent.ACTION_UP -> {
                         val distance = event.y - pullStartY
@@ -1756,9 +1493,7 @@ class MainActivity : Activity() {
                                 conversationRefreshInProgress = false
                                 if (threadId == selectedThreadId) conversationRefreshIndicator.visibility = View.GONE
                             }
-                        } else if (!conversationRefreshInProgress) {
-                            conversationRefreshIndicator.visibility = View.GONE
-                        }
+                        } else if (!conversationRefreshInProgress) conversationRefreshIndicator.visibility = View.GONE
                         trackingPull = false
                         pullStartY = 0f
                         pullStartX = 0f
@@ -1773,27 +1508,15 @@ class MainActivity : Activity() {
                 return super.onTouchEvent(event)
             }
         }.apply {
-            isFillViewport = true
-            // Keep the conversation hidden until its first layout has been positioned
-            // at the latest message. This prevents even a one-frame top-of-chat flash.
+            divider = null
+            isVerticalScrollBarEnabled = false
             visibility = View.INVISIBLE
         }
-        messageListContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(12))
-        }
-        scroll.addView(messageListContainer)
-        val loadOlder = label("↑  Load older messages", 12, blue, true).apply {
-            gravity = Gravity.CENTER
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-            setOnClickListener { loadOlderMessages(threadId) }
-        }
-        messageListContainer?.addView(loadOlder)
-        // Bind the new ScrollView before rendering so the previous conversation's view
-        // can never receive a restore or scroll command.
+        messageListContainer = ConversationMessageAdapter()
+        scroll.adapter = messageListContainer
         messageScroll = scroll
         if (currentMessages.length() > 0) renderMessages(currentMessages, scrollToBottom = true)
-        else messageListContainer?.addView(messageLoadingRow("Loading messages…"))
+        else messageListContainer?.setStatus(messageLoadingRow("Loading messages…"))
         val conversationFrame = FrameLayout(this)
         conversationFrame.addView(scroll, FrameLayout.LayoutParams(-1, -1))
         val oldestButton = actionButton("↑").apply {
@@ -1803,7 +1526,7 @@ class MainActivity : Activity() {
         val latestButton = actionButton("↓").apply {
             contentDescription = "Go to latest message"
             visibility = View.GONE
-            setOnClickListener { scroll.post { scroll.fullScroll(View.FOCUS_DOWN) } }
+            setOnClickListener { scroll.post { scroll.setSelection((scroll.count - 1).coerceAtLeast(0)) } }
         }
         conversationFrame.addView(oldestButton, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.END).apply {
             setMargins(0, dp(12), dp(12), 0)
@@ -1811,14 +1534,16 @@ class MainActivity : Activity() {
         conversationFrame.addView(latestButton, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.BOTTOM or Gravity.END).apply {
             setMargins(0, 0, dp(14), dp(14))
         })
-        scroll.setOnScrollChangeListener { _, _, scrollY, _, _ ->
-            if (scrollY <= dp(72) && currentScreen == "conversation" && !jumpingToOldestLoadedMessages && !loadingOlderMessages && hasMoreMessages) {
-                loadOlderMessages(threadId)
+        scroll.setOnScrollListener(object : android.widget.AbsListView.OnScrollListener {
+            override fun onScrollStateChanged(view: android.widget.AbsListView?, state: Int) = Unit
+            override fun onScroll(view: android.widget.AbsListView?, firstVisible: Int, visibleCount: Int, totalCount: Int) {
+                if (firstVisible <= 1 && currentScreen == "conversation" && !jumpingToOldestLoadedMessages && !loadingOlderMessages && hasMoreMessages) {
+                    loadOlderMessages(threadId)
+                }
+                val atBottom = totalCount == 0 || firstVisible + visibleCount >= totalCount
+                latestButton.visibility = if (atBottom) View.GONE else View.VISIBLE
             }
-            val child = scroll.getChildAt(0)
-            val atBottom = child != null && scrollY + scroll.height >= child.height - dp(48)
-            latestButton.visibility = if (atBottom) View.GONE else View.VISIBLE
-        }
+        })
         root.addView(conversationFrame, LinearLayout.LayoutParams(-1, 0, 1f))
 
         mentionSuggestions = LinearLayout(this).apply {
@@ -1965,8 +1690,7 @@ class MainActivity : Activity() {
                     if (!messagesChanged && currentMessages.length() > 0) {
                         messageMemoryCache[threadId] = JSONArray(currentMessages.toString())
                     } else if (currentMessages.length() == 0) {
-                        messageListContainer?.removeAllViews()
-                        messageListContainer?.addView(label("No messages yet", 13, muted, false).apply {
+                        messageListContainer?.setStatus(label("No messages yet", 13, muted, false).apply {
                             gravity = Gravity.CENTER
                             setPadding(dp(8), dp(24), dp(8), dp(24))
                         })
@@ -1978,8 +1702,7 @@ class MainActivity : Activity() {
                 handler.post {
                     onComplete?.invoke()
                     if (threadId == selectedThreadId && currentMessages.length() == 0) {
-                        messageListContainer?.removeAllViews()
-                        messageListContainer?.addView(label("Could not load messages. Tap to retry.", 13, muted, false)
+                        messageListContainer?.setStatus(label("Could not load messages. Tap to retry.", 13, muted, false)
                             .apply { setPadding(dp(8), dp(20), dp(8), dp(20)); setOnClickListener { refreshMessages(threadId) } })
                         messageScroll?.visibility = View.VISIBLE
                         toast("Could not load messages: ${safeMessage(error)}")
@@ -1989,15 +1712,10 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun jumpToOldestLoadedMessages(scroll: ScrollView) {
+    private fun jumpToOldestLoadedMessages(scroll: ListView) {
         if (currentScreen != "conversation") return
-        // Jump only within the messages already in memory; do not fetch another page.
-        // Suppress the near-top pagination listener for this immediate programmatic jump.
         jumpingToOldestLoadedMessages = true
-        scroll.scrollTo(0, 0)
-        // ScrollView may dispatch its scroll callback after scrollTo returns.
-        // Keep pagination suppressed through the next UI frames so this jump
-        // never starts an unnecessary older-message request.
+        scroll.setSelection(1)
         scroll.postDelayed({
             if (currentScreen == "conversation") jumpingToOldestLoadedMessages = false
         }, 400L)
@@ -2016,11 +1734,10 @@ class MainActivity : Activity() {
         val before = oldest.optLong("timestamp", 0L)
         if (before <= 0L) { hasMoreMessages = false; onComplete?.invoke(); return }
         loadingOlderMessages = true
-        val container = messageListContainer ?: run { loadingOlderMessages = false; onComplete?.invoke(); return }
-        val indicator = messageLoadingRow("Loading older messages…")
-        container.addView(indicator, 0)
-        val oldHeight = container.height
-        val oldScrollY = messageScroll?.scrollY ?: 0
+        val adapter = messageListContainer ?: run { loadingOlderMessages = false; onComplete?.invoke(); return }
+        val oldPosition = messageScroll?.firstVisiblePosition ?: 1
+        val oldTop = messageScroll?.getChildAt(0)?.top ?: 0
+        adapter.setHeaderLoading(true)
         io.execute {
             try {
                 val result = FcaBridgeClient.call("messages", JSONObject().put("threadId", threadId).put("limit", 30).put("before", before))
@@ -2028,23 +1745,24 @@ class MainActivity : Activity() {
                 handler.post {
                     if (threadId != selectedThreadId) return@post
                     loadingOlderMessages = false
-                    container.removeView(indicator)
+                    adapter.setHeaderLoading(false)
                     if (older.length() == 0) { hasMoreMessages = false; onComplete?.invoke(); return@post }
                     val merged = mergeMessages(older, currentMessages)
                     hasMoreMessages = older.length() >= 30 && merged.length() > currentMessages.length()
                     currentMessages = merged
                     try { MessageCache.save(this, sessionUserId, threadId, merged) }
                     catch (error: Exception) { android.util.Log.w("OmegAMessages", "Message cache save failed", error) }
+                    val added = (merged.length() - currentMessages.length()).coerceAtLeast(0)
+                    currentMessages = merged
                     renderMessages(merged, scrollToBottom = false) {
-                        val delta = (container.height - oldHeight).coerceAtLeast(0)
-                        messageScroll?.scrollTo(0, oldScrollY + delta)
+                        messageScroll?.setSelectionFromTop(oldPosition + added, oldTop)
                         onComplete?.invoke()
                     }
                 }
             } catch (error: Exception) {
                 handler.post {
                     loadingOlderMessages = false
-                    container.removeView(indicator)
+                    adapter.setHeaderLoading(false)
                     if (threadId == selectedThreadId) toast("Older messages failed: ${safeMessage(error)}")
                 }
             }
@@ -2286,82 +2004,90 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun renderMessages(messages: JSONArray, scrollToBottom: Boolean = false, onRendered: (() -> Unit)? = null) {
-        val previousScrollY = messageScroll?.scrollY ?: conversationScrollPositions[selectedThreadId] ?: 0
-        currentMessages = messages
-        if (selectedThreadId.isNotBlank()) {
-            messageMemoryCache[selectedThreadId] = JSONArray(messages.toString())
+    private inner class ConversationMessageAdapter : BaseAdapter() {
+        private var items = JSONArray()
+        private var statusView: View? = null
+        private var pendingView: View? = null
+        private var headerLoading = false
+
+        fun submit(messages: JSONArray) {
+            items = JSONArray(messages.toString())
+            statusView = null
+            notifyDataSetChanged()
         }
-        val container = messageListContainer ?: return
-        container.removeAllViews()
-        container.addView(label("↑  Load older messages", 12, blue, true).apply {
-            gravity = Gravity.CENTER
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-            setOnClickListener { loadOlderMessages(selectedThreadId) }
-        })
-        // Prepare the render order away from the UI thread. Android Views are still
-        // attached on the main thread, but only two rows are built per display frame.
-        val renderSnapshot = messages
-        val renderThreadId = selectedThreadId
-        val renderGeneration = ++messageRenderGeneration
-        messageRenderIo.execute {
-            val orderedMessages = ArrayList<JSONObject>(renderSnapshot.length())
-            for (index in renderSnapshot.length() - 1 downTo 0) {
-                renderSnapshot.optJSONObject(index)?.let(orderedMessages::add)
+        fun setStatus(view: View) {
+            items = JSONArray()
+            statusView = view
+            notifyDataSetChanged()
+        }
+        fun setPending(view: View?) {
+            pendingView = view
+            notifyDataSetChanged()
+        }
+        fun setHeaderLoading(loading: Boolean) {
+            headerLoading = loading
+            notifyDataSetChanged()
+        }
+        override fun getCount(): Int = 1 + if (items.length() == 0 && statusView != null) 1 else items.length() + if (pendingView != null) 1 else 0
+        override fun getItem(position: Int): Any? = when {
+            position == 0 -> "header"
+            statusView != null -> statusView
+            position <= items.length() -> items.optJSONObject(position - 1)
+            else -> pendingView
+        }
+        override fun getItemId(position: Int): Long {
+            if (position == 0) return Long.MIN_VALUE
+            if (statusView != null) return Long.MIN_VALUE + 1
+            if (position <= items.length()) {
+                val message = items.optJSONObject(position - 1)
+                val id = message?.optString("messageID").orEmpty()
+                return if (id.isNotBlank()) id.hashCode().toLong() else position.toLong()
             }
-            handler.post {
-                if (renderGeneration != messageRenderGeneration ||
-                    renderThreadId != selectedThreadId ||
-                    messageListContainer !== container ||
-                    currentMessages !== renderSnapshot) return@post
-                var nextIndex = 0
-                var firstBatchShown = false
-                fun renderBatch() {
-                    if (renderGeneration != messageRenderGeneration ||
-                        renderThreadId != selectedThreadId ||
-                        messageListContainer !== container ||
-                        currentMessages !== renderSnapshot) return
-                    val batchEnd = (nextIndex + 1).coerceAtMost(orderedMessages.lastIndex)
-                    while (nextIndex <= batchEnd) {
-                        renderMessageRow(orderedMessages[nextIndex], container)
-                        nextIndex++
-                    }
-                    val scrollView = messageScroll
-                    if (scrollToBottom && scrollView != null) {
-                        val maxScroll = ((scrollView.getChildAt(0)?.height ?: 0) - scrollView.height).coerceAtLeast(0)
-                        scrollView.scrollTo(0, maxScroll)
-                        conversationScrollPositions[renderThreadId] = scrollView.scrollY
-                        if (!firstBatchShown) {
-                            firstBatchShown = true
-                            scrollView.visibility = View.VISIBLE
-                        }
-                    }
-                    if (nextIndex < orderedMessages.size) {
-                        // Yield to input, layout and drawing between tiny batches.
-                        messageScroll?.postOnAnimation { renderBatch() }
-                    } else if (!scrollToBottom) {
-                        scrollView?.post {
-                            scrollView.scrollTo(0, previousScrollY.coerceAtMost(
-                                ((scrollView.getChildAt(0)?.height ?: 0) - scrollView.height).coerceAtLeast(0)
-                            ))
-                            conversationScrollPositions[renderThreadId] = scrollView.scrollY
-                            onRendered?.invoke()
-                        } ?: onRendered?.invoke()
-                    } else {
-                        onRendered?.invoke()
-                    }
-                }
-                if (orderedMessages.isEmpty()) {
-                    messageScroll?.visibility = View.VISIBLE
-                    onRendered?.invoke()
-                } else {
-                    renderBatch()
-                }
+            return Long.MAX_VALUE
+        }
+        override fun hasStableIds(): Boolean = true
+        override fun getViewTypeCount(): Int = 4
+        override fun getItemViewType(position: Int): Int = when {
+            position == 0 -> 0
+            statusView != null -> 2
+            position <= items.length() -> 1
+            else -> 3
+        }
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+            if (position == 0) return (convertView as? TextView ?: label("", 12, blue, true)).apply {
+                text = if (headerLoading) "Loading older messages…" else "↑  Load older messages"
+                gravity = Gravity.CENTER
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                setOnClickListener { loadOlderMessages(selectedThreadId) }
             }
+            if (statusView != null) return statusView!!
+            if (position <= items.length()) {
+                val message = items.optJSONObject(position - 1) ?: return View(this@MainActivity)
+                return createMessageRow(message)
+            }
+            return pendingView ?: View(this@MainActivity)
         }
     }
 
-    private fun renderMessageRow(message: JSONObject, container: LinearLayout) {
+    private fun renderMessages(messages: JSONArray, scrollToBottom: Boolean = false, onRendered: (() -> Unit)? = null) {
+        val list = messageScroll
+        val previousPosition = list?.firstVisiblePosition ?: conversationScrollPositions[selectedThreadId] ?: 1
+        val previousTop = list?.getChildAt(0)?.top ?: 0
+        currentMessages = messages
+        if (selectedThreadId.isNotBlank()) messageMemoryCache[selectedThreadId] = JSONArray(messages.toString())
+        val adapter = messageListContainer ?: return
+        adapter.submit(messages)
+        list?.post {
+            if (list !== messageScroll || currentScreen != "conversation") return@post
+            if (scrollToBottom) list.setSelection((list.count - 1).coerceAtLeast(0))
+            else list.setSelectionFromTop(previousPosition.coerceAtMost((list.count - 1).coerceAtLeast(0)), previousTop)
+            list.visibility = View.VISIBLE
+            conversationScrollPositions[selectedThreadId] = list.firstVisiblePosition
+            onRendered?.invoke()
+        } ?: onRendered?.invoke()
+    }
+
+    private fun createMessageRow(message: JSONObject): View {
         val sender = message.optString("senderID")
         val mine = sender.isNotBlank() && sender == sessionUserId
         val deleted = message.optBoolean("isDeleted", false) || message.optBoolean("isUnsent", false)
@@ -2386,10 +2112,9 @@ class MainActivity : Activity() {
                 setLineSpacing(dp(2).toFloat(), 1f)
                 maxWidth = (resources.displayMetrics.widthPixels * 0.82f).toInt()
             })
-            container.addView(eventRow, 1)
-            return
+            return eventRow
         }
-        if (text.isBlank() && attachments.length() == 0 && message.optString("type") != "message") return
+        if (text.isBlank() && attachments.length() == 0 && message.optString("type") != "message") return View(this)
         val singleEmoji = !deleted && attachments.length() == 0 && isSingleEmojiMessage(text)
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -2624,7 +2349,7 @@ class MainActivity : Activity() {
         }
         attachMessageLongPress(bubble)
         row.addView(bubble, LinearLayout.LayoutParams(if (singleEmoji) -2 else (resources.displayMetrics.widthPixels * 0.76f).toInt(), -2))
-        container.addView(row, 1)
+        return row
     }
 
     private fun senderDisplayName(message: JSONObject): String {
@@ -3027,8 +2752,8 @@ class MainActivity : Activity() {
             setMargins(dp(6), 0, 0, 0)
         })
         pendingSendView = pendingRow
-        messageListContainer?.addView(pendingRow)
-        messageScroll?.post { messageScroll?.fullScroll(View.FOCUS_DOWN) }
+        messageListContainer?.setPending(pendingRow)
+        messageScroll?.post { messageScroll?.setSelection((messageScroll?.count ?: 1) - 1) }
         io.execute {
             try {
                 val payload = JSONObject().put("threadId", threadId).put("body", body)
@@ -3114,8 +2839,8 @@ class MainActivity : Activity() {
                     sendStatus?.text = "Sent"
                     sendInFlight = false
                     refreshMessages(threadId) {
-                        pendingSendView?.let { messageListContainer?.removeView(it) }
                         pendingSendView = null
+                        messageListContainer?.setPending(null)
                     }
                     refreshThreads()
                 }
@@ -3123,8 +2848,8 @@ class MainActivity : Activity() {
                 handler.post {
                     stopUploadProgressPolling()
                     stopUploadForegroundService()
-                    pendingSendView?.let { messageListContainer?.removeView(it) }
                     pendingSendView = null
+                    messageListContainer?.setPending(null)
                     if (composer?.text.isNullOrBlank()) composer?.setText(body)
                     composer?.isEnabled = true
                     sendButton?.isEnabled = true
