@@ -1785,15 +1785,18 @@ class MainActivity : Activity() {
             setOnClickListener { loadOlderMessages(threadId) }
         }
         messageListContainer?.addView(loadOlder)
+        // Bind the new ScrollView before rendering so the previous conversation's view
+        // can never receive a restore or scroll command.
+        messageScroll = scroll
         if (currentMessages.length() > 0) renderMessages(currentMessages, scrollToBottom = false)
         else messageListContainer?.addView(messageLoadingRow("Loading messages…"))
-        messageScroll = scroll
-        // Restore the previous reading position; only a first-time conversation opens at the latest message.
+        // Restore immediately without a smooth-scroll animation. A first open starts at latest.
         if (currentMessages.length() > 0) {
             scroll.post {
-                if (restoredPosition != null) scroll.scrollTo(0, restoredPosition.coerceAtMost(
-                    (scroll.getChildAt(0)?.height ?: 0).minus(scroll.height).coerceAtLeast(0)
-                )) else scroll.fullScroll(View.FOCUS_DOWN)
+                val maxScroll = ((scroll.getChildAt(0)?.height ?: 0) - scroll.height).coerceAtLeast(0)
+                val target = restoredPosition?.coerceAtMost(maxScroll) ?: maxScroll
+                scroll.scrollTo(0, target)
+                conversationScrollPositions[threadId] = scroll.scrollY
             }
         }
         val conversationFrame = FrameLayout(this)
@@ -1944,7 +1947,7 @@ class MainActivity : Activity() {
         val requestId = ++messageRefreshRequestId
         io.execute {
             try {
-                val result = FcaBridgeClient.call("messages", JSONObject().put("threadId", threadId).put("limit", 50))
+                val result = FcaBridgeClient.call("messages", JSONObject().put("threadId", threadId).put("limit", 30))
                 val messages = normalizeMessageOrder(result.optJSONArray("messages") ?: JSONArray())
                 for (messageIndex in 0 until messages.length()) {
                     val item = messages.optJSONObject(messageIndex) ?: continue
@@ -1962,13 +1965,19 @@ class MainActivity : Activity() {
                 handler.post {
                     if (threadId != selectedThreadId || requestId != messageRefreshRequestId) { onComplete?.invoke(); return@post }
                     if (messages.length() == 0 && currentMessages.length() > 0) { onComplete?.invoke(); return@post }
-                    currentMessages = mergeMessages(currentMessages, messages)
-                    hasMoreMessages = messages.length() >= 50 || currentMessages.length() > messages.length()
+                    val mergedMessages = mergeMessages(currentMessages, messages)
+                    val messagesChanged = mergedMessages.toString() != currentMessages.toString()
+                    currentMessages = mergedMessages
+                    hasMoreMessages = messages.length() >= 30 || currentMessages.length() > messages.length()
                     if (messages.length() > 0) {
                         try { MessageCache.save(this, sessionUserId, threadId, currentMessages) }
                         catch (error: Exception) { android.util.Log.w("OmegAMessages", "Message cache save failed", error) }
                     }
-                    if (currentMessages.length() == 0) {
+                    // A no-change background refresh must not rebuild every bubble. That
+                    // expensive full layout pass caused the short freeze on every chat revisit.
+                    if (!messagesChanged && currentMessages.length() > 0) {
+                        messageMemoryCache[threadId] = JSONArray(currentMessages.toString())
+                    } else if (currentMessages.length() == 0) {
                         messageListContainer?.removeAllViews()
                         messageListContainer?.addView(label("No messages yet", 13, muted, false).apply {
                             gravity = Gravity.CENTER
@@ -2025,7 +2034,7 @@ class MainActivity : Activity() {
         val oldScrollY = messageScroll?.scrollY ?: 0
         io.execute {
             try {
-                val result = FcaBridgeClient.call("messages", JSONObject().put("threadId", threadId).put("limit", 50).put("before", before))
+                val result = FcaBridgeClient.call("messages", JSONObject().put("threadId", threadId).put("limit", 30).put("before", before))
                 val older = normalizeMessageOrder(result.optJSONArray("messages") ?: JSONArray())
                 handler.post {
                     if (threadId != selectedThreadId) return@post
@@ -2033,7 +2042,7 @@ class MainActivity : Activity() {
                     container.removeView(indicator)
                     if (older.length() == 0) { hasMoreMessages = false; onComplete?.invoke(); return@post }
                     val merged = mergeMessages(older, currentMessages)
-                    hasMoreMessages = older.length() >= 50 && merged.length() > currentMessages.length()
+                    hasMoreMessages = older.length() >= 30 && merged.length() > currentMessages.length()
                     currentMessages = merged
                     try { MessageCache.save(this, sessionUserId, threadId, merged) }
                     catch (error: Exception) { android.util.Log.w("OmegAMessages", "Message cache save failed", error) }
@@ -2569,8 +2578,11 @@ class MainActivity : Activity() {
             container.addView(row)
         }
         messageScroll?.post {
-            if (scrollToBottom) messageScroll?.fullScroll(View.FOCUS_DOWN)
-            else {
+            if (scrollToBottom) {
+                val view = messageScroll
+                val maxScroll = ((view?.getChildAt(0)?.height ?: 0) - (view?.height ?: 0)).coerceAtLeast(0)
+                view?.scrollTo(0, maxScroll)
+            } else {
                 messageScroll?.scrollTo(0, previousScrollY.coerceAtMost(
                     ((messageScroll?.getChildAt(0)?.height ?: 0) - (messageScroll?.height ?: 0)).coerceAtLeast(0)
                 ))
