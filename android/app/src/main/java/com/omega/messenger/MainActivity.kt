@@ -3964,7 +3964,7 @@ class MainActivity : Activity() {
                 max = 10000
                 progress = 0
                 setCancelable(false)
-                setButton(android.app.DialogInterface.BUTTON_NEGATIVE, "Hide") { dialog, _ -> dialog.dismiss() }
+                setButton(android.content.DialogInterface.BUTTON_NEGATIVE, "Hide") { dialog, _ -> dialog.dismiss() }
                 show()
             }
             monitorMessengerDownload(downloadId, progressDialog)
