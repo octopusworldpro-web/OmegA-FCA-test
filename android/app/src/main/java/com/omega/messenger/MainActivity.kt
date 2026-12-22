@@ -2796,8 +2796,7 @@ class MainActivity : Activity() {
                 val id = value.optString(key).trim()
                 if (id.isNotBlank() && id != "null") findById(id)?.let { return it }
             }
-            if (hasContent(value) && (value.has("senderID") || value.has("senderId") ||
-                    value.has("senderName") || value.has("author") || value.has("messageID"))) return value
+            if (hasContent(value)) return value
             val keys = value.keys()
             while (keys.hasNext()) {
                 val key = keys.next()
