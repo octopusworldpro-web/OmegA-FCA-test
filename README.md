@@ -22,12 +22,7 @@ The repository originated as an FCA project. The `messenger` branch contains the
 
 ## Build
 
-Open the `android/` directory as the Gradle project in Android Studio, or build from that directory with the Gradle wrapper:
-
-```bash
-cd android
-./gradlew :app:assembleDebug
-```
+Open the `android/` directory as the Gradle project in Android Studio and build the `app` module. This repository currently does not include a Gradle wrapper, so do not use an assumed `./gradlew` command.
 
 The app's configured Android minimum SDK is 30. Release builds require the configured signing credentials and the release workflow's version inputs. Do not infer a release from a local build alone.
 
