@@ -47,6 +47,7 @@ class ChatHeadService : Service() {
     override fun onCreate() {
         super.onCreate()
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        restoreHeads()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -269,6 +270,22 @@ class ChatHeadService : Service() {
         persistHeads()
     }
 
+    private fun restoreHeads() {
+        if (!ExternalPreferences.get(this, "omega_chat_heads").getBoolean("enabled", false)) return
+        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) return
+        val raw = ExternalPreferences.get(this, "omega_chat_heads").getString(KEY_ACTIVE_HEADS, "[]").orEmpty()
+        try {
+            val saved = JSONArray(raw)
+            for (index in 0 until saved.length()) {
+                val item = saved.optJSONObject(index) ?: continue
+                val id = item.optString("id")
+                if (id.isNotBlank()) showBubble(id, item.optString("name"), item.optString("avatar"))
+            }
+        } catch (error: Exception) {
+            android.util.Log.w("OmegaChatHeads", "Saved chat heads could not be restored", error)
+        }
+    }
+
     private fun persistHeads() {
         val array = JSONArray()
         heads.values.forEach { head ->
@@ -281,9 +298,11 @@ class ChatHeadService : Service() {
             .putString(KEY_ACTIVE_HEADS, array.toString()).apply()
     }
 
-    private fun overlayType() =
-        if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-        else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
+    @Suppress("DEPRECATION")
+    private fun overlayType(): Int {
+        return if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        else WindowManager.LayoutParams.TYPE_PHONE
+    }
 
     override fun onDestroy() {
         removeAllHeads()
