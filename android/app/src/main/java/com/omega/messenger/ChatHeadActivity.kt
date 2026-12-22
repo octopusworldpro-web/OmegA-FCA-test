@@ -9,5 +9,6 @@ class ChatHeadActivity : MainActivity() {
     companion object {
         const val EXTRA_THREAD_ID = "omega_chat_head_thread_id"
         const val EXTRA_THREAD_NAME = "omega_chat_head_thread_name"
+        const val EXTRA_AVATAR_URL = "omega_chat_head_avatar_url"
     }
 }
