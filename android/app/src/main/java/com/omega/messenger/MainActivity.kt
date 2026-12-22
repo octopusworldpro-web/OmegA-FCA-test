@@ -83,25 +83,9 @@ class MainActivity : Activity() {
     private lateinit var root: LinearLayout
     private lateinit var runtimeStatus: TextView
     private var sessionUserId = ""
-
-    // In-memory conversation state must never be shared between Facebook accounts.
-    private fun accountThreadKey(userId: String, threadId: String): String = "$userId:$threadId"
-    private fun currentAccountThreadKey(threadId: String): String = accountThreadKey(sessionUserId, threadId)
-
-    private fun activateAccount(userId: String) {
-        if (userId.isBlank()) return
-        sessionUserId = userId
-        messageMemoryCache.clear()
-        conversationScrollPositions.clear()
-        currentMessages = JSONArray()
-        messageRefreshRequestId++
-        conversationRefreshInProgress = false
-        loadingOlderMessages = false
-    }
     private var selectedThreadId = ""
     private var selectedThreadName = ""
     private var latestEventId = 0L
-    private var lastSessionValidationAt = 0L
     private var foreground = true
     private var polling = false
     private var threadItems = JSONArray()
@@ -168,11 +152,6 @@ class MainActivity : Activity() {
                     val response = FcaBridgeClient.call("events", JSONObject().put("after", latestEventId), 25_000)
                     val incoming = response.optJSONArray("events") ?: JSONArray()
                     val latest = response.optLong("latestId", latestEventId)
-                    val nowElapsed = android.os.SystemClock.elapsedRealtime()
-                    if (nowElapsed - lastSessionValidationAt >= 3L * 60L * 1000L) {
-                        lastSessionValidationAt = nowElapsed
-                        try { FcaBridgeClient.call("validateSession", JSONObject(), 20_000) } catch (_: Exception) { }
-                    }
                     handler.post {
                         latestEventId = maxOf(latestEventId, latest)
                         if (incoming.length() > 0) {
@@ -181,11 +160,6 @@ class MainActivity : Activity() {
                                 val item = incoming.optJSONObject(index) ?: continue
                                 notificationEvents.add(0, JSONObject(item.toString()))
                                 val event = item.optJSONObject("event") ?: continue
-                                if (event.optString("type").equals("session_invalid", true)) {
-                                    val reason = event.optString("reason").ifBlank { "Facebook session expired or a security checkpoint was detected. Sign in again to continue." }
-                                    logout(reason, preserveLocalData = true)
-                                    return@post
-                                }
                                 val nestedMessage = event.optJSONObject("message")
                                 val logData = event.optJSONObject("logMessageData")
                                 val eventThread = sequenceOf(
@@ -350,12 +324,6 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         foreground = true
-        val sessionInvalid = getSharedPreferences("omega_session", Context.MODE_PRIVATE)
-            .getBoolean("facebook_session_invalid", false)
-        if (sessionInvalid) {
-            logout("Facebook session expired or a security checkpoint was detected. Sign in again to continue.", preserveLocalData = true)
-            return
-        }
         if (sessionUserId.isNotBlank()) {
             sendBackgroundServiceAction(BackgroundMessagingService.ACTION_FOREGROUND)
             startPolling()
@@ -1081,19 +1049,14 @@ class MainActivity : Activity() {
 
             val response = restored
             if (response == null) {
-                val error = lastError
-                val reason = error?.let { safeMessage(it) } ?: "Unknown session restore error"
-                handler.post {
-                    if (isFacebookSessionFailure(error)) logout("Facebook session expired or a security checkpoint was detected. Sign in again to continue.", preserveLocalData = true)
-                    else showLogin("Session restore failed: $reason")
-                }
+                val reason = lastError?.let { safeMessage(it) } ?: "Unknown session restore error"
+                handler.post { showLogin("Session restore failed: $reason") }
                 return@execute
             }
             val userId = response.optString("userId").trim()
             handler.post {
-                getSharedPreferences("omega_session", Context.MODE_PRIVATE).edit().remove("facebook_session_invalid").apply()
                 syncFacebookCookies(response.optString("cookie").ifBlank { stored.cookie })
-                activateAccount(userId)
+                sessionUserId = userId
                 latestEventId = 0L
                 notificationEvents.clear()
                 showChats()
@@ -1227,8 +1190,7 @@ class MainActivity : Activity() {
                     handler.post {
                         cookieInput.setText("")
                         syncFacebookCookies(cookie)
-                        getSharedPreferences("omega_session", Context.MODE_PRIVATE).edit().remove("facebook_session_invalid").apply()
-                        activateAccount(userId)
+                        sessionUserId = userId
                         latestEventId = 0L
                         notificationEvents.clear()
                         showChats()
@@ -1304,10 +1266,6 @@ class MainActivity : Activity() {
         webView.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
         val status = label("Open Facebook and complete sign-in, including any CAPTCHA or checkpoint.", 12, muted, false)
         webView.webViewClient = object : WebViewClient() {
-            override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
-                if (isFacebookSecurityCheckpointUrl(url)) status.text = "Facebook security checkpoint detected. Complete it manually before continuing."
-            }
-
             override fun shouldOverrideUrlLoading(
                 view: WebView,
                 request: android.webkit.WebResourceRequest
@@ -1318,16 +1276,10 @@ class MainActivity : Activity() {
                 !isAllowedFacebookLoginUrl(Uri.parse(url))
 
             override fun onPageFinished(view: WebView, url: String) {
-                if (isFacebookSecurityCheckpointUrl(url)) {
-                    status.text = "Facebook security checkpoint detected. Do not continue in OmegA until Facebook clears it."
-                    return
-                }
-                detectFacebookHumanCheckpoint(view) { detected ->
-                    status.text = if (detected) {
-                        "Facebook requires human verification. Finish it in the official Facebook app or browser, then sign in again."
-                    } else {
-                        "Finish signing in on Facebook. When your account is open, tap Continue."
-                    }
+                status.text = if (url.contains("checkpoint", ignoreCase = true) || url.contains("two_factor", ignoreCase = true)) {
+                    "Facebook security check detected. Complete it manually, then tap Continue."
+                } else {
+                    "Finish signing in on Facebook. When your account is open, tap Continue."
                 }
             }
         }
@@ -1343,28 +1295,12 @@ class MainActivity : Activity() {
         val continueButton = actionButton("Continue to OmegA Messenger")
         footer.addView(continueButton, LinearLayout.LayoutParams(-1, dp(50)))
         continueButton.setOnClickListener {
-            if (isFacebookSecurityCheckpointUrl(webView.url.orEmpty())) {
-                status.text = "Facebook checkpoint is still active. Finish verification in Facebook before reconnecting OmegA."
-                return@setOnClickListener
-            }
-            detectFacebookHumanCheckpoint(webView) { detected ->
-                if (detected) {
-                    status.text = "Human verification is still active. OmegA will not import this session. Finish verification in the official Facebook app or browser, then sign in again."
-                } else {
-                    continueFacebookSessionImport(webView, status, continueButton)
-                }
-            }
-        }
-        root.addView(footer, LinearLayout.LayoutParams(-1, -2))
-    }
-
-    private fun continueFacebookSessionImport(webView: WebView, status: TextView, continueButton: Button) {
             val cookie = CookieManager.getInstance().getCookie("https://www.facebook.com").orEmpty()
             val cookieUid = Regex("""(?:^|;\s*)c_user=([^;]+)""").find(cookie)?.groupValues?.getOrNull(1).orEmpty()
             val hasSession = cookieUid.isNotBlank() && Regex("""(?:^|;\s*)xs=([^;]+)""").containsMatchIn(cookie)
             if (!hasSession) {
                 status.text = "Facebook session is not ready yet. Complete the login/checkpoint and try again."
-                return
+                return@setOnClickListener
             }
             continueButton.isEnabled = false
             continueButton.text = "Connecting…"
@@ -1385,7 +1321,7 @@ class MainActivity : Activity() {
                         // Keep the shared WebView cookie jar so Facebook browser and
                         // native FCA inbox remain signed in to the same account.
                         syncFacebookCookies(savedCookie)
-                        activateAccount(userId)
+                        sessionUserId = userId
                         latestEventId = 0L
                         notificationEvents.clear()
                         showChats()
@@ -1399,11 +1335,8 @@ class MainActivity : Activity() {
                     }
                 }
             }
-    }
-
-    private fun detectFacebookHumanCheckpoint(webView: WebView, callback: (Boolean) -> Unit) {
-        val script = "(function(){var t=(document.body&&document.body.innerText||'').toLowerCase();return /confirm(?: that)? (?:you are|you're) (?:a )?human|verify (?:that )?(?:you are|you're) human|human verification|security checkpoint/.test(t);})()"
-        webView.evaluateJavascript(script) { result -> callback(result == "true") }
+        }
+        root.addView(footer, LinearLayout.LayoutParams(-1, -2))
     }
 
     private fun showChats(folder: String = "INBOX") {
@@ -1759,21 +1692,17 @@ class MainActivity : Activity() {
     private fun saveConversationPosition() {
         if (currentScreen != "conversation" || selectedThreadId.isBlank()) return
         val position = messageScroll?.scrollY ?: return
-        val cacheKey = currentAccountThreadKey(selectedThreadId)
-        conversationScrollPositions[cacheKey] = position
+        conversationScrollPositions[selectedThreadId] = position
         getSharedPreferences("omega_conversation_state", Context.MODE_PRIVATE)
-            .edit().putInt("scroll_${sessionUserId}_$selectedThreadId", position).apply()
+            .edit().putInt("scroll_$selectedThreadId", position).apply()
     }
 
     private fun openConversation(threadId: String, title: String) {
         saveConversationPosition()
-        val accountId = sessionUserId
-        if (accountId.isBlank()) return
-        val cacheKey = accountThreadKey(accountId, threadId)
-        val restoredPosition = conversationScrollPositions[cacheKey]
+        val restoredPosition = conversationScrollPositions[threadId]
             ?: getSharedPreferences("omega_conversation_state", Context.MODE_PRIVATE)
-                .getInt("scroll_${accountId}_$threadId", -1).takeIf { it >= 0 }
-        val inMemorySnapshot = messageMemoryCache[cacheKey]?.let { JSONArray(it.toString()) }
+                .getInt("scroll_$threadId", -1).takeIf { it >= 0 }
+        val inMemorySnapshot = messageMemoryCache[threadId]?.let { JSONArray(it.toString()) }
         currentScreen = "conversation"
         selectedThreadId = threadId
         lastConversationRefreshAt = System.currentTimeMillis()
@@ -1921,7 +1850,7 @@ class MainActivity : Activity() {
                 val maxScroll = ((scroll.getChildAt(0)?.height ?: 0) - scroll.height).coerceAtLeast(0)
                 val target = restoredPosition?.coerceAtMost(maxScroll) ?: maxScroll
                 scroll.scrollTo(0, target)
-                conversationScrollPositions[cacheKey] = scroll.scrollY
+                conversationScrollPositions[threadId] = scroll.scrollY
             }
         }
         val conversationFrame = FrameLayout(this)
@@ -2052,23 +1981,23 @@ class MainActivity : Activity() {
             // First open: restore the encrypted snapshot before starting the network refresh.
             io.execute {
                 val cached = try {
-                    normalizeMessageOrder(MessageCache.load(this, accountId, threadId) ?: JSONArray())
+                    normalizeMessageOrder(MessageCache.load(this, sessionUserId, threadId) ?: JSONArray())
                 } catch (error: Exception) {
                     android.util.Log.w("OmegAMessages", "Message cache read failed", error)
                     JSONArray()
                 }
                 handler.post {
-                    if (sessionUserId != accountId || threadId != selectedThreadId || currentScreen != "conversation") return@post
+                    if (threadId != selectedThreadId || currentScreen != "conversation") return@post
                     if (cached.length() > 0) {
                         currentMessages = mergeMessages(cached, currentMessages)
-                        messageMemoryCache[cacheKey] = JSONArray(currentMessages.toString())
+                        messageMemoryCache[threadId] = JSONArray(currentMessages.toString())
                         renderMessages(currentMessages, scrollToBottom = restoredPosition == null)
                         if (restoredPosition != null) {
                             messageScroll?.post {
                                 val view = messageScroll ?: return@post
                                 val maxScroll = ((view.getChildAt(0)?.height ?: 0) - view.height).coerceAtLeast(0)
                                 view.scrollTo(0, restoredPosition.coerceAtMost(maxScroll))
-                                conversationScrollPositions[cacheKey] = view.scrollY
+                                conversationScrollPositions[threadId] = view.scrollY
                             }
                         }
                     }
@@ -2117,7 +2046,7 @@ class MainActivity : Activity() {
                     // A no-change background refresh must not rebuild every bubble. That
                     // expensive full layout pass caused the short freeze on every chat revisit.
                     if (!messagesChanged && currentMessages.length() > 0) {
-                        messageMemoryCache[currentAccountThreadKey(threadId)] = JSONArray(currentMessages.toString())
+                        messageMemoryCache[threadId] = JSONArray(currentMessages.toString())
                     } else if (currentMessages.length() == 0) {
                         messageListContainer?.removeAllViews()
                         messageListContainer?.addView(label("No messages yet", 13, muted, false).apply {
@@ -2316,7 +2245,7 @@ class MainActivity : Activity() {
         val merged = mergeMessages(currentMessages, JSONArray().put(message))
         if (merged.toString() == currentMessages.toString()) return false
         currentMessages = merged
-        messageMemoryCache[currentAccountThreadKey(threadId)] = JSONArray(merged.toString())
+        messageMemoryCache[threadId] = JSONArray(merged.toString())
         renderMessages(merged, scrollToBottom = wasAtBottom)
         // Keep the just-received event if the app is closed before history reconciliation.
         val cacheSnapshot = JSONArray(merged.toString())
@@ -2382,7 +2311,7 @@ class MainActivity : Activity() {
     private fun applyUnsendEvent(event: JSONObject) {
         val updated = UnsendMessageCache.applyTo(currentMessages, event, selectedThreadId) ?: return
         currentMessages = updated
-        messageMemoryCache[currentAccountThreadKey(selectedThreadId)] = JSONArray(updated.toString())
+        messageMemoryCache[selectedThreadId] = JSONArray(updated.toString())
         try { MessageCache.save(this, sessionUserId, selectedThreadId, updated) }
         catch (error: Exception) { android.util.Log.w("OmegAMessages", "Deleted message cache save failed", error) }
         renderMessages(updated, scrollToBottom = false)
@@ -2465,10 +2394,10 @@ class MainActivity : Activity() {
     }
 
     private fun renderMessages(messages: JSONArray, scrollToBottom: Boolean = false) {
-        val previousScrollY = messageScroll?.scrollY ?: conversationScrollPositions[currentAccountThreadKey(selectedThreadId)] ?: 0
+        val previousScrollY = messageScroll?.scrollY ?: conversationScrollPositions[selectedThreadId] ?: 0
         currentMessages = messages
         if (selectedThreadId.isNotBlank()) {
-            messageMemoryCache[currentAccountThreadKey(selectedThreadId)] = JSONArray(messages.toString())
+            messageMemoryCache[selectedThreadId] = JSONArray(messages.toString())
         }
         val container = messageListContainer ?: return
         container.removeAllViews()
@@ -2766,7 +2695,7 @@ class MainActivity : Activity() {
                     ((messageScroll?.getChildAt(0)?.height ?: 0) - (messageScroll?.height ?: 0)).coerceAtLeast(0)
                 ))
             }
-            messageScroll?.let { conversationScrollPositions[currentAccountThreadKey(selectedThreadId)] = it.scrollY }
+            messageScroll?.let { conversationScrollPositions[selectedThreadId] = it.scrollY }
         }
     }
 
@@ -4272,43 +4201,19 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun isFacebookSessionFailure(error: Throwable?): Boolean {
-        val message = (error?.message ?: "").lowercase()
-        return listOf("checkpoint", "checkpoint required", "session expired", "invalid session", "invalid cookie", "login required", "not logged in", "authentication failed", "user must log in", "oauth exception", "error code 190", "error code 459", "1357001", "confirm you are a human", "confirm you're a human", "human verification", "verify you are human", "security checkpoint", "security check required").any { message.contains(it) }
-    }
-
-    private fun isFacebookSecurityCheckpointUrl(rawUrl: String): Boolean {
-        val uri = try { Uri.parse(rawUrl) } catch (_: Exception) { return false }
-        val path = uri.path.orEmpty().lowercase()
-        return path.contains("checkpoint") || path.contains("challenge") || path.contains("two_factor") || path.contains("recover")
-    }
-
-    private fun logout(reason: String? = null, preserveLocalData: Boolean = false) {
+    private fun logout() {
         polling = false
         handler.removeCallbacks(eventPoll)
         stopService(Intent(this, BackgroundMessagingService::class.java))
         val oldUserId = sessionUserId
         sessionUserId = ""
-        messageMemoryCache.clear()
-        conversationScrollPositions.clear()
-        currentMessages = JSONArray()
-        messageRefreshRequestId++
-        conversationRefreshInProgress = false
         selectedThreadId = ""
         latestEventId = 0L
         notificationEvents.clear()
-        getSharedPreferences("omega_session", Context.MODE_PRIVATE).edit().remove("facebook_session_invalid").apply()
-
-        // Switch the visible Activity to the login screen immediately. Runtime shutdown
-        // and WebView cookie cleanup are asynchronous and must never hold the UI on the
-        // previous screen or make the app appear to close when MQTT shutdown is slow.
-        showLogin(reason)
         io.execute {
-            try { FcaBridgeClient.call("logout", JSONObject(), 5_000) } catch (_: Exception) { }
-            if (!preserveLocalData) {
-                try { ThreadCache.clear(this, oldUserId) } catch (_: Exception) { }
-                try { MessageCache.clear(this, oldUserId) } catch (_: Exception) { }
-            }
+            try { FcaBridgeClient.call("logout") } catch (_: Exception) { }
+            try { ThreadCache.clear(this, oldUserId) } catch (_: Exception) { }
+            try { MessageCache.clear(this, oldUserId) } catch (_: Exception) { }
             try { SessionVault.clear(this) } catch (_: Exception) { }
             handler.post {
                 val cookieManager = CookieManager.getInstance()
@@ -4332,6 +4237,7 @@ class MainActivity : Activity() {
                     }
                     inAppWebView = null
                     (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancelAll()
+                    showLogin(null)
                 }
             }
         }

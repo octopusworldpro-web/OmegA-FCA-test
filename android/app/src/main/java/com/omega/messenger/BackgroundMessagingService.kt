@@ -12,8 +12,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.IBinder
-import android.webkit.CookieManager
-import android.webkit.WebStorage
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -46,7 +44,6 @@ class BackgroundMessagingService : Service() {
     private val pendingReplies = ConcurrentLinkedQueue<JSONObject>()
     private val threadMetadata = HashMap<String, JSONObject>()
     private var threadMetadataLoadedAt = 0L
-    private var lastSessionValidationAt = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -113,36 +110,11 @@ class BackgroundMessagingService : Service() {
                     sendPendingReplies()
                     startPollingIfNeeded()
                 } catch (error: Exception) {
-                    if (isFacebookSessionFailure(error)) invalidateFacebookSession()
-                    else {
-                        updateServiceNotification("Reconnect needed • open OmegA Messenger")
-                        android.util.Log.w("OmegaBackground", "Background session restore failed")
-                    }
+                    updateServiceNotification("Reconnect needed • open OmegA Messenger")
+                    android.util.Log.w("OmegaBackground", "Background session restore failed")
                 }
             }
         }
-    }
-
-    private fun isFacebookSessionFailure(error: Throwable): Boolean {
-        val message = (error.message ?: "").lowercase()
-        return listOf("checkpoint", "checkpoint required", "session expired", "invalid session", "invalid cookie", "login required", "not logged in", "authentication failed", "user must log in", "oauth exception", "security check", "confirm your identity", "verify your identity", "error code 190", "error code 459", "1357001").any { message.contains(it) }
-    }
-
-    private fun invalidateFacebookSession() {
-        sessionReady = false
-        userId = ""
-        pollGeneration.incrementAndGet()
-        pendingReplies.clear()
-        try { SessionVault.clear(this) } catch (_: Exception) { }
-        getSharedPreferences("omega_session", Context.MODE_PRIVATE).edit()
-            .putBoolean("facebook_session_invalid", true)
-            .apply()
-        try {
-            CookieManager.getInstance().removeAllCookies(null)
-            CookieManager.getInstance().flush()
-            WebStorage.getInstance().deleteAllData()
-        } catch (_: Exception) { }
-        try { updateServiceNotification("Sign-in required • open OmegA Messenger") } catch (_: Exception) { }
     }
 
     private fun startPollingIfNeeded() {
@@ -158,18 +130,9 @@ class BackgroundMessagingService : Service() {
                     )
                     latestEventId = maxOf(latestEventId, response.optLong("latestId", latestEventId))
                     val items = response.optJSONArray("events") ?: JSONArray()
-                    val nowElapsed = android.os.SystemClock.elapsedRealtime()
-                    if (nowElapsed - lastSessionValidationAt >= 3L * 60L * 1000L) {
-                        lastSessionValidationAt = nowElapsed
-                        try { FcaBridgeClient.call("validateSession", JSONObject(), 20_000) } catch (_: Exception) { }
-                    }
                     if (items.length() > 0) {
                         for (index in 0 until items.length()) {
                             val event = items.optJSONObject(index)?.optJSONObject("event") ?: continue
-                            if (event.optString("type").equals("session_invalid", true)) {
-                                invalidateFacebookSession()
-                                return@execute
-                            }
                             if (!UnsendMessageCache.isUnsendEvent(event)) continue
                             val threadId = UnsendMessageCache.threadId(event)
                             if (threadId.isNotBlank()) {
