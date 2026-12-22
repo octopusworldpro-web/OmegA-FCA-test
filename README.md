@@ -1,130 +1,48 @@
-# OmegA-FCA
+# OmegA Messenger (Android)
 
-An unofficial Node.js Facebook Messenger client with an FCA-style compatibility API, designed for the OmegA Bot ecosystem.
+OmegA Messenger is an unofficial Android Messenger client developed from the OmegA FCA codebase. The Android application lives in the `android/` directory of this repository; this branch is the Android app's source branch.
 
-> **Current source snapshot:** `@nirzon-islam/omega-fca@0.2.6-beta.6`  
-> **Working branch:** `investigation/autoseen/logout`  
-> **Runtime:** Node.js 20 or newer  
-> **License:** AGPL-3.0-or-later
+- **Android application ID:** `com.omega.messenger`
+- **Source repository:** [OmegA-FCA-test](https://github.com/octopusworldpro-web/OmegA-FCA-test)
+- **Android source branch:** `messenger`
+- **Android project:** [`android/`](android/)
+- **Current Stable baseline:** `0.1.4`
+- **Next planned Beta:** `0.1.5-beta.448` (planned; not a release claim)
+- **Release downloads and manifests:** [OmegA Messenger Releases](https://github.com/nirzon-islam/OmegA-Messenger-Releases)
 
-This is a beta package. A successful build or automated test run does not prove that Facebook will accept a session, private API request, MQTT connection, or Messenger E2EE operation. Use only accounts and sessions you own or are authorized to operate.
+The repository originated as an FCA project. The `messenger` branch contains the Android Messenger application built from that codebase, including its Android UI, native bridge, and bundled Node.js runtime assets. For Android app work, use the `android/` project—not the root Node.js package documentation or its historical branch references.
 
-## Installation
+## Project layout
 
-```bash
-npm install @nirzon-islam/omega-fca
-```
+- `android/app/src/main/java/com/omega/messenger/` — Android application code.
+- `android/app/src/main/assets/node/` — bundled Node.js runtime assets used by the app.
+- `android/app/src/main/cpp/` — native Android/Node bridge.
+- `android/app/build.gradle.kts` — Android application and version configuration.
+- `android/WHATS-NEW-BETA.md` — cumulative Beta changes waiting to be included in the next Stable release.
 
-For local development:
+## Build
 
-```bash
-git clone https://github.com/octopusworldpro-web/OmegA-FCA-test.git
-cd OmegA-FCA-test
-npm ci
-npm run build
-```
-
-## Quick start
-
-### Classic FCA callback API
-
-```js
-const login = require("@nirzon-islam/omega-fca");
-
-login(
-  { appState: require("./appstate.json") },
-  { listenEvents: true, autoReconnect: true },
-  (error, api) => {
-    if (error) {
-      console.error("Login failed:", error.message);
-      return;
-    }
-
-    api.listenMqtt((listenError, event) => {
-      if (listenError) {
-        console.error("Listener error:", listenError.message);
-        return;
-      }
-
-      if (event?.type === "message") {
-        console.log("Message event received");
-      }
-    });
-  }
-);
-```
-
-### Promise API
-
-```js
-const { loginAsync } = require("@nirzon-islam/omega-fca");
-
-const context = await loginAsync({
-  appState: require("./appstate.json")
-});
-
-const api = context.api;
-```
-
-Keep session files outside version control. Never print cookies or AppState values.
-
-## Capability areas
-
-- Session-based authentication and validation.
-- Classic FCA callback API and Promise-based login.
-- MQTT listener, reconnect handling, middleware and outgoing-action scheduling.
-- Message, thread, group, user and account operations.
-- Humanizer middleware with configurable delay and cooldown.
-- Optional Signal-based E2EE runtime and native Messenger transport integration.
-- CommonJS, ESM and TypeScript declaration entry points.
-
-A method being present in the package does not guarantee that the corresponding private Facebook endpoint is currently available or accepted.
-
-## E2EE status and limits
-
-E2EE is optional and separate from ordinary FCA login. The E2EE bootstrap loads `@signalapp/libsignal-client` from the installed FCA package context, creates account-isolated local state, and initializes the Signal runtime. E2EE initialization errors must not prevent ordinary FCA login from succeeding.
-
-The source includes Messenger Noise transport, peer/device handling, encrypted direct and group messaging, Inbox event bridging, and media-related paths. Recorded runtime evidence has shown incoming encrypted messages successfully decrypted. Outgoing send acceptance must be checked against the latest authorized live run; a prior Noise WebSocket disconnect was observed, so source tests alone are not enough to declare outgoing E2EE verified.
-
-Do not disable E2EE merely to hide a transport failure, and do not silently fall back to plaintext for an E2EE message.
-
-## Security and session handling
-
-- Facebook checkpoints and security challenges are stop conditions; the account owner must resolve them.
-- Do not bypass challenges or retry credentials indefinitely.
-- Keep account sessions and E2EE storage isolated.
-- Do not commit `appstate.json`, `account.txt`, cookies, passwords, 2FA seeds, API keys, or populated configuration files.
-- Keep runtime secrets out of logs and issue reports.
-- Treat network failures, authentication rejection, and session expiry as distinct conditions.
-
-## Development and validation
-
-The exact scripts are defined in `package.json`:
+Open the `android/` directory as the Gradle project in Android Studio, or build from that directory with the Gradle wrapper:
 
 ```bash
-npm ci
-npm test
-npm run lint
-npm run typecheck
-npm run build
-npm pack --dry-run
+cd android
+./gradlew :app:assembleDebug
 ```
 
-CI validates the exact commit on its configured Node.js matrix. Always inspect the workflow result for the commit being reviewed; do not reuse an earlier run as evidence for a newer commit. Local tests and CI do not replace authorized Facebook/Messenger integration testing.
+The app's configured Android minimum SDK is 30. Release builds require the configured signing credentials and the release workflow's version inputs. Do not infer a release from a local build alone.
 
-## Documentation
+## Release channels and What's New policy
 
-- [Documentation index](docs/README.md)
-- [API and compatibility](docs/API.md)
-- [Architecture and E2EE boundaries](docs/ARCHITECTURE.md)
-- [Authentication and sessions](docs/AUTHENTICATION.md)
-- [Humanizer configuration](docs/HUMANIZER-CONFIG.md)
-- [Project-owned compatibility contract](docs/COMPATIBILITY.md)
-- [0.2.6-beta.6 validation and release gates](docs/RELEASE-0.2.6-beta.6.md)
-- [Historical logout investigation](docs/LOGOUT-INVESTIGATION.md)
-- [Changelog](CHANGELOG.md)
-- [Security policy](SECURITY.md)
+Stable and Beta are separate release channels with separate manifests in the release repository. Beta versions advance from the latest Stable version according to the project's versioning rule; do not derive a Beta version by incrementing the current Stable version's patch number without the Beta sequence.
 
-## Project status
+Every Beta update must add its user-visible changes to [the cumulative Beta What's New log](android/WHATS-NEW-BETA.md). Keep the entries in chronological order and retain them across Beta releases. When preparing a Stable release, carry all still-pending entries since the previous Stable baseline into that Stable release's What's New notes. Only reset the pending section after the new Stable release and its manifest have been verified.
 
-The current package metadata is beta.6. Publication, GitHub release creation, npm dist-tag changes, and Railway deployment are separate operations and must not be inferred from a documentation update or a successful CI run. Check the exact repository branch, commit, workflow, registry state and deployment before reporting any of those actions complete.
+## Safety and account control
+
+The app is intended for user-controlled, human-initiated use. Do not add unsolicited messaging, automatic replies, or autonomous outbound interactions. Do not implement techniques to evade Facebook's automated-behavior detection or disguise automation as human activity. Facebook checkpoints and security challenges must remain user-resolved stop conditions.
+
+Keep session data and credentials private. Never commit AppState files, cookies, passwords, 2FA seeds, API keys, or populated secret configuration files. A successful build or CI run does not prove that Facebook will accept a session or private API operation.
+
+## Validation and releases
+
+Verify the exact commit's Android CI result before describing a build as successful. Verify the release artifact, tag, channel manifest, version, and release notes before describing a release as published. A Stable release must not overwrite the Beta manifest, and a Beta release must not overwrite the Stable manifest.
