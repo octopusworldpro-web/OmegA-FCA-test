@@ -37,6 +37,16 @@ object NodeRuntime {
         val appContext = context.applicationContext
         AppDebugLog.initialize(appContext)
         AppDebugLog.record("INFO", "Runtime", "Node runtime startup requested")
+        try {
+            val externalAppDirectory = appContext.getExternalFilesDir(null)
+            if (externalAppDirectory != null && !externalAppDirectory.exists() && !externalAppDirectory.mkdirs()) {
+                AppDebugLog.record("WARN", "Storage", "Android/data app-specific directory could not be created")
+            } else if (externalAppDirectory != null) {
+                AppDebugLog.record("INFO", "Storage", "Android/data app-specific directory ready")
+            }
+        } catch (error: Exception) {
+            AppDebugLog.record("WARN", "Storage", "Android/data app-specific directory unavailable: " + error.javaClass.simpleName)
+        }
         val runtimeDir = File(appContext.filesDir, "node-runtime")
         if (!runtimeDir.exists() && !runtimeDir.mkdirs()) {
             publish("Runtime storage could not be initialized", onStatus)
