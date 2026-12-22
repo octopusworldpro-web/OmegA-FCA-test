@@ -321,7 +321,7 @@ open class MainActivity : Activity() {
     }
 
     protected fun routeToChatHeadConversation(target: Intent) {
-        if (!isChatHeadWindow) return
+        if (!isChatHeadWindow || sessionUserId.isBlank()) return
         val requestedThread = target.getStringExtra(ChatHeadActivity.EXTRA_THREAD_ID).orEmpty()
         if (requestedThread.isBlank()) return
         val requestedName = target.getStringExtra(ChatHeadActivity.EXTRA_THREAD_NAME).orEmpty()
