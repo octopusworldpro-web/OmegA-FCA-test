@@ -16,6 +16,8 @@ class ExternalPreferences private constructor(
     private val listeners = CopyOnWriteArraySet<SharedPreferences.OnSharedPreferenceChangeListener>()
     private val file: File = File(AppStorage.root(context), "preferences/$name.json")
     private var values: MutableMap<String, Any?> = load()
+    private var observedModified = file.lastModified()
+    private var observedLength = file.length()
 
     companion object {
         private val instances = HashMap<String, ExternalPreferences>()
@@ -62,6 +64,32 @@ class ExternalPreferences private constructor(
         }
     }
 
+    private fun refreshIfChanged() = synchronized(lock) {
+        val modified = file.lastModified()
+        val length = file.length()
+        if (modified == observedModified && length == observedLength) return@synchronized
+        values = if (!file.isFile) mutableMapOf() else try {
+            val json = JSONObject(file.readText(Charsets.UTF_8))
+            val result = mutableMapOf<String, Any?>()
+            val keys = json.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val value = json.opt(key)
+                result[key] = when (value) {
+                    is JSONArray -> (0 until value.length()).map { value.optString(it) }.toSet()
+                    JSONObject.NULL -> null
+                    else -> value
+                }
+            }
+            result
+        } catch (_: Exception) {
+            AppDebugLog.record("WARN", "Storage", "Edited preferences file is corrupt; defaults will be used")
+            mutableMapOf()
+        }
+        observedModified = modified
+        observedLength = length
+    }
+
     private fun normalize(value: Any?): Any? = when (value) {
         is Set<*> -> value.filterIsInstance<String>().toSet()
         is Float -> value.toDouble()
@@ -79,17 +107,21 @@ class ExternalPreferences private constructor(
             }
         }
         AppStorage.write(context, "preferences/$name.json", json.toString().toByteArray(Charsets.UTF_8))
+        observedModified = file.lastModified()
+        observedLength = file.length()
     }
 
-    override fun getAll(): MutableMap<String, *> = synchronized(lock) { HashMap(values) }
-    override fun getString(key: String, defValue: String?): String? = synchronized(lock) { values[key] as? String ?: defValue }
-    override fun getStringSet(key: String, defValues: MutableSet<String>?): MutableSet<String>? =
-        synchronized(lock) { (values[key] as? Set<*>)?.filterIsInstance<String>()?.toMutableSet() ?: defValues?.toMutableSet() }
-    override fun getInt(key: String, defValue: Int): Int = synchronized(lock) { (values[key] as? Number)?.toInt() ?: defValue }
-    override fun getLong(key: String, defValue: Long): Long = synchronized(lock) { (values[key] as? Number)?.toLong() ?: defValue }
-    override fun getFloat(key: String, defValue: Float): Float = synchronized(lock) { (values[key] as? Number)?.toFloat() ?: defValue }
-    override fun getBoolean(key: String, defValue: Boolean): Boolean = synchronized(lock) { values[key] as? Boolean ?: defValue }
-    override fun contains(key: String): Boolean = synchronized(lock) { values.containsKey(key) }
+    override fun getAll(): MutableMap<String, *> { refreshIfChanged(); return synchronized(lock) { HashMap(values) } }
+    override fun getString(key: String, defValue: String?): String? { refreshIfChanged(); return synchronized(lock) { values[key] as? String ?: defValue } }
+    override fun getStringSet(key: String, defValues: MutableSet<String>?): MutableSet<String>? {
+        refreshIfChanged()
+        return synchronized(lock) { (values[key] as? Set<*>)?.filterIsInstance<String>()?.toMutableSet() ?: defValues?.toMutableSet() }
+    }
+    override fun getInt(key: String, defValue: Int): Int { refreshIfChanged(); return synchronized(lock) { (values[key] as? Number)?.toInt() ?: defValue } }
+    override fun getLong(key: String, defValue: Long): Long { refreshIfChanged(); return synchronized(lock) { (values[key] as? Number)?.toLong() ?: defValue } }
+    override fun getFloat(key: String, defValue: Float): Float { refreshIfChanged(); return synchronized(lock) { (values[key] as? Number)?.toFloat() ?: defValue } }
+    override fun getBoolean(key: String, defValue: Boolean): Boolean { refreshIfChanged(); return synchronized(lock) { values[key] as? Boolean ?: defValue } }
+    override fun contains(key: String): Boolean { refreshIfChanged(); return synchronized(lock) { values.containsKey(key) } }
     override fun edit(): SharedPreferences.Editor = PrefEditor()
     override fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) { listeners.add(listener) }
     override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) { listeners.remove(listener) }
@@ -109,6 +141,7 @@ class ExternalPreferences private constructor(
         override fun apply() { try { applyChanges() } catch (error: Exception) { AppDebugLog.record("ERROR", "Storage", "Preferences write failed") } }
 
         private fun applyChanges() {
+            refreshIfChanged()
             val changed = LinkedHashSet<String>()
             synchronized(lock) {
                 val next = if (clearRequested) mutableMapOf() else HashMap(values)
