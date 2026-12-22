@@ -4055,10 +4055,31 @@ class MainActivity : Activity() {
             .setMessage(details).setPositiveButton("Close", null).show()
     }
 
-    private fun markRead(threadId: String) {
+    private fun markRead(threadId: String, attempt: Int = 0) {
+        if (threadId.isBlank()) return
         io.execute {
-            try { FcaBridgeClient.call("markRead", JSONObject().put("threadId", threadId)) }
-            catch (_: Exception) { }
+            // A queued receipt must never mark a conversation after the user has left it.
+            if (currentScreen != "conversation" || selectedThreadId != threadId) return@execute
+            try {
+                val result = FcaBridgeClient.call("markRead", JSONObject().put("threadId", threadId))
+                if (!result.optBoolean("marked", false)) {
+                    throw IOException("FCA bridge did not confirm the read receipt")
+                }
+                AppDebugLog.record("INFO", "READ_RECEIPT", "Selected conversation read receipt confirmed")
+            } catch (error: Exception) {
+                AppDebugLog.record(
+                    "ERROR",
+                    "READ_RECEIPT",
+                    "Read receipt attempt ${attempt + 1} failed: ${error.javaClass.simpleName}: ${error.message ?: "no details"}"
+                )
+                if (attempt < 2) {
+                    handler.postDelayed({
+                        if (currentScreen == "conversation" && selectedThreadId == threadId) {
+                            markRead(threadId, attempt + 1)
+                        }
+                    }, 1_200L * (attempt + 1))
+                }
+            }
         }
     }
 
