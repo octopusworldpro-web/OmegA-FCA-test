@@ -6015,46 +6015,57 @@ class MainActivity : Activity() {
     }
     private fun premiumIconButton(symbol: String, description: String, size: Int, filled: Boolean): TextView =
         TextView(this).apply {
+            val light = themeMode == "LIGHT"
             text = symbol
-            textSize = if (symbol == "+") 27f else 22f
+            textSize = if (symbol == "+") 26f else 21f
             gravity = Gravity.CENTER
             typeface = Typeface.DEFAULT_BOLD
             contentDescription = description
             isClickable = true
             isFocusable = true
-            setTextColor(if (filled) Color.WHITE else if (themeMode == "LIGHT") Color.rgb(58, 105, 166) else Color.rgb(190, 211, 244))
+            setTextColor(
+                if (filled) Color.WHITE
+                else if (light) Color.rgb(57, 105, 166) else Color.rgb(222, 226, 232)
+            )
             val base = if (filled) GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(36, 151, 255), Color.rgb(0, 101, 225))).apply {
+                if (light) intArrayOf(Color.rgb(65, 145, 245), Color.rgb(27, 101, 207))
+                else intArrayOf(Color.rgb(62, 66, 73), Color.rgb(31, 34, 39))).apply {
                     shape = GradientDrawable.OVAL
-                    setStroke(dp(1), Color.argb(95, 255, 255, 255))
+                    setStroke(dp(1), if (light) Color.rgb(115, 174, 250) else Color.rgb(91, 96, 105))
                 }
             else GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(if (themeMode == "LIGHT") Color.rgb(232, 240, 251) else Color.rgb(43, 53, 69))
-                setStroke(dp(1), if (themeMode == "LIGHT") Color.rgb(211, 224, 242) else Color.rgb(66, 82, 105))
+                setColor(if (light) Color.rgb(241, 246, 253) else Color.rgb(39, 42, 48))
+                setStroke(dp(1), if (light) Color.rgb(218, 229, 245) else Color.rgb(67, 72, 81))
             }
             background = android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(Color.argb(75, 255, 255, 255)),
+                android.content.res.ColorStateList.valueOf(
+                    if (light) Color.argb(55, 40, 105, 190) else Color.argb(75, 255, 255, 255)
+                ),
                 base,
                 GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) }
             )
-            elevation = dp(if (filled) 4 else 1).toFloat()
+            elevation = dp(if (filled) 3 else 1).toFloat()
             stateListAnimator = null
             layoutParams = LinearLayout.LayoutParams(dp(size), dp(size))
         }
 
     private fun premiumActionButton(symbol: String): Button = Button(this).apply {
+        val light = themeMode == "LIGHT"
         text = symbol
         textSize = 20f
         isAllCaps = false
         gravity = Gravity.CENTER
         setTextColor(Color.WHITE)
         background = android.graphics.drawable.RippleDrawable(
-            android.content.res.ColorStateList.valueOf(Color.argb(70, 255, 255, 255)),
+            android.content.res.ColorStateList.valueOf(
+                if (light) Color.argb(55, 40, 105, 190) else Color.argb(75, 255, 255, 255)
+            ),
             GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(39, 157, 255), Color.rgb(0, 102, 230))).apply {
+                if (light) intArrayOf(Color.rgb(65, 145, 245), Color.rgb(27, 101, 207))
+                else intArrayOf(Color.rgb(62, 66, 73), Color.rgb(31, 34, 39))).apply {
                 shape = GradientDrawable.OVAL
-                setStroke(dp(1), Color.argb(110, 255, 255, 255))
+                setStroke(dp(1), if (light) Color.rgb(115, 174, 250) else Color.rgb(91, 96, 105))
             },
             GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) }
         )
@@ -6062,21 +6073,42 @@ class MainActivity : Activity() {
         minimumWidth = dp(48)
         minHeight = dp(48)
         minimumHeight = dp(48)
-        elevation = dp(4).toFloat()
+        elevation = dp(3).toFloat()
         stateListAnimator = null
         contentDescription = "Send message"
     }
 
     private fun actionButton(text: String): Button = Button(this).apply {
         this.text = text
-        textSize = 14f
+        textSize = if (text in setOf("‹", "↑", "↓")) 23f else 14f
         isAllCaps = false
-        setTextColor(Color.WHITE)
-        background = android.graphics.drawable.RippleDrawable(
-            android.content.res.ColorStateList.valueOf(Color.argb(48, 255, 255, 255)),
-            rounded(blue, 24),
-            null
-        )
+        val isNavControl = text in setOf("‹", "↑", "↓")
+        if (isNavControl) {
+            val light = themeMode == "LIGHT"
+            setTextColor(if (light) Color.WHITE else Color.rgb(235, 237, 240))
+            background = android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(
+                    if (light) Color.argb(55, 40, 105, 190) else Color.argb(75, 255, 255, 255)
+                ),
+                GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                    if (light) intArrayOf(Color.rgb(65, 145, 245), Color.rgb(27, 101, 207))
+                    else intArrayOf(Color.rgb(62, 66, 73), Color.rgb(31, 34, 39))).apply {
+                    shape = GradientDrawable.OVAL
+                    setStroke(dp(1), if (light) Color.rgb(115, 174, 250) else Color.rgb(91, 96, 105))
+                },
+                GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) }
+            )
+            elevation = dp(3).toFloat()
+            minWidth = dp(42)
+            minimumWidth = dp(42)
+        } else {
+            setTextColor(Color.WHITE)
+            background = android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(Color.argb(48, 255, 255, 255)),
+                rounded(blue, 24),
+                null
+            )
+        }
         minHeight = dp(44)
         minimumHeight = dp(44)
         stateListAnimator = null
