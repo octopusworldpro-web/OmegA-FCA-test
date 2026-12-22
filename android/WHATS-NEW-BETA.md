@@ -22,6 +22,7 @@ These notes are already part of the Stable 0.1.4 manifest and are recorded here 
 
 - **[FIX] Unsent-message history preservation:** Keep the last locally cached original message content when an unsend event is reconciled with refreshed conversation history. Preserve available text, attachments, reply context, and reactions instead of replacing them with the generic unsent placeholder.
 - **[FIX] Placeholder-safe merge:** Do not mistake an existing “This message was unsent” or “This message was deleted” placeholder for original message content during reconciliation.
+- **[FIX] Single-conversation Seen receipt:** Confirm the FCA read-receipt response, record failures in the app debug log, retry transient failures up to two times, and stop retrying when the user leaves that conversation.
 
 ## Maintenance rules
 
