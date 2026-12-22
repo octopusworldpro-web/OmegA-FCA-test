@@ -233,11 +233,11 @@ jobs:
           body: |
             OOMEGA_VERSION_CODE: ${{ steps.version.outputs.version_code }}
 
-            [FEATURE] User-controlled Chat Heads with multiple draggable bubbles and a service-owned floating conversation overlay.
-            [FEATURE] Expanded Chat Head panel with conversation switching, message history, attachment previews and reaction summaries; sending remains an explicit user action.
-            [FIX] Resolve nested reply metadata and show original sender plus quoted message context in the main conversation and Chat Head panel.
+            [FEATURE] User-controlled, draggable Chat Head bubbles that appear or update automatically for incoming messages when enabled.
+            [FEATURE] Open each bubble in a floating window that reuses the exact MainActivity chat list and conversation UI, including message rendering, attachments, reactions, reply context, formatting and composer.
+            [FIX] Keep Chat Head sending explicitly user-initiated; add minimize and close controls, with minimize preserving the bubble.
+            [FIX] Resolve nested reply metadata and show original sender plus quoted message context in the shared conversation screen.
             [UI] Add Bengali Android restricted-settings and Display over other apps permission guidance.
-            [FIX] Add minimize and close controls while preserving active bubbles when minimized.
             [FEATURE] Add selected-text Bold, Italic, Strikethrough and Monospace formatting; compatible Latin characters are sent as Unicode styled text.
           files: ${{ steps.version.outputs.apk_dir }}/omega-messenger-beta.apk
 
