@@ -396,7 +396,7 @@ class ChatHeadActivity : Activity() {
             .putExtra(ChatHeadService.EXTRA_THREAD_NAME, threadName)
             .putExtra(ChatHeadService.EXTRA_AVATAR_URL, avatarUrl)
         try {
-            if (BuildVersion.isOreoOrLater()) startForegroundService(action) else startService(action)
+            startService(action)
         } catch (_: Exception) { }
     }
 
@@ -414,8 +414,4 @@ class ChatHeadActivity : Activity() {
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
-
-    private object BuildVersion {
-        fun isOreoOrLater() = android.os.Build.VERSION.SDK_INT >= 26
-    }
 }
