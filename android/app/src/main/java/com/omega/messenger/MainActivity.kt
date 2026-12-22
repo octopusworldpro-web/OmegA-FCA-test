@@ -86,6 +86,7 @@ class MainActivity : Activity() {
     private var selectedThreadId = ""
     private var selectedThreadName = ""
     private var latestEventId = 0L
+    private var lastSessionCheckAt = 0L
     private var foreground = true
     private var polling = false
     private var threadItems = JSONArray()
@@ -147,6 +148,12 @@ class MainActivity : Activity() {
             if (!polling || !pollInFlight.compareAndSet(false, true)) return
             eventIo.execute {
                 try {
+                    // Verify the authenticated Facebook session periodically; local cookies alone are not proof.
+                    val now = System.currentTimeMillis()
+                    if (now - lastSessionCheckAt >= 60_000L) {
+                        lastSessionCheckAt = now
+                        try { FcaBridgeClient.call("validateSession", JSONObject(), 65_000) } catch (_: Exception) { }
+                    }
                     // Node keeps this request open until MQTT delivers an event. This avoids
                     // repeatedly fetching message history just to discover new messages.
                     val response = FcaBridgeClient.call("events", JSONObject().put("after", latestEventId), 25_000)
