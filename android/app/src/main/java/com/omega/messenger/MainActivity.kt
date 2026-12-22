@@ -5562,28 +5562,74 @@ class MainActivity : Activity() {
             val downloadId = MessengerUpdates.enqueueDownload(this, release)
             ExternalPreferences.get(this@MainActivity, "omega_updates").edit()
                 .putLong("pending_download_id", downloadId).apply()
-            val dialogTheme = if (themeMode == "LIGHT") R.style.OmegaDialogLight else R.style.OmegaDialogDark
-            val progressDialog = android.app.ProgressDialog(android.view.ContextThemeWrapper(this, dialogTheme)).apply {
-                setTitle(if (release.channel == "beta") "Downloading Beta · password required on first launch" else "Downloading OmegA Messenger")
-                setMessage(
-                    if (release.channel == "beta")
-                        "Preparing Beta download…\n\nReminder: Beta requires a one-time password on first launch. Get it from Developer Contact if needed."
-                    else "Preparing download…"
-                )
-                setProgressStyle(android.app.ProgressDialog.STYLE_HORIZONTAL)
+
+            val dialog = android.app.Dialog(this)
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(22), dp(22), dp(22), dp(18))
+                background = rounded(surface, 24)
+            }
+            val top = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            top.addView(circle("↓", if (themeMode == "LIGHT") Color.rgb(224, 239, 255) else Color.rgb(42, 67, 96), 48, 27).apply {
+                setTextColor(if (themeMode == "LIGHT") Color.rgb(35, 105, 180) else Color.rgb(220, 235, 255))
+            }, LinearLayout.LayoutParams(dp(48), dp(48)))
+            val heading = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(13), 0, 0, 0)
+                addView(label("Downloading OmegA Messenger", 16, ink, true))
+                addView(label("Version ${release.versionName} · ${release.channel.uppercase()}", 12, muted, false).apply {
+                    setPadding(0, dp(4), 0, 0)
+                })
+            }
+            top.addView(heading, LinearLayout.LayoutParams(0, -2, 1f))
+            card.addView(top)
+
+            val progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
                 max = 10000
                 progress = 0
-                setCancelable(false)
-                setButton(android.content.DialogInterface.BUTTON_NEGATIVE, "Hide") { dialog, _ -> dialog.dismiss() }
-                show()
+                if (Build.VERSION.SDK_INT >= 21) {
+                    progressTintList = android.content.res.ColorStateList.valueOf(blue)
+                    progressBackgroundTintList = android.content.res.ColorStateList.valueOf(separator)
+                }
             }
-            monitorMessengerDownload(downloadId, progressDialog)
+            card.addView(progress, LinearLayout.LayoutParams(-1, dp(6)).apply {
+                topMargin = dp(24)
+                bottomMargin = dp(12)
+            })
+            val detail = label("Preparing download…", 12, muted, false)
+            card.addView(detail)
+            val hint = label(
+                if (release.channel == "beta") "Beta requires a one-time password on first launch." else "Your update will be saved in the phone's Downloads folder.",
+                12, muted, false
+            ).apply { setPadding(0, dp(12), 0, dp(18)) }
+            card.addView(hint)
+            val hide = actionButton("Hide").apply {
+                setTextColor(ink)
+                background = selectableBackground(rounded(separator, 22), 22)
+                setOnClickListener { dialog.dismiss() }
+            }
+            card.addView(hide, LinearLayout.LayoutParams(-1, dp(44)))
+            dialog.setContentView(card)
+            dialog.setCancelable(false)
+            dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+            dialog.show()
+            dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+            dialog.window?.setLayout(minOf(resources.displayMetrics.widthPixels - dp(40), dp(420)), -2)
+            monitorMessengerDownload(downloadId, dialog, progress, detail)
         } catch (error: Exception) {
             toast("Could not start download: ${safeMessage(error)}")
         }
     }
 
-    private fun monitorMessengerDownload(downloadId: Long, progressDialog: android.app.ProgressDialog) {
+    private fun monitorMessengerDownload(
+        downloadId: Long,
+        dialog: android.app.Dialog,
+        progressBar: ProgressBar,
+        detail: TextView
+    ) {
         val manager = getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
         val query = android.app.DownloadManager.Query().setFilterById(downloadId)
         val task = object : Runnable {
@@ -5595,20 +5641,21 @@ class MainActivity : Activity() {
                     val downloaded = it.getLong(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
                     val total = it.getLong(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
                     if (total > 0L) {
-                        progressDialog.progress = ((downloaded * 10000L) / total).toInt().coerceIn(0, 10000)
-                        progressDialog.setMessage("${formatUpdateBytes(downloaded)} / ${formatUpdateBytes(total)}  ·  ${(downloaded * 100L / total).toInt()}%")
+                        val percent = (downloaded * 100L / total).toInt().coerceIn(0, 100)
+                        progressBar.progress = ((downloaded * 10000L) / total).toInt().coerceIn(0, 10000)
+                        detail.text = "${formatUpdateBytes(downloaded)} of ${formatUpdateBytes(total)}  ·  $percent%"
                     } else {
-                        progressDialog.setMessage("${formatUpdateBytes(downloaded)} downloaded")
+                        detail.text = "${formatUpdateBytes(downloaded)} downloaded"
                     }
                     when (status) {
                         android.app.DownloadManager.STATUS_SUCCESSFUL -> {
-                            progressDialog.dismiss()
+                            dialog.dismiss()
                             ExternalPreferences.get(this@MainActivity, "omega_updates").edit()
                                 .remove("pending_download_id").apply()
                             installDownloadedMessengerUpdate(downloadId)
                         }
                         android.app.DownloadManager.STATUS_FAILED -> {
-                            progressDialog.dismiss()
+                            dialog.dismiss()
                             ExternalPreferences.get(this@MainActivity, "omega_updates").edit()
                                 .remove("pending_download_id").apply()
                             val reason = it.getInt(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_REASON))
