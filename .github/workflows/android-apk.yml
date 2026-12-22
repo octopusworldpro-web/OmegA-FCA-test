@@ -233,10 +233,12 @@ jobs:
           body: |
             OOMEGA_VERSION_CODE: ${{ steps.version.outputs.version_code }}
 
-            [FIX] Resume an existing APK download after Hide or reopening the update checker, and prevent duplicate downloads for the same release.
-            [UI] Add a Messenger-style conversation action sheet on long-press, with open, details, mute, archive and delete actions.
-            [UI] Replace the Settings navigation tab with a three-line Menu entry.
-            [FEATURE] Add selected-text Bold, Italic, Strikethrough and Monospace options; compatible Latin characters are sent as Unicode styled text, while unsupported scripts remain unchanged.
+            [FEATURE] User-controlled Chat Heads with multiple draggable bubbles and a service-owned floating conversation overlay.
+            [FEATURE] Expanded Chat Head panel with conversation switching, message history, attachment previews and reaction summaries; sending remains an explicit user action.
+            [FIX] Resolve nested reply metadata and show original sender plus quoted message context in the main conversation and Chat Head panel.
+            [UI] Add Bengali Android restricted-settings and Display over other apps permission guidance.
+            [FIX] Add minimize and close controls while preserving active bubbles when minimized.
+            [FEATURE] Add selected-text Bold, Italic, Strikethrough and Monospace formatting; compatible Latin characters are sent as Unicode styled text.
           files: ${{ steps.version.outputs.apk_dir }}/omega-messenger-beta.apk
 
       - name: Publish Beta update manifest
