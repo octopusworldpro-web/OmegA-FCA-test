@@ -28,7 +28,7 @@ class BackgroundMessagingService : Service() {
         const val EXTRA_REPLY_TEXT = "reply_text"
         const val EXTRA_AFTER = "after_event_id"
         private const val CHANNEL_ID = "omega_background_connection"
-        private const val MESSAGE_CHANNEL_ID = "omega_background_messages"
+        private const val MESSAGE_CHANNEL_ID = "omega_background_messages_heads_up"
         private const val SERVICE_NOTIFICATION_ID = 4301
         private const val REPLY_KEY = "omega_reply_text"
     }
@@ -276,6 +276,8 @@ class BackgroundMessagingService : Service() {
             ).addRemoteInput(remoteInput).build()
             val builder = Notification.Builder(this, MESSAGE_CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.sym_action_chat)
+                .setCategory(Notification.CATEGORY_MESSAGE)
+                .setPriority(Notification.PRIORITY_HIGH)
                 .setContentTitle(threadName)
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setContentText(preview)
@@ -294,8 +296,11 @@ class BackgroundMessagingService : Service() {
             CHANNEL_ID, "Background message connection", NotificationManager.IMPORTANCE_LOW
         ).apply { description = "Keeps OmegA Messenger connected for incoming messages." })
         manager.createNotificationChannel(NotificationChannel(
-            MESSAGE_CHANNEL_ID, "Messenger messages", NotificationManager.IMPORTANCE_DEFAULT
-        ))
+            MESSAGE_CHANNEL_ID, "Message pop-up alerts", NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "Shows incoming messages as heads-up pop-up alerts."
+            enableVibration(true)
+        })
     }
 
     private fun serviceNotification(status: String): Notification {
