@@ -62,6 +62,7 @@ class ChatHeadActivity : Activity() {
         readIntent(intent)
         if (::titleView.isInitialized) {
             titleView.text = threadName
+            avatarView.setImageDrawable(null)
             loadAvatar()
             loadMessages()
         }
