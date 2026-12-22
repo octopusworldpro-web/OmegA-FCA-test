@@ -6,9 +6,23 @@ const crypto = require('node:crypto');
 const path = require('node:path');
 const runtimeDirectory = process.env.OMEGA_RUNTIME_ROOT || process.cwd();
 try { process.chdir(runtimeDirectory); } catch { }
-const { loginAsync, listenMqtt, ensureDatabaseReady } = require('./omega-fca.cjs');
 const statusPath = process.env.OMEGA_RUNTIME_STATUS_PATH;
 if (!statusPath) throw new Error('OMEGA_RUNTIME_STATUS_PATH was not provided by Android');
+
+// Never let an uncaught JavaScript startup error invoke Node's default process
+// exit handler: this runtime is embedded inside the Android app process.
+process.on('uncaughtException', (error) => {
+  const message = safeError(error);
+  try {
+    fs.writeFileSync(statusPath, JSON.stringify({
+      state: 'error',
+      message: 'Embedded runtime startup failed: ' + message
+    }), { mode: 0o600 });
+  } catch { }
+  try { process.stderr.write('OMEGA_RUNTIME_UNCAUGHT: ' + message + '\\n'); } catch { }
+});
+
+const { loginAsync, listenMqtt, ensureDatabaseReady } = require('./omega-fca.cjs');
 
 const bridgeToken = crypto.randomBytes(32).toString('hex');
 const events = [];
