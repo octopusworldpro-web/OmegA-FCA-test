@@ -6016,19 +6016,9 @@ open class MainActivity : Activity() {
                 clearPendingMessengerDownload()
                 return null
             }
-            // A paused DownloadManager request can remain attached to the saved ID
-            // indefinitely. Reusing it makes every later Update tap reopen a 0-byte
-            // request instead of creating a fresh transfer. Treat a paused request as
-            // stale on an explicit retry; Android will schedule the new request using
-            // the current network conditions.
-            if (status == android.app.DownloadManager.STATUS_PAUSED) {
-                manager.remove(pendingId)
-                clearPendingMessengerDownload()
-                AppDebugLog.record("WARN", "UPDATES", "Discarded paused update download on retry (reason=$reason, id=$pendingId)")
-                return null
-            }
             val active = status == android.app.DownloadManager.STATUS_PENDING ||
                 status == android.app.DownloadManager.STATUS_RUNNING ||
+                status == android.app.DownloadManager.STATUS_PAUSED ||
                 status == android.app.DownloadManager.STATUS_SUCCESSFUL
             if (!active) {
                 clearPendingMessengerDownload()
