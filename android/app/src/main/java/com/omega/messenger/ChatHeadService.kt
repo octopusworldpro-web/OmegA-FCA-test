@@ -187,7 +187,9 @@ class ChatHeadService : Service() {
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 val wasDragged = state[4] == 1f
                 val screenHeight = resources.displayMetrics.heightPixels
-                val droppedOnClose = wasDragged && event.rawY >= screenHeight - dp(118)
+                val screenWidth = resources.displayMetrics.widthPixels
+                val droppedOnClose = wasDragged && event.rawY >= screenHeight - dp(118) &&
+                    kotlin.math.abs(event.rawX - screenWidth / 2f) <= dp(120)
                 hideCloseTarget()
                 dragging = false
                 if (droppedOnClose) {
