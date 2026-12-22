@@ -5008,19 +5008,21 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun startChatHead(threadId: String, title: String) {
+    private fun startChatHead(threadId: String, title: String, avatarUrl: String = "") {
         if (threadId.isBlank()) return
         val prefs = ExternalPreferences.get(this, "omega_chat_heads")
         if (!prefs.getBoolean("enabled", false)) { toast("Enable Chat Heads in Menu first."); return }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
             prefs.edit().putBoolean("enabled", false)
-                .putString("pending_thread_id", threadId).putString("pending_thread_name", title).apply()
+                .putString("pending_thread_id", threadId).putString("pending_thread_name", title)
+                .putString("pending_thread_avatar", avatarUrl).apply()
             showChatHeadRestrictedSettingsGuide()
             return
         }
         try {
             startService(Intent(this, ChatHeadService::class.java).setAction(ChatHeadService.ACTION_SHOW)
-                .putExtra(ChatHeadService.EXTRA_THREAD_ID, threadId).putExtra(ChatHeadService.EXTRA_THREAD_NAME, title))
+                .putExtra(ChatHeadService.EXTRA_THREAD_ID, threadId).putExtra(ChatHeadService.EXTRA_THREAD_NAME, title)
+                .putExtra(ChatHeadService.EXTRA_AVATAR_URL, avatarUrl))
         } catch (error: Exception) { toast("Could not open Chat Head: " + safeMessage(error)) }
     }
 
@@ -5032,7 +5034,11 @@ class MainActivity : Activity() {
         val archived = currentFolder == "ARCHIVED"
         val options: List<Triple<String, String, () -> Unit>> = listOf(
             Triple("✉", "Open conversation", { openConversation(threadId, title) }),
-            Triple("◉", "Open Chat Head", { startChatHead(threadId, title) }),
+            Triple("◉", "Open Chat Head", {
+                val participants = thread.optJSONArray("participants") ?: JSONArray()
+                val avatar = thread.optString("imageSrc").takeIf { it.startsWith("http") } ?: participantAvatar(participants)
+                startChatHead(threadId, title, avatar)
+            }),
             Triple("ⓘ", "Conversation details", { showConversationInfo(thread) }),
             Triple("◷", "Mute notifications", { showThreadMuteDialog(threadId) }),
             Triple("▣", if (archived) "Unarchive conversation" else "Archive conversation", {
@@ -6186,8 +6192,9 @@ class MainActivity : Activity() {
             chatPrefs.edit().putBoolean("permission_pending", false).putBoolean("enabled", granted).apply()
             val id = chatPrefs.getString("pending_thread_id", "").orEmpty()
             val name = chatPrefs.getString("pending_thread_name", "").orEmpty()
-            chatPrefs.edit().remove("pending_thread_id").remove("pending_thread_name").apply()
-            if (granted && id.isNotBlank()) startChatHead(id, name)
+            val avatar = chatPrefs.getString("pending_thread_avatar", "").orEmpty()
+            chatPrefs.edit().remove("pending_thread_id").remove("pending_thread_name").remove("pending_thread_avatar").apply()
+            if (granted && id.isNotBlank()) startChatHead(id, name, avatar)
             if (currentScreen == "settings") showSettings()
             toast(if (granted) "Chat Heads enabled." else "Display over other apps permission was not granted.")
         }
