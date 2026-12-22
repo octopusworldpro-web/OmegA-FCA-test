@@ -19,6 +19,7 @@ class ExternalPreferences private constructor(
 
     companion object {
         private val instances = HashMap<String, ExternalPreferences>()
+        private val REMOVED = Any()
         @Synchronized
         fun get(context: Context, name: String): SharedPreferences {
             val app = context.applicationContext
