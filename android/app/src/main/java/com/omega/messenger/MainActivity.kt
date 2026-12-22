@@ -2020,7 +2020,6 @@ class MainActivity : Activity() {
                 }
             }
         }
-        markRead(threadId)
     }
 
     private fun refreshMessages(threadId: String, onComplete: (() -> Unit)? = null) {
@@ -2069,6 +2068,11 @@ class MainActivity : Activity() {
                             setPadding(dp(8), dp(24), dp(8), dp(24))
                         })
                     } else renderMessages(currentMessages, scrollToBottom = wasAtBottom)
+                    // Mark as read only after message history loaded and the user
+                    // is still viewing this conversation.
+                    if (threadId == selectedThreadId && currentScreen == "conversation") {
+                        markRead(threadId)
+                    }
                     onComplete?.invoke()
                 }
             } catch (error: Exception) {
@@ -6079,38 +6083,43 @@ class MainActivity : Activity() {
     }
 
     private fun actionButton(text: String): Button = Button(this).apply {
-        this.text = text
-        textSize = if (text in setOf("‹", "↑", "↓")) 23f else 14f
-        isAllCaps = false
+        val light = themeMode == "LIGHT"
         val isNavControl = text in setOf("‹", "↑", "↓")
-        if (isNavControl) {
-            val light = themeMode == "LIGHT"
-            setTextColor(if (light) Color.WHITE else Color.rgb(235, 237, 240))
-            background = android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(
-                    if (light) Color.argb(55, 40, 105, 190) else Color.argb(75, 255, 255, 255)
-                ),
-                GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                    if (light) intArrayOf(Color.rgb(65, 145, 245), Color.rgb(27, 101, 207))
-                    else intArrayOf(Color.rgb(62, 66, 73), Color.rgb(31, 34, 39))).apply {
-                    shape = GradientDrawable.OVAL
-                    setStroke(dp(1), if (light) Color.rgb(115, 174, 250) else Color.rgb(91, 96, 105))
-                },
-                GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) }
-            )
-            elevation = dp(3).toFloat()
-            minWidth = dp(42)
-            minimumWidth = dp(42)
-        } else {
-            setTextColor(Color.WHITE)
-            background = android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(Color.argb(48, 255, 255, 255)),
-                rounded(blue, 24),
-                null
-            )
+        this.text = text
+        textSize = if (isNavControl) 23f else 14f
+        isAllCaps = false
+        includeFontPadding = false
+        gravity = Gravity.CENTER
+        minHeight = dp(if (isNavControl) 42 else 44)
+        minimumHeight = minHeight
+        minWidth = dp(if (isNavControl) 42 else 64)
+        minimumWidth = minWidth
+        setPadding(dp(if (isNavControl) 8 else 16), 0, dp(if (isNavControl) 8 else 16), 0)
+        val fill = when {
+            light && isNavControl -> intArrayOf(Color.rgb(57, 132, 231), Color.rgb(35, 105, 207))
+            !light && isNavControl -> intArrayOf(Color.rgb(49, 53, 60), Color.rgb(34, 37, 43))
+            light -> intArrayOf(Color.rgb(232, 241, 253), Color.rgb(220, 234, 252))
+            else -> intArrayOf(Color.rgb(39, 43, 50), Color.rgb(31, 35, 41))
         }
-        minHeight = dp(44)
-        minimumHeight = dp(44)
+        val foreground = if (light && isNavControl) Color.WHITE
+            else if (light) Color.rgb(39, 101, 183)
+            else Color.rgb(231, 234, 239)
+        setTextColor(foreground)
+        val shape = GradientDrawable(GradientDrawable.Orientation.TL_BR, fill).apply {
+            cornerRadius = dp(if (isNavControl) 21 else 15).toFloat()
+            setStroke(dp(1), if (light) Color.rgb(197, 216, 242) else Color.rgb(65, 71, 81))
+        }
+        background = android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(
+                if (light) Color.argb(48, 35, 105, 190) else Color.argb(58, 255, 255, 255)
+            ),
+            shape,
+            GradientDrawable().apply {
+                cornerRadius = dp(if (isNavControl) 21 else 15).toFloat()
+                setColor(Color.WHITE)
+            }
+        )
+        elevation = dp(if (isNavControl) 2 else 1).toFloat()
         stateListAnimator = null
     }
 
