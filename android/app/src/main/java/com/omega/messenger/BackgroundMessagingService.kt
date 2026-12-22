@@ -117,6 +117,21 @@ class BackgroundMessagingService : Service() {
         }
     }
 
+    private fun invalidateSession(reason: String) {
+        if (!sessionReady && userId.isBlank()) return
+        sessionReady = false
+        userId = ""
+        pollGeneration.incrementAndGet()
+        pendingReplies.clear()
+        worker.execute {
+            try { FcaBridgeClient.call("logout") } catch (_: Exception) { }
+            try { SessionVault.clear(this) } catch (_: Exception) { }
+            android.util.Log.w("OmegaBackground", "Facebook session invalidated: $reason")
+            stopForeground(true)
+            stopSelf()
+        }
+    }
+
     private fun startPollingIfNeeded() {
         if (appVisible || !sessionReady) return
         val generation = pollGeneration.incrementAndGet()
@@ -133,6 +148,10 @@ class BackgroundMessagingService : Service() {
                     if (items.length() > 0) {
                         for (index in 0 until items.length()) {
                             val event = items.optJSONObject(index)?.optJSONObject("event") ?: continue
+                            if (event.optString("type") == "session_invalid") {
+                                invalidateSession(event.optString("reason").ifBlank { "Facebook session expired or requires verification." })
+                                return@execute
+                            }
                             if (!UnsendMessageCache.isUnsendEvent(event)) continue
                             val threadId = UnsendMessageCache.threadId(event)
                             if (threadId.isNotBlank()) {
