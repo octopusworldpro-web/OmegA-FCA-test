@@ -5606,12 +5606,43 @@ class MainActivity : Activity() {
                 12, muted, false
             ).apply { setPadding(0, dp(12), 0, dp(18)) }
             card.addView(hint)
+            val actions = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
             val hide = actionButton("Hide").apply {
                 setTextColor(ink)
                 background = selectableBackground(rounded(separator, 22), 22)
                 setOnClickListener { dialog.dismiss() }
             }
-            card.addView(hide, LinearLayout.LayoutParams(-1, dp(44)))
+            val cancelDownload = actionButton("Cancel download").apply {
+                textSize = 13f
+                setTextColor(Color.WHITE)
+                background = rounded(Color.rgb(190, 55, 55), 22)
+                setOnClickListener {
+                    dialogBuilder()
+                        .setTitle("Cancel download?")
+                        .setMessage("The update download will stop and the incomplete APK will be removed.")
+                        .setNegativeButton("Keep downloading", null)
+                        .setPositiveButton("Cancel download") { _, _ ->
+                            val manager = getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+                            val removed = manager.remove(downloadId)
+                            ExternalPreferences.get(this@MainActivity, "omega_updates").edit()
+                                .remove("pending_download_id").apply()
+                            dialog.dismiss()
+                            if (removed > 0) toast("Update download cancelled.")
+                            else toast("Download is no longer active.")
+                        }
+                        .show()
+                }
+            }
+            actions.addView(hide, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                rightMargin = dp(6)
+            })
+            actions.addView(cancelDownload, LinearLayout.LayoutParams(0, dp(44), 1.35f).apply {
+                leftMargin = dp(6)
+            })
+            card.addView(actions)
             dialog.setContentView(card)
             dialog.setCancelable(false)
             dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
