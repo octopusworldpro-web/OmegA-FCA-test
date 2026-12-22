@@ -17,7 +17,7 @@ object AppDebugLog {
     fun initialize(context: Context) { appContext = context.applicationContext }
     fun record(level: String, tag: String, message: String) { appContext?.let { record(it, level, tag, message) } }
 
-    private fun logFile(context: Context) = File(context.filesDir, FILE_NAME)
+    private fun logFile(context: Context) = AppStorage.file(context, FILE_NAME)
 
     fun record(context: Context, level: String, tag: String, message: String) {
         val safe = redact(message).replace(Regex("[\\r\\n]+"), " ").take(700)
