@@ -2179,8 +2179,9 @@ class MainActivity : Activity() {
                             val isPlaceholder = body.equals("This message was unsent", true) ||
                                 body.equals("This message was deleted", true)
                             val attachments = candidate.optJSONArray("attachments") ?: JSONArray()
+                            val reactions = candidate.optJSONArray("reactions") ?: JSONArray()
                             return (!isPlaceholder && body.isNotBlank()) || attachments.length() > 0 ||
-                                candidate.has("replyToMessage") || candidate.has("reactions")
+                                !candidate.isNull("replyToMessage") || reactions.length() > 0
                         }
                         val original = listOfNotNull(existing, item).firstOrNull(::hasOriginalContent)
                             ?: existing ?: item
