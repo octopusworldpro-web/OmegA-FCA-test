@@ -59,6 +59,7 @@ class ChatHeadOverlay(
         threadId = id
         threadName = name.ifBlank { "Conversation" }
         avatarUrl = imageUrl
+        showingPicker = false
         if (root == null) createWindow()
         title?.text = threadName
         loadAvatar()
@@ -100,8 +101,9 @@ class ChatHeadOverlay(
             setTextColor(white)
         }
         avatarFrame.addView(initial, FrameLayout.LayoutParams(-1, -1))
-        avatar = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-        avatarFrame.addView(avatar, FrameLayout.LayoutParams(-1, -1))
+        val avatarImage = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        avatar = avatarImage
+        avatarFrame.addView(avatarImage, FrameLayout.LayoutParams(-1, -1))
         header.addView(avatarFrame, LinearLayout.LayoutParams(dp(42), dp(42)))
 
         val titleColumn = LinearLayout(context).apply {
@@ -109,8 +111,9 @@ class ChatHeadOverlay(
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(10), 0, dp(4), 0)
         }
-        title = label(threadName, 15, white, true)
-        titleColumn.addView(title)
+        val titleView = label(threadName, 15, white, true)
+        title = titleView
+        titleColumn.addView(titleView)
         titleColumn.addView(label("Active conversation", 11, muted, false))
         header.addView(titleColumn, LinearLayout.LayoutParams(0, -2, 1f))
         header.addView(headerButton("⋯", "Conversation options") { showOptions() },
