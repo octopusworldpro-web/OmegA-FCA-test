@@ -3073,7 +3073,7 @@ class MainActivity : Activity() {
                     8 -> {
                         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         val clip = if (clipboard.hasPrimaryClip()) clipboard.primaryClip else null
-                        val pasted = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
+                        val pasted = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this@MainActivity)?.toString()
                         if (pasted != null) {
                             val replaceStart = if (start >= 0 && end > start) start else target.selectionStart.coerceAtLeast(0)
                             val replaceEnd = if (start >= 0 && end > start) end else replaceStart
@@ -4961,7 +4961,7 @@ class MainActivity : Activity() {
         val title = thread.optString("name").takeIf { it.isNotBlank() && it != "null" }
             ?: participantTitle(thread.optJSONArray("participants") ?: JSONArray())
         val archived = currentFolder == "ARCHIVED"
-        val options = listOf(
+        val options: List<Triple<String, String, () -> Unit>> = listOf(
             Triple("✉", "Open conversation", { openConversation(threadId, title) }),
             Triple("ⓘ", "Conversation details", { showConversationInfo(thread) }),
             Triple("◷", "Mute notifications", { showThreadMuteDialog(threadId) }),
