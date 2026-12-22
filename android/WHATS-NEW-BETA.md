@@ -33,6 +33,7 @@ These changes are already included in the Stable 0.1.5 release notes. They are r
 - **[UI] Chat Heads permission guidance:** Replace the Chat Heads checkbox with an ON/OFF switch and show a Bengali step-by-step guide for Android's restricted-settings and Display over other apps permissions before opening system settings.
 - **[FEATURE] Multi-conversation Chat Heads:** Support multiple floating conversation bubbles at once, use each conversation's profile/group image when available, restore the active bubble list when the overlay service restarts, and open a WindowManager overlay panel with an All conversations picker, quoted reply context, attachment previews, reaction summaries, and long-press Reply/Copy actions. Sending a reply includes the original message reference.
 - **[FIX] Chat Head dismissal:** Add a visible close target while dragging a bubble and dedicated Minimize and Close Chat Head controls in the overlay panel; minimizing keeps its bubble active.
+- **[FIX] Notification-triggered Chat Heads:** When Chat Heads are enabled and overlay access is granted, an incoming message adds or updates that conversation's bubble automatically. This bubble trigger works independently of Android notification-posting permission; the normal message notification is still shown only when that permission is granted.
 
 ## Maintenance rules
 
