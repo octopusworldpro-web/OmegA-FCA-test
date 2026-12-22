@@ -42,6 +42,7 @@ class ChatHeadService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private val imageIo = Executors.newFixedThreadPool(2)
     private var dragging = false
+    private var expandedOverlay: ChatHeadOverlay? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -53,9 +54,11 @@ class ChatHeadService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_STOP -> { removeAllHeads(); stopSelf(); return START_NOT_STICKY }
+            ACTION_STOP -> { expandedOverlay?.shutdown(); expandedOverlay = null; removeAllHeads(); stopSelf(); return START_NOT_STICKY }
             ACTION_REMOVE -> {
-                removeHead(intent.getStringExtra(EXTRA_THREAD_ID).orEmpty())
+                val id = intent.getStringExtra(EXTRA_THREAD_ID).orEmpty()
+                if (expandedOverlay?.isShowingThread(id) == true) expandedOverlay?.dismiss()
+                removeHead(id)
                 if (heads.isEmpty()) stopSelf()
                 return START_NOT_STICKY
             }
@@ -88,6 +91,7 @@ class ChatHeadService : Service() {
             it.avatar = avatar.ifBlank { it.avatar }
             it.frame.contentDescription = "Chat Head: ${it.name}"
             updateBubbleAppearance(it)
+            if (expandedOverlay?.isShowingThread(id) == true) expandedOverlay?.show(id, it.name, it.avatar)
             persistHeads()
             return
         }
@@ -260,18 +264,27 @@ class ChatHeadService : Service() {
     }
 
     private fun openHead(head: Head) {
-        // Host the same MainActivity conversation screen in a floating Activity.
-        // This avoids a second, reduced-feature Chat Head message renderer.
-        val intent = Intent(this, ChatHeadActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            .putExtra(ChatHeadActivity.EXTRA_THREAD_ID, head.id)
-            .putExtra(ChatHeadActivity.EXTRA_THREAD_NAME, head.name)
-            .putExtra(ChatHeadActivity.EXTRA_AVATAR_URL, head.avatar)
-        try {
-            startActivity(intent)
-        } catch (error: Exception) {
-            android.util.Log.e("OmegaChatHeads", "Could not open shared conversation window", error)
+        showExpandedChat(head.id, head.name, head.avatar)
+    }
+
+    private fun showExpandedChat(id: String, name: String, avatar: String) {
+        if (expandedOverlay == null) {
+            expandedOverlay = ChatHeadOverlay(
+                this,
+                wm ?: (getSystemService(WINDOW_SERVICE) as WindowManager),
+                onMinimize = { expandedOverlay?.dismiss() },
+                onCloseHead = { threadId ->
+                    expandedOverlay?.dismiss()
+                    removeHead(threadId)
+                    if (heads.isEmpty()) stopSelf()
+                },
+                onSelectHead = { threadId, threadName, avatarUrl ->
+                    showBubble(threadId, threadName, avatarUrl)
+                    expandedOverlay?.show(threadId, threadName, avatarUrl)
+                }
+            )
         }
+        expandedOverlay?.show(id, name, avatar)
     }
 
     private fun showCloseTarget() {
@@ -315,6 +328,8 @@ class ChatHeadService : Service() {
 
     private fun removeAllHeads() {
         hideCloseTarget()
+        expandedOverlay?.shutdown()
+        expandedOverlay = null
         heads.values.toList().forEach { head ->
             try { wm?.removeView(head.frame) } catch (_: Exception) { }
         }
