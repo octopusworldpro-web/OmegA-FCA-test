@@ -797,7 +797,10 @@ open class MainActivity : Activity() {
                 io.execute {
                     try {
                         val latest = MessengerUpdates.latest("stable")
-                        logUpdateComparison("stable monitor", "installed", installedCode, latest)
+                        val installedName = runCatching {
+                            packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+                        }.getOrDefault("unknown")
+                        logUpdateComparison("stable monitor", installedName, installedCode, latest)
                         if (latest.versionCode > installedCode) {
                             handler.post {
                                 val expired = latest.serverNowMillis >= latest.publishedAtMillis + 7L * 24L * 60L * 60L * 1000L
@@ -902,7 +905,10 @@ open class MainActivity : Activity() {
                 io.execute {
                     try {
                         val latest = MessengerUpdates.latest("beta")
-                        logUpdateComparison("beta monitor", "installed", installedCode, latest)
+                        val installedName = runCatching {
+                            packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+                        }.getOrDefault("unknown")
+                        logUpdateComparison("beta monitor", installedName, installedCode, latest)
                         if (latest.versionCode > installedCode) {
                             handler.post {
                                 val expired = latest.serverNowMillis >= latest.publishedAtMillis + 2L * 24L * 60L * 60L * 1000L
