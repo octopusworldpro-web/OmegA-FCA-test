@@ -66,7 +66,7 @@ import java.net.URL
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
-class MainActivity : Activity() {
+open class MainActivity : Activity() {
     private var ink = Color.rgb(245, 245, 245)
     private var muted = Color.rgb(170, 170, 175)
     private var blue = Color.rgb(0, 132, 255)
@@ -152,6 +152,7 @@ class MainActivity : Activity() {
     private var returnToBrowserAfterConversation = false
     private var browserOriginConversationId = ""
     private var browserOriginConversationName = ""
+    private val isChatHeadWindow: Boolean get() = this is ChatHeadActivity
 
     private val eventPoll = object : Runnable {
         override fun run() {
@@ -296,11 +297,40 @@ class MainActivity : Activity() {
             setPadding(dp(18), dp(4), dp(18), dp(8))
         }
         setContentView(root)
+        if (isChatHeadWindow) {
+            window.setBackgroundDrawableResource(android.R.color.transparent)
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            window.setDimAmount(0.30f)
+            window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            val width = (resources.displayMetrics.widthPixels * 0.92f).toInt().coerceAtMost(dp(520))
+            val height = (resources.displayMetrics.heightPixels * 0.82f).toInt().coerceAtMost(resources.displayMetrics.heightPixels - dp(64)).coerceAtLeast(dp(420))
+            window.setLayout(width, height)
+            window.setGravity(Gravity.CENTER)
+        }
         showLoading()
         createNotificationChannel()
         showPermissionSetupDialogIfNeeded()
 
         verifyStableReleaseBeforeStart()
+    }
+
+    private fun finishChatHeadWindow(removeBubble: Boolean) {
+        if (!isChatHeadWindow) { finish(); return }
+        if (removeBubble) {
+            val threadId = intent.getStringExtra(ChatHeadActivity.EXTRA_THREAD_ID).orEmpty()
+            if (threadId.isNotBlank()) {
+                try {
+                    startService(Intent(this, ChatHeadService::class.java)
+                        .setAction(ChatHeadService.ACTION_REMOVE)
+                        .putExtra(ChatHeadService.EXTRA_THREAD_ID, threadId))
+                } catch (error: Exception) {
+                    android.util.Log.w("OmegaChatHeads", "Could not close chat head", error)
+                }
+            }
+        }
+        root.animate().cancel()
+        root.animate().alpha(0f).scaleX(0.97f).scaleY(0.97f).setDuration(140)
+            .withEndAction { finish() }.start()
     }
 
     @Deprecated("Use system back navigation")
@@ -337,6 +367,7 @@ class MainActivity : Activity() {
             currentScreen == "debug-logs" -> showSettings()
             currentScreen == "people" || currentScreen == "settings" || currentScreen == "notifications" || currentScreen == "saved" -> showChats(currentFolder)
             currentScreen == "chats" && currentFolder != "INBOX" -> showChats("INBOX")
+            currentScreen == "chats" && isChatHeadWindow -> finishChatHeadWindow(removeBubble = false)
             currentScreen == "chats" -> moveTaskToBack(true)
             else -> finish()
         }
@@ -350,6 +381,9 @@ class MainActivity : Activity() {
         if (sessionUserId.isNotBlank()) {
             sendBackgroundServiceAction(BackgroundMessagingService.ACTION_FOREGROUND)
             startPolling()
+            if (!isChatHeadWindow && currentScreen == "conversation" && selectedThreadId.isNotBlank()) {
+                refreshMessages(selectedThreadId)
+            }
         }
     }
 
@@ -1084,6 +1118,13 @@ class MainActivity : Activity() {
                 latestEventId = 0L
                 notificationEvents.clear()
                 showChats()
+                if (isChatHeadWindow) {
+                    val requestedThread = intent.getStringExtra(ChatHeadActivity.EXTRA_THREAD_ID).orEmpty()
+                    if (requestedThread.isNotBlank()) {
+                        val requestedName = intent.getStringExtra(ChatHeadActivity.EXTRA_THREAD_NAME).orEmpty()
+                        openConversation(requestedThread, requestedName.ifBlank { "Conversation" })
+                    }
+                }
                 startPolling()
             }
         }
@@ -1411,6 +1452,14 @@ class MainActivity : Activity() {
             contentDescription = "Create group"
         }
         top.addView(group, LinearLayout.LayoutParams(dp(44), dp(46)))
+        if (isChatHeadWindow) {
+            val minimize = premiumIconButton("–", "Minimize Chat Head", 42, false)
+            top.addView(minimize, LinearLayout.LayoutParams(dp(38), dp(42)).apply { leftMargin = dp(4) })
+            minimize.setOnClickListener { finishChatHeadWindow(removeBubble = false) }
+            val close = premiumIconButton("×", "Close Chat Head", 42, false)
+            top.addView(close, LinearLayout.LayoutParams(dp(38), dp(42)).apply { leftMargin = dp(4) })
+            close.setOnClickListener { finishChatHeadWindow(removeBubble = true) }
+        }
         root.addView(top)
 
         val search = EditText(this).apply {
@@ -1731,6 +1780,10 @@ class MainActivity : Activity() {
         val inMemorySnapshot = messageMemoryCache[threadId]?.let { JSONArray(it.toString()) }
         currentScreen = "conversation"
         selectedThreadId = threadId
+        if (isChatHeadWindow) {
+            intent.putExtra(ChatHeadActivity.EXTRA_THREAD_ID, threadId)
+            intent.putExtra(ChatHeadActivity.EXTRA_THREAD_NAME, title)
+        }
         lastConversationRefreshAt = System.currentTimeMillis()
         selectedThreadName = title
         // Reuse the in-memory snapshot immediately; disk and network refreshes stay in the background.
@@ -1784,6 +1837,14 @@ class MainActivity : Activity() {
         val details = premiumIconButton("⋮", "Conversation options", 44, true)
         headerRow.addView(details, LinearLayout.LayoutParams(dp(42), dp(42)))
         details.setOnClickListener { showConversationMenu(thread) }
+        if (isChatHeadWindow) {
+            val minimize = premiumIconButton("–", "Minimize Chat Head", 42, false)
+            headerRow.addView(minimize, LinearLayout.LayoutParams(dp(38), dp(42)).apply { leftMargin = dp(4) })
+            minimize.setOnClickListener { finishChatHeadWindow(removeBubble = false) }
+            val close = premiumIconButton("×", "Close Chat Head", 42, false)
+            headerRow.addView(close, LinearLayout.LayoutParams(dp(38), dp(42)).apply { leftMargin = dp(4) })
+            close.setOnClickListener { finishChatHeadWindow(removeBubble = true) }
+        }
         root.addView(headerRow)
         val conversationRefreshIndicator = FrameLayout(this).apply {
             visibility = View.GONE
