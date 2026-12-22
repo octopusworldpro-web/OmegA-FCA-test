@@ -4317,7 +4317,7 @@ class MainActivity : Activity() {
             private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
                 color = if (themeMode == "LIGHT") Color.rgb(67, 73, 83) else Color.rgb(222, 226, 233)
                 style = android.graphics.Paint.Style.STROKE
-                strokeWidth = dp(1.8).toFloat()
+                strokeWidth = dp(2).toFloat()
                 strokeCap = android.graphics.Paint.Cap.ROUND
                 strokeJoin = android.graphics.Paint.Join.ROUND
             }
