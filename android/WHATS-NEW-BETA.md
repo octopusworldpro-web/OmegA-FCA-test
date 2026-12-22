@@ -4,27 +4,29 @@ This file is the running record of user-visible changes made after the latest ve
 
 ## Release baseline
 
-- Latest verified Stable: **0.1.4**
-- Stable tag: `v0.1.4`
+- Latest verified Stable: **0.1.5**
+- Stable tag: `v0.1.5`
 - Stable release manifest: [latest-stable.json](https://github.com/nirzon-islam/OmegA-Messenger-Releases/blob/main/latest-stable.json)
-- Next planned Beta: **0.1.5-beta.448** (planned, not yet published)
+- Next planned Beta: **0.1.6-beta** (version line configured; build is not yet published).
 
-### Included in Stable 0.1.4
+### Included in Stable 0.1.5
 
-These notes are already part of the Stable 0.1.4 manifest and are recorded here only to document the baseline. Do not duplicate them as pending changes for the next Stable release.
+These changes are already included in the Stable 0.1.5 release notes. They are recorded here only to document the new baseline and must not be duplicated as pending changes.
 
-- Replaced the legacy update progress dialog with a Messenger-style download panel.
-- Added a confirmed Cancel action that stops the active APK download; Hide keeps the download running.
+- Preserved locally cached original unsent-message content—including available text, attachments, reply context, and reactions—when conversation history refreshes.
+- Prevented generic unsent/deleted placeholders from replacing previously cached original message content.
+- Improved single-conversation Seen receipts by sending them after message history loads, checking confirmation, logging failures, and retrying transient errors while the conversation remains open.
+- Enabled Android high-importance background message notifications for Messenger-style heads-up pop-ups, retaining inline Quick Reply.
+- Refined app-wide action buttons with graphite monochrome styling in dark mode and blue-accent styling in light mode, plus cleaner spacing, rounded surfaces, subtle borders, and restrained elevation.
 
 ## Pending changes for the next Stable release
 
-### Beta work after Stable 0.1.4
+### Beta 0.1.6 work
 
-- **[FIX] Unsent-message history preservation:** Keep the last locally cached original message content when an unsend event is reconciled with refreshed conversation history. Preserve available text, attachments, reply context, and reactions instead of replacing them with the generic unsent placeholder.
-- **[FIX] Placeholder-safe merge:** Do not mistake an existing “This message was unsent” or “This message was deleted” placeholder for original message content during reconciliation.
-- **[FIX] Single-conversation Seen receipt:** Send the read receipt after the selected conversation's message history loads successfully; verify the bridge response, record failures in the app debug log, retry transient failures up to two times, and stop retrying when the user leaves that conversation.
-- **[IMPROVEMENT] Messenger-style message pop-ups:** Raise background incoming-message notifications to Android high importance so supported devices can show heads-up alerts, while keeping the existing inline Quick Reply action.
-- **[UI] Premium app-wide buttons:** Refresh the shared action-button style with refined graphite surfaces in dark mode and blue-accent surfaces in light mode, plus cleaner spacing, rounded geometry, subtle borders, and restrained elevation. Existing button actions and special destructive-button colors remain unchanged.
+- **[FIX] Resumable update downloads:** Keep the DownloadManager ID while the user hides the progress panel; reopen the existing progress view from Check for Updates, resume tracking after returning to the app, and avoid enqueuing a duplicate for the same APK URL. Cancel remains the explicit action that stops and removes the download.
+- **[UI] Conversation long-press menu:** Show a Messenger-style action sheet for a conversation, with Open conversation, Conversation details, Mute notifications, Archive/Unarchive, and Delete actions.
+- **[UI] Messenger-style Menu navigation:** Replace the Settings navigation tab and gear icon with a three-line hamburger icon and Menu label; retain the existing settings content inside that Menu screen.
+- **[FEATURE] Selected-text formatting:** Add Bold, Italic, Strikethrough, and Monospace actions to the text-selection toolbar. Since the current FCA send-message endpoint accepts plain text and exposes no rich-text formatting metadata, compatible Latin letters/digits are serialized as Unicode styled characters so the receiver sees the styling; Bengali and other unsupported scripts remain unchanged.
 
 ## Maintenance rules
 

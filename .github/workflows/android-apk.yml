@@ -117,7 +117,7 @@ jobs:
         run: |
           set -euo pipefail
           CHANNEL="beta"
-          VERSION_NAME="0.1.3-beta.${GITHUB_RUN_NUMBER}"
+          VERSION_NAME="0.1.6-beta.${GITHUB_RUN_NUMBER}"
           BUILD_TASK="assembleDebug"
           APK_DIR="android/app/build/outputs/apk/debug"
 
@@ -233,9 +233,10 @@ jobs:
           body: |
             OOMEGA_VERSION_CODE: ${{ steps.version.outputs.version_code }}
 
-            [IMPROVEMENT] More reliable update delivery and release detection.
-            [UI] Refined update dialog with clearer release notes.
-            [DEBUG] Improved diagnostic logging for troubleshooting.
+            [FIX] Resume an existing APK download after Hide or reopening the update checker, and prevent duplicate downloads for the same release.
+            [UI] Add a Messenger-style conversation action sheet on long-press, with open, details, mute, archive and delete actions.
+            [UI] Replace the Settings navigation tab with a three-line Menu entry.
+            [FEATURE] Add selected-text Bold, Italic, Strikethrough and Monospace options; compatible Latin characters are sent as Unicode styled text, while unsupported scripts remain unchanged.
           files: ${{ steps.version.outputs.apk_dir }}/omega-messenger-beta.apk
 
       - name: Publish Beta update manifest

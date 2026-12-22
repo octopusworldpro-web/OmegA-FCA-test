@@ -30,8 +30,15 @@ import android.provider.Settings
 import android.text.Editable
 import android.text.Spannable
 import android.text.SpannableStringBuilder
+import android.text.Spanned
 import android.text.TextWatcher
 import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
+import android.text.style.StrikethroughSpan
+import android.text.style.TypefaceSpan
+import android.view.ActionMode
+import android.view.Menu
+import android.view.MenuItem
 import android.view.Gravity
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -1666,9 +1673,11 @@ class MainActivity : Activity() {
             ).firstOrNull { it.isNotBlank() && it != "null" }.orEmpty()
             val timeLabel = formatConversationTimestamp(timestampRaw)
             if (query.isNotEmpty() && remoteSearchResults == null && !title.lowercase().contains(query) && !preview.lowercase().contains(query)) continue
-            container.addView(chatRow(title, preview, unreadCount, timeLabel, avatarUrl, isGroup) {
-                openConversation(id, title)
-            })
+            container.addView(chatRow(
+                title, preview, unreadCount, timeLabel, avatarUrl, isGroup,
+                onClick = { openConversation(id, title) },
+                onLongClick = { showConversationListMenu(thread) }
+            ))
             if (currentFolder == "PENDING" || currentFolder == "OTHER") {
                 val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END; setPadding(0, 0, 0, dp(8)) }
                 val accept = actionButton("Accept").apply { textSize = 12f }
@@ -1952,6 +1961,7 @@ class MainActivity : Activity() {
             imeOptions = EditorInfo.IME_ACTION_SEND
             isSingleLine = false
         }
+        installComposerFormattingToolbar(composer!!)
         inputShell.addView(composer, LinearLayout.LayoutParams(0, -2, 1f))
         val camera = premiumIconButton("⌑", "Add photo or file", 38, false)
         inputShell.addView(camera, LinearLayout.LayoutParams(dp(38), dp(40)))
@@ -3023,24 +3033,146 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun installComposerFormattingToolbar(target: EditText) {
+        target.customSelectionActionModeCallback = object : ActionMode.Callback {
+            override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
+                menu.add(0, 1, 0, "Bold").setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
+                menu.add(0, 2, 1, "Italic").setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
+                menu.add(0, 3, 2, "Strike").setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
+                menu.add(0, 4, 3, "Mono").setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
+                menu.add(0, 5, 4, "Copy").setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
+                menu.add(0, 6, 5, "Select all").setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
+                return true
+            }
+
+            override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean = true
+
+            override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
+                val start = target.selectionStart
+                val end = target.selectionEnd
+                when (item.itemId) {
+                    1, 2, 3, 4 -> {
+                        if (start >= 0 && end > start) {
+                            val editable = target.text
+                            when (item.itemId) {
+                                1 -> editable.setSpan(StyleSpan(Typeface.BOLD), start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                                2 -> editable.setSpan(StyleSpan(Typeface.ITALIC), start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                                3 -> editable.setSpan(StrikethroughSpan(), start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                                4 -> editable.setSpan(TypefaceSpan("monospace"), start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                            }
+                        }
+                    }
+                    5 -> if (start >= 0 && end > start) {
+                        val selected = target.text.subSequence(start, end).toString()
+                        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("Message text", selected))
+                        toast("Copied")
+                    }
+                    6 -> target.selectAll()
+                    else -> return false
+                }
+                mode.finish()
+                return true
+            }
+
+            override fun onDestroyActionMode(mode: ActionMode) = Unit
+        }
+    }
+
+    // FCA currently sends plain text only. Serialize supported formatting as Unicode
+    // styled characters so recipients see it in any Messenger client. Bengali and
+    // other scripts without mathematical alphabet variants remain unchanged.
+    private fun serializeComposerText(value: CharSequence?): Pair<String, IntArray> {
+        val source = value?.toString().orEmpty()
+        val spanned = value as? Spanned
+        val output = StringBuilder()
+        val offsets = IntArray(source.length + 1)
+        val protectedMention = BooleanArray(source.length)
+        Regex("(?<![\\w@])@everyone(?![\\w])", RegexOption.IGNORE_CASE).findAll(source).forEach { match ->
+            for (position in match.range) protectedMention[position] = true
+        }
+        var index = 0
+        while (index < source.length) {
+            val codePoint = source.codePointAt(index)
+            val width = Character.charCount(codePoint)
+            offsets[index] = output.length
+            if (width == 2) offsets[index + 1] = output.length
+            val mentionSpan = spanned?.getSpans(index, index + width, MentionSpan::class.java)?.isNotEmpty() == true
+            val protected = mentionSpan || protectedMention[index]
+            var style = 0
+            if (!protected) {
+                spanned?.getSpans(index, index + width, StyleSpan::class.java)?.forEach { style = style or it.style }
+            }
+            val monospace = !protected && spanned?.getSpans(index, index + width, TypefaceSpan::class.java)
+                ?.any { it.family.equals("monospace", ignoreCase = true) } == true
+            val strike = !protected && spanned?.getSpans(index, index + width, StrikethroughSpan::class.java)
+                ?.isNotEmpty() == true
+            val rendered = if (protected) codePoint else styledUnicodeCodePoint(codePoint, style, monospace)
+            output.appendCodePoint(rendered)
+            if (strike && Character.isLetterOrDigit(codePoint)) output.append('\u0336')
+            index += width
+            offsets[index] = output.length
+        }
+        offsets[source.length] = output.length
+        return Pair(output.toString(), offsets)
+    }
+
+    private fun styledUnicodeCodePoint(codePoint: Int, style: Int, monospace: Boolean): Int {
+        if (codePoint > 0xFFFF) return codePoint
+        val char = codePoint.toChar()
+        if (monospace) {
+            return when (char) {
+                in 'A'..'Z' -> 0x1D670 + (char - 'A')
+                in 'a'..'z' -> 0x1D68A + (char - 'a')
+                in '0'..'9' -> 0x1D7F6 + (char - '0')
+                else -> codePoint
+            }
+        }
+        val bold = style and Typeface.BOLD != 0
+        val italic = style and Typeface.ITALIC != 0
+        return when {
+            bold && italic -> when (char) {
+                in 'A'..'Z' -> 0x1D468 + (char - 'A')
+                in 'a'..'z' -> 0x1D482 + (char - 'a')
+                else -> codePoint
+            }
+            bold -> when (char) {
+                in 'A'..'Z' -> 0x1D400 + (char - 'A')
+                in 'a'..'z' -> 0x1D41A + (char - 'a')
+                in '0'..'9' -> 0x1D7CE + (char - '0')
+                else -> codePoint
+            }
+            italic -> when (char) {
+                in 'A'..'Z' -> 0x1D434 + (char - 'A')
+                in 'a'..'z' -> if (char == 'h') 0x210E else 0x1D44E + (char - 'a')
+                else -> codePoint
+            }
+            else -> codePoint
+        }
+    }
+
     private fun sendCurrentMessage() {
         val threadId = selectedThreadId
-        val body = composer?.text?.toString().orEmpty()
+        val editableAtSend = composer?.text
+        val sourceBody = editableAtSend?.toString().orEmpty()
+        val serializedText = serializeComposerText(editableAtSend)
+        val body = serializedText.first
+        val sourceToSentOffset = serializedText.second
         val attachmentUri = pendingAttachment
         val attachmentName = pendingAttachmentName
         val originalImage = sendOriginalImage
         val mentionPayload = JSONArray()
-        val editableAtSend = composer?.text
         val explicitMentionRanges = mutableSetOf<Pair<Int, Int>>()
         if (editableAtSend is Spannable) {
             val spans = editableAtSend.getSpans(0, editableAtSend.length, MentionSpan::class.java)
             for (span in spans) {
                 val start = editableAtSend.getSpanStart(span)
                 val end = editableAtSend.getSpanEnd(span)
-                if (start >= 0 && end > start && end <= body.length) {
-                    val tag = body.substring(start, end)
+                if (start >= 0 && end > start && end <= sourceBody.length) {
+                    val tag = sourceBody.substring(start, end)
                     if (tag == span.expectedTag && tag.startsWith("@") && tag.length > 1) {
-                        mentionPayload.put(JSONObject().put("id", span.userId).put("tag", tag).put("fromIndex", start))
+                        mentionPayload.put(JSONObject().put("id", span.userId).put("tag", tag)
+                            .put("fromIndex", sourceToSentOffset[start]))
                         explicitMentionRanges.add(Pair(start, end))
                     }
                 }
@@ -3049,7 +3181,7 @@ class MainActivity : Activity() {
         // Typing @everyone manually must work too; it must not depend on tapping
         // the suggestion row to create the hidden mention spans.
         val everyoneRegex = Regex("(?<![\\w@])@everyone(?![\\w])", RegexOption.IGNORE_CASE)
-        everyoneRegex.findAll(body).forEach { match ->
+        everyoneRegex.findAll(sourceBody).forEach { match ->
             if (explicitMentionRanges.contains(Pair(match.range.first, match.range.last + 1))) return@forEach
             // Messenger's native @everyone entity is a single THREAD mention whose
             // ID is the group thread ID, not one overlapping profile mention per member.
@@ -3061,7 +3193,7 @@ class MainActivity : Activity() {
                 mentionPayload.put(JSONObject()
                     .put("id", threadId)
                     .put("tag", match.value)
-                    .put("fromIndex", match.range.first)
+                    .put("fromIndex", sourceToSentOffset[match.range.first])
                     .put("type", "t"))
             }
         }
@@ -3394,16 +3526,9 @@ class MainActivity : Activity() {
                     canvas.drawArc(dp(9).toFloat(), dp(17).toFloat(), dp(15).toFloat(), dp(23).toFloat(), 0f, 180f, false, paint)
                 }
                 else -> {
-                    canvas.drawCircle(dp(12).toFloat(), dp(12).toFloat(), dp(7).toFloat(), paint)
-                    canvas.drawCircle(dp(12).toFloat(), dp(12).toFloat(), dp(3).toFloat(), paint)
-                    for (angle in 0 until 8) {
-                        val radians = Math.toRadians((angle * 45).toDouble())
-                        val x1 = dp(12).toFloat() + kotlin.math.cos(radians).toFloat() * dp(8)
-                        val y1 = dp(12).toFloat() + kotlin.math.sin(radians).toFloat() * dp(8)
-                        val x2 = dp(12).toFloat() + kotlin.math.cos(radians).toFloat() * dp(10)
-                        val y2 = dp(12).toFloat() + kotlin.math.sin(radians).toFloat() * dp(10)
-                        canvas.drawLine(x1, y1, x2, y2, paint)
-                    }
+                    canvas.drawLine(dp(4).toFloat(), dp(6).toFloat(), dp(20).toFloat(), dp(6).toFloat(), paint)
+                    canvas.drawLine(dp(4).toFloat(), dp(12).toFloat(), dp(20).toFloat(), dp(12).toFloat(), paint)
+                    canvas.drawLine(dp(4).toFloat(), dp(18).toFloat(), dp(20).toFloat(), dp(18).toFloat(), paint)
                 }
             }
             canvas.restore()
@@ -4549,7 +4674,8 @@ class MainActivity : Activity() {
         timestamp: String,
         avatarUrl: String,
         isGroup: Boolean,
-        onClick: () -> Unit
+        onClick: () -> Unit,
+        onLongClick: (() -> Unit)? = null
     ): View {
         val unread = unreadCount > 0
         val row = LinearLayout(this).apply {
@@ -4562,6 +4688,11 @@ class MainActivity : Activity() {
             background = selectableBackground()
             setOnClickListener {
                 animate().alpha(0.88f).setDuration(70).withEndAction { alpha = 1f; onClick() }.start()
+            }
+            isLongClickable = onLongClick != null
+            setOnLongClickListener {
+                val action = onLongClick
+                if (action == null) false else { action(); true }
             }
         }
         row.addView(avatarView(avatarUrl, name, 56), LinearLayout.LayoutParams(dp(56), dp(56)))
@@ -4637,7 +4768,7 @@ class MainActivity : Activity() {
                 dp(64)
             )
         }
-        val items = listOf("Chats", "People", "Notifications", "Settings")
+        val items = listOf("Chats", "People", "Notifications", "Menu")
         val active = when (currentScreen) {
             "people" -> 1
             "notifications" -> 2
@@ -4660,7 +4791,7 @@ class MainActivity : Activity() {
                         "Chats" -> showChats("INBOX")
                         "People" -> showPeople()
                         "Notifications" -> showNotifications()
-                        "Settings" -> showSettings()
+                        "Menu" -> showSettings()
                     }
                 }
             }
@@ -4809,6 +4940,39 @@ class MainActivity : Activity() {
                         handler.post { toast("Could not create group: ${safeMessage(error)}") }
                     }
                 }
+            }.show()
+    }
+
+    private fun showConversationListMenu(thread: JSONObject) {
+        val threadId = thread.optString("threadID")
+        if (threadId.isBlank() || threadId == "null") return
+        val title = thread.optString("name").takeIf { it.isNotBlank() && it != "null" }
+            ?: participantTitle(thread.optJSONArray("participants") ?: JSONArray())
+        val archived = currentFolder == "ARCHIVED"
+        val options = listOf(
+            Triple("✉", "Open conversation", { openConversation(threadId, title) }),
+            Triple("ⓘ", "Conversation details", { showConversationInfo(thread) }),
+            Triple("◷", "Mute notifications", { showThreadMuteDialog(threadId) }),
+            Triple("▣", if (archived) "Unarchive conversation" else "Archive conversation", {
+                runThreadActionFor(threadId, "archive", JSONObject().put("enabled", archived))
+            }),
+            Triple("▤", "Delete conversation", {
+                dialogBuilder().setMessage("Delete this conversation from your inbox?")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Delete") { _, _ ->
+                        runThreadActionFor(threadId, "delete", JSONObject(), returnToChats = true)
+                    }.show()
+            })
+        )
+        showMessengerSheet(title, options)
+    }
+
+    private fun showThreadMuteDialog(threadId: String) {
+        val labels = arrayOf("1 hour", "8 hours", "24 hours", "Until I turn it back on")
+        val seconds = intArrayOf(3600, 28800, 86400, 31536000)
+        dialogBuilder().setTitle("Mute notifications")
+            .setItems(labels) { _, index ->
+                runThreadActionFor(threadId, "mute", JSONObject().put("seconds", seconds[index]))
             }.show()
     }
 
@@ -4989,17 +5153,30 @@ class MainActivity : Activity() {
     }
 
     private fun runThreadAction(action: String, extra: JSONObject = JSONObject(), returnToChats: Boolean = false) {
-        val payload = JSONObject().put("action", action).put("threadId", selectedThreadId)
+        runThreadActionFor(selectedThreadId, action, extra, returnToChats)
+    }
+
+    private fun runThreadActionFor(
+        threadId: String,
+        action: String,
+        extra: JSONObject = JSONObject(),
+        returnToChats: Boolean = false
+    ) {
+        if (threadId.isBlank()) return
+        val payload = JSONObject().put("action", action).put("threadId", threadId)
         val keys = extra.keys()
         while (keys.hasNext()) { val key = keys.next(); payload.put(key, extra.opt(key)) }
         io.execute {
             try {
-                val result = FcaBridgeClient.call("threadAction", payload, 60000)
+                FcaBridgeClient.call("threadAction", payload, 60000)
                 handler.post {
                     toast("Conversation updated")
-                    if (returnToChats) showChats() else {
+                    if (returnToChats) showChats()
+                    else {
                         refreshThreads()
-                        if (selectedThreadId.isNotBlank()) openConversation(selectedThreadId, selectedThreadName)
+                        if (currentScreen == "conversation" && selectedThreadId == threadId) {
+                            openConversation(threadId, selectedThreadName)
+                        }
                     }
                 }
             } catch (error: Exception) {
@@ -5242,7 +5419,7 @@ class MainActivity : Activity() {
         root.removeAllViews()
         root.alpha = 0.94f
         root.animate().alpha(1f).setDuration(170).start()
-        root.addView(header("Settings", "‹") { showChats() })
+        root.addView(header("Menu", "‹") { showChats() })
         root.addView(runtimeStatus)
 
         val settingsScroll = ScrollView(this).apply {
@@ -5415,6 +5592,25 @@ class MainActivity : Activity() {
                         packageInfo.versionCode.toLong()
                     }
                 val installedName = packageInfo.versionName.orEmpty()
+                when (val existingDownload = findExistingMessengerDownload(release)) {
+                    -2L -> {
+                        handler.post {
+                            button.isEnabled = true
+                            button.text = "Check for Updates"
+                            toast("Another update download is already in progress. Cancel it before starting a different update.")
+                        }
+                        return@execute
+                    }
+                    null -> Unit
+                    else -> {
+                        handler.post {
+                            button.isEnabled = true
+                            button.text = "Check for Updates"
+                            showMessengerDownloadProgress(release, existingDownload)
+                        }
+                        return@execute
+                    }
+                }
                 handler.post {
                     button.isEnabled = true
                     button.text = "Check for Updates"
@@ -5599,102 +5795,160 @@ class MainActivity : Activity() {
         dialog.window?.setLayout((resources.displayMetrics.widthPixels - dp(36)).coerceAtLeast(dp(280)), -2)
     }
 
+    private fun clearPendingMessengerDownload() {
+        ExternalPreferences.get(this@MainActivity, "omega_updates").edit()
+            .remove("pending_download_id")
+            .remove("pending_download_version")
+            .remove("pending_download_channel")
+            .remove("pending_download_url")
+            .apply()
+    }
+
+    // Returns the existing download ID, -2 if a different update is already active,
+    // or null when no resumable download exists.
+    private fun findExistingMessengerDownload(release: MessengerRelease): Long? {
+        val prefs = ExternalPreferences.get(this@MainActivity, "omega_updates")
+        val pendingId = prefs.getLong("pending_download_id", -1L)
+        if (pendingId <= 0L) return null
+        val manager = getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+        val cursor = try { manager.query(android.app.DownloadManager.Query().setFilterById(pendingId)) }
+            catch (_: Exception) { null }
+        if (cursor == null) {
+            clearPendingMessengerDownload()
+            return null
+        }
+        cursor.use {
+            if (!it.moveToFirst()) {
+                clearPendingMessengerDownload()
+                return null
+            }
+            val status = it.getInt(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS))
+            val url = it.getString(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_URI)).orEmpty()
+            if (status == android.app.DownloadManager.STATUS_FAILED) {
+                clearPendingMessengerDownload()
+                return null
+            }
+            val active = status == android.app.DownloadManager.STATUS_PENDING ||
+                status == android.app.DownloadManager.STATUS_RUNNING ||
+                status == android.app.DownloadManager.STATUS_PAUSED ||
+                status == android.app.DownloadManager.STATUS_SUCCESSFUL
+            if (!active) {
+                clearPendingMessengerDownload()
+                return null
+            }
+            return if (url == release.apkUrl) pendingId else -2L
+        }
+    }
+
     private fun downloadMessengerUpdate(release: MessengerRelease) {
         try {
+            when (val existing = findExistingMessengerDownload(release)) {
+                -2L -> {
+                    toast("Another update download is already in progress. Cancel it before starting a different update.")
+                    return
+                }
+                null -> Unit
+                else -> {
+                    showMessengerDownloadProgress(release, existing)
+                    return
+                }
+            }
             val downloadId = MessengerUpdates.enqueueDownload(this, release)
             ExternalPreferences.get(this@MainActivity, "omega_updates").edit()
-                .putLong("pending_download_id", downloadId).apply()
-
-            val dialog = android.app.Dialog(this)
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(22), dp(22), dp(22), dp(18))
-                background = rounded(surface, 24)
-            }
-            val top = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            top.addView(circle("↓", if (themeMode == "LIGHT") Color.rgb(224, 239, 255) else Color.rgb(42, 67, 96), 48, 27).apply {
-                setTextColor(if (themeMode == "LIGHT") Color.rgb(35, 105, 180) else Color.rgb(220, 235, 255))
-            }, LinearLayout.LayoutParams(dp(48), dp(48)))
-            val heading = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(13), 0, 0, 0)
-                addView(label("Downloading OmegA Messenger", 16, ink, true))
-                addView(label("Version ${release.versionName} · ${release.channel.uppercase()}", 12, muted, false).apply {
-                    setPadding(0, dp(4), 0, 0)
-                })
-            }
-            top.addView(heading, LinearLayout.LayoutParams(0, -2, 1f))
-            card.addView(top)
-
-            val progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-                max = 10000
-                progress = 0
-                if (Build.VERSION.SDK_INT >= 21) {
-                    progressTintList = android.content.res.ColorStateList.valueOf(blue)
-                    progressBackgroundTintList = android.content.res.ColorStateList.valueOf(separator)
-                }
-            }
-            card.addView(progress, LinearLayout.LayoutParams(-1, dp(6)).apply {
-                topMargin = dp(24)
-                bottomMargin = dp(12)
-            })
-            val detail = label("Preparing download…", 12, muted, false)
-            card.addView(detail)
-            val hint = label(
-                if (release.channel == "beta") "Beta requires a one-time password on first launch." else "Your update will be saved in the phone's Downloads folder.",
-                12, muted, false
-            ).apply { setPadding(0, dp(12), 0, dp(18)) }
-            card.addView(hint)
-            val actions = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            val hide = actionButton("Hide").apply {
-                setTextColor(ink)
-                background = selectableBackground(rounded(separator, 22), 22)
-                setOnClickListener { dialog.dismiss() }
-            }
-            val cancelDownload = actionButton("Cancel download").apply {
-                textSize = 13f
-                setTextColor(Color.WHITE)
-                background = rounded(Color.rgb(190, 55, 55), 22)
-                setOnClickListener {
-                    dialogBuilder()
-                        .setTitle("Cancel download?")
-                        .setMessage("The update download will stop and the incomplete APK will be removed.")
-                        .setNegativeButton("Keep downloading", null)
-                        .setPositiveButton("Cancel download") { _, _ ->
-                            val manager = getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
-                            val removed = manager.remove(downloadId)
-                            ExternalPreferences.get(this@MainActivity, "omega_updates").edit()
-                                .remove("pending_download_id").apply()
-                            dialog.dismiss()
-                            if (removed > 0) toast("Update download cancelled.")
-                            else toast("Download is no longer active.")
-                        }
-                        .show()
-                }
-            }
-            actions.addView(hide, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
-                rightMargin = dp(6)
-            })
-            actions.addView(cancelDownload, LinearLayout.LayoutParams(0, dp(44), 1.35f).apply {
-                leftMargin = dp(6)
-            })
-            card.addView(actions)
-            dialog.setContentView(card)
-            dialog.setCancelable(false)
-            dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
-            dialog.show()
-            dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
-            dialog.window?.setLayout(minOf(resources.displayMetrics.widthPixels - dp(40), dp(420)), -2)
-            monitorMessengerDownload(downloadId, dialog, progress, detail)
+                .putLong("pending_download_id", downloadId)
+                .putString("pending_download_version", release.versionName)
+                .putString("pending_download_channel", release.channel)
+                .putString("pending_download_url", release.apkUrl)
+                .apply()
+            showMessengerDownloadProgress(release, downloadId)
         } catch (error: Exception) {
             toast("Could not start download: ${safeMessage(error)}")
         }
+    }
+
+    private fun showMessengerDownloadProgress(release: MessengerRelease, downloadId: Long) {
+        val dialog = android.app.Dialog(this)
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(22), dp(22), dp(18))
+            background = rounded(surface, 24)
+        }
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        top.addView(circle("↓", if (themeMode == "LIGHT") Color.rgb(224, 239, 255) else Color.rgb(42, 67, 96), 48, 27).apply {
+            setTextColor(if (themeMode == "LIGHT") Color.rgb(35, 105, 180) else Color.rgb(220, 235, 255))
+        }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        val heading = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(13), 0, 0, 0)
+            addView(label("Downloading OmegA Messenger", 16, ink, true))
+            addView(label("Version ${release.versionName} · ${release.channel.uppercase()}", 12, muted, false).apply {
+                setPadding(0, dp(4), 0, 0)
+            })
+        }
+        top.addView(heading, LinearLayout.LayoutParams(0, -2, 1f))
+        card.addView(top)
+
+        val progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 10000
+            progress = 0
+            if (Build.VERSION.SDK_INT >= 21) {
+                progressTintList = android.content.res.ColorStateList.valueOf(blue)
+                progressBackgroundTintList = android.content.res.ColorStateList.valueOf(separator)
+            }
+        }
+        card.addView(progress, LinearLayout.LayoutParams(-1, dp(6)).apply {
+            topMargin = dp(24)
+            bottomMargin = dp(12)
+        })
+        val detail = label("Preparing download…", 12, muted, false)
+        card.addView(detail)
+        val hint = label(
+            if (release.channel == "beta") "Beta requires a one-time password on first launch." else "Your update will be saved in the phone's Downloads folder.",
+            12, muted, false
+        ).apply { setPadding(0, dp(12), 0, dp(18)) }
+        card.addView(hint)
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val hide = actionButton("Hide").apply {
+            setTextColor(ink)
+            background = selectableBackground(rounded(separator, 22), 22)
+            setOnClickListener { dialog.dismiss() }
+        }
+        val cancelDownload = actionButton("Cancel download").apply {
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            background = rounded(Color.rgb(190, 55, 55), 22)
+            setOnClickListener {
+                dialogBuilder()
+                    .setTitle("Cancel download?")
+                    .setMessage("The update download will stop and the incomplete APK will be removed.")
+                    .setNegativeButton("Keep downloading", null)
+                    .setPositiveButton("Cancel download") { _, _ ->
+                        val manager = getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+                        val removed = manager.remove(downloadId)
+                        clearPendingMessengerDownload()
+                        dialog.dismiss()
+                        if (removed > 0) toast("Update download cancelled.")
+                        else toast("Download is no longer active.")
+                    }
+                    .show()
+            }
+        }
+        actions.addView(hide, LinearLayout.LayoutParams(0, dp(44), 1f).apply { rightMargin = dp(6) })
+        actions.addView(cancelDownload, LinearLayout.LayoutParams(0, dp(44), 1.35f).apply { leftMargin = dp(6) })
+        card.addView(actions)
+        dialog.setContentView(card)
+        dialog.setCancelable(false)
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.show()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.window?.setLayout(minOf(resources.displayMetrics.widthPixels - dp(40), dp(420)), -2)
+        monitorMessengerDownload(downloadId, dialog, progress, detail)
     }
 
     private fun monitorMessengerDownload(
@@ -5709,7 +5963,10 @@ class MainActivity : Activity() {
             override fun run() {
                 val cursor = manager.query(query) ?: return
                 cursor.use {
-                    if (!it.moveToFirst()) return
+                    if (!it.moveToFirst()) {
+                        clearPendingMessengerDownload()
+                        return
+                    }
                     val status = it.getInt(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS))
                     val downloaded = it.getLong(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
                     val total = it.getLong(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
@@ -5723,14 +5980,12 @@ class MainActivity : Activity() {
                     when (status) {
                         android.app.DownloadManager.STATUS_SUCCESSFUL -> {
                             dialog.dismiss()
-                            ExternalPreferences.get(this@MainActivity, "omega_updates").edit()
-                                .remove("pending_download_id").apply()
+                            clearPendingMessengerDownload()
                             installDownloadedMessengerUpdate(downloadId)
                         }
                         android.app.DownloadManager.STATUS_FAILED -> {
                             dialog.dismiss()
-                            ExternalPreferences.get(this@MainActivity, "omega_updates").edit()
-                                .remove("pending_download_id").apply()
+                            clearPendingMessengerDownload()
                             val reason = it.getInt(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_REASON))
                             toast("Update download failed (code $reason).")
                         }
