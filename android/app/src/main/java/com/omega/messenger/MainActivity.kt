@@ -6005,6 +6005,7 @@ open class MainActivity : Activity() {
                 .putString("pending_download_channel", release.channel)
                 .putString("pending_download_url", release.apkUrl)
                 .apply()
+            refreshUpdateSettingsButton()
             showMessengerDownloadProgress(release, downloadId)
         } catch (error: Exception) {
             toast("Could not start download: ${safeMessage(error)}")
