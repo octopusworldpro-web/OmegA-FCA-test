@@ -14,7 +14,12 @@ object AppDebugLog {
     private val lock = Any()
     @Volatile private var appContext: Context? = null
 
-    fun initialize(context: Context) { appContext = context.applicationContext }
+    fun initialize(context: Context) {
+        val app = context.applicationContext
+        appContext = app
+        try { AppStorage.migrate(app, File(app.filesDir, FILE_NAME), FILE_NAME) }
+        catch (_: Exception) { }
+    }
     fun record(level: String, tag: String, message: String) { appContext?.let { record(it, level, tag, message) } }
 
     private fun logFile(context: Context) = AppStorage.file(context, FILE_NAME)
