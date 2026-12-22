@@ -22,9 +22,9 @@ These notes are already part of the Stable 0.1.4 manifest and are recorded here 
 
 - **[FIX] Unsent-message history preservation:** Keep the last locally cached original message content when an unsend event is reconciled with refreshed conversation history. Preserve available text, attachments, reply context, and reactions instead of replacing them with the generic unsent placeholder.
 - **[FIX] Placeholder-safe merge:** Do not mistake an existing “This message was unsent” or “This message was deleted” placeholder for original message content during reconciliation.
-- **[FIX] Single-conversation Seen receipt:** Confirm the FCA read-receipt response, record failures in the app debug log, retry transient failures up to two times, and stop retrying when the user leaves that conversation.
+- **[FIX] Single-conversation Seen receipt:** Send the read receipt after the selected conversation's message history loads successfully; verify the bridge response, record failures in the app debug log, retry transient failures up to two times, and stop retrying when the user leaves that conversation.
 - **[IMPROVEMENT] Messenger-style message pop-ups:** Raise background incoming-message notifications to Android high importance so supported devices can show heads-up alerts, while keeping the existing inline Quick Reply action.
-- **[UI] Premium chat controls:** Use refined monochrome graphite buttons in dark mode and blue-accent buttons in light mode, with consistent circular styling, subtle borders, and softer elevation. Composer attachment, camera, emoji, and send controls retain their existing actions.
+- **[UI] Premium app-wide buttons:** Refresh the shared action-button style with refined graphite surfaces in dark mode and blue-accent surfaces in light mode, plus cleaner spacing, rounded geometry, subtle borders, and restrained elevation. Existing button actions and special destructive-button colors remain unchanged.
 
 ## Maintenance rules
 
