@@ -6010,14 +6010,25 @@ open class MainActivity : Activity() {
                 return null
             }
             val status = it.getInt(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS))
+            val reason = it.getInt(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_REASON))
             val url = it.getString(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_URI)).orEmpty()
             if (status == android.app.DownloadManager.STATUS_FAILED) {
                 clearPendingMessengerDownload()
                 return null
             }
+            // A paused DownloadManager request can remain attached to the saved ID
+            // indefinitely. Reusing it makes every later Update tap reopen a 0-byte
+            // request instead of creating a fresh transfer. Treat a paused request as
+            // stale on an explicit retry; Android will schedule the new request using
+            // the current network conditions.
+            if (status == android.app.DownloadManager.STATUS_PAUSED) {
+                manager.remove(pendingId)
+                clearPendingMessengerDownload()
+                AppDebugLog.record("WARN", "UPDATES", "Discarded paused update download on retry (reason=$reason, id=$pendingId)")
+                return null
+            }
             val active = status == android.app.DownloadManager.STATUS_PENDING ||
                 status == android.app.DownloadManager.STATUS_RUNNING ||
-                status == android.app.DownloadManager.STATUS_PAUSED ||
                 status == android.app.DownloadManager.STATUS_SUCCESSFUL
             if (!active) {
                 clearPendingMessengerDownload()
@@ -6223,30 +6234,29 @@ open class MainActivity : Activity() {
     }
 
     private fun updateDownloadStatus(status: Int, reason: Int): String {
-        val dm = android.app.DownloadManager
         return when (status) {
-            dm.STATUS_PENDING -> "Waiting for Android DownloadManager to start"
-            dm.STATUS_RUNNING -> "Downloading"
-            dm.STATUS_PAUSED -> when (reason) {
-                dm.PAUSED_WAITING_TO_RETRY -> "Connection interrupted; Android is waiting to retry"
-                dm.PAUSED_WAITING_FOR_NETWORK -> "Waiting for an available network"
-                dm.PAUSED_QUEUED_FOR_WIFI -> "Waiting for Wi-Fi"
-                dm.PAUSED_UNKNOWN -> "Paused by Android (reason unknown)"
+            android.app.DownloadManager.STATUS_PENDING -> "Waiting for Android DownloadManager to start"
+            android.app.DownloadManager.STATUS_RUNNING -> "Downloading"
+            android.app.DownloadManager.STATUS_PAUSED -> when (reason) {
+                android.app.DownloadManager.PAUSED_WAITING_TO_RETRY -> "Connection interrupted; Android is waiting to retry"
+                android.app.DownloadManager.PAUSED_WAITING_FOR_NETWORK -> "Waiting for an available network"
+                android.app.DownloadManager.PAUSED_QUEUED_FOR_WIFI -> "Waiting for Wi-Fi"
+                android.app.DownloadManager.PAUSED_UNKNOWN -> "Paused by Android (reason unknown)"
                 else -> "Paused by Android (reason $reason)"
             }
-            dm.STATUS_FAILED -> when (reason) {
-                dm.ERROR_CANNOT_RESUME -> "Download cannot resume"
-                dm.ERROR_DEVICE_NOT_FOUND -> "Download storage device not found"
-                dm.ERROR_FILE_ERROR -> "Storage file error"
-                dm.ERROR_HTTP_DATA_ERROR -> "Network data error"
-                dm.ERROR_INSUFFICIENT_SPACE -> "Not enough free storage"
-                dm.ERROR_TOO_MANY_REDIRECTS -> "Too many server redirects"
-                dm.ERROR_UNHANDLED_HTTP_CODE -> "Server returned HTTP error code $reason"
-                dm.ERROR_UNKNOWN -> "Unknown download error"
-                dm.ERROR_FILE_ALREADY_EXISTS -> "Download file already exists"
+            android.app.DownloadManager.STATUS_FAILED -> when (reason) {
+                android.app.DownloadManager.ERROR_CANNOT_RESUME -> "Download cannot resume"
+                android.app.DownloadManager.ERROR_DEVICE_NOT_FOUND -> "Download storage device not found"
+                android.app.DownloadManager.ERROR_FILE_ERROR -> "Storage file error"
+                android.app.DownloadManager.ERROR_HTTP_DATA_ERROR -> "Network data error"
+                android.app.DownloadManager.ERROR_INSUFFICIENT_SPACE -> "Not enough free storage"
+                android.app.DownloadManager.ERROR_TOO_MANY_REDIRECTS -> "Too many server redirects"
+                android.app.DownloadManager.ERROR_UNHANDLED_HTTP_CODE -> "Server returned HTTP error code $reason"
+                android.app.DownloadManager.ERROR_UNKNOWN -> "Unknown download error"
+                android.app.DownloadManager.ERROR_FILE_ALREADY_EXISTS -> "Download file already exists"
                 else -> "Android download error (code $reason)"
             }
-            dm.STATUS_SUCCESSFUL -> "Download complete"
+            android.app.DownloadManager.STATUS_SUCCESSFUL -> "Download complete"
             else -> "Download status unavailable (status=$status, reason=$reason)"
         }
     }
