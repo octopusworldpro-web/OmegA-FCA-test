@@ -139,6 +139,7 @@ class MainActivity : Activity() {
     private var currentScreen = "loading"
     private var systemBackCallback: OnBackInvokedCallback? = null
     private var allFilesAccessButton: Button? = null
+    private var allFilesAccessRequestStarted = false
     private var loginWebView: WebView? = null
     private var inAppWebView: WebView? = null
     private var returnToBrowserAfterConversation = false
@@ -289,6 +290,8 @@ class MainActivity : Activity() {
         }
         setContentView(root)
         showLoading()
+        createNotificationChannel()
+        showPermissionSetupDialogIfNeeded()
 
         verifyStableReleaseBeforeStart()
     }
@@ -4121,8 +4124,6 @@ class MainActivity : Activity() {
     }
 
     private fun showIncomingNotifications(items: JSONArray) {
-        val notificationPrefs = ExternalPreferences.get(this, "omega_notifications")
-        if (!notificationPrefs.getBoolean("enabled", false)) return
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         for (index in 0 until items.length()) {
@@ -4212,10 +4213,49 @@ class MainActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode != REQUEST_NOTIFICATIONS) return
         val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
-        ExternalPreferences.get(this, "omega_notifications").edit().putBoolean("enabled", granted).apply()
         if (granted) createNotificationChannel()
-        if (currentScreen == "settings") showSettings()
-        if (!granted) toast("Notifications are off. You can enable them later in Settings.")
+        requestAllFilesAccessFromSystemSettings()
+    }
+
+    private fun showPermissionSetupDialogIfNeeded() {
+        val notificationNeeded = Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        val storageNeeded = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+            !Environment.isExternalStorageManager()
+        if (!notificationNeeded && !storageNeeded) return
+
+        val details = buildString {
+            if (notificationNeeded) append("• Message notifications\n")
+            if (storageNeeded) append("• All Files Access\n")
+            append("\nContinue korle Android-er required permission screen/settings open hobe.")
+        }
+        dialogBuilder()
+            .setTitle("OmegA permissions")
+            .setMessage("App-er kichu feature thikmoto kaj korar jonno ei access-gulo dorkar:\n\n$details")
+            .setPositiveButton("Continue") { _, _ ->
+                if (notificationNeeded) {
+                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
+                } else {
+                    requestAllFilesAccessFromSystemSettings()
+                }
+            }
+            .setNegativeButton("Not now", null)
+            .show()
+    }
+
+    private fun requestAllFilesAccessFromSystemSettings() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R ||
+            Environment.isExternalStorageManager() || allFilesAccessRequestStarted) return
+        allFilesAccessRequestStarted = true
+        try {
+            startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
+        } catch (_: Exception) {
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+            } catch (error: Exception) {
+                toast("Cannot open storage permission settings: ${safeMessage(error)}")
+            }
+        }
     }
 
     private fun handleRemoteSessionInvalidation(reason: String) {
@@ -5075,36 +5115,6 @@ class MainActivity : Activity() {
         }
         settingsContent.addView(label("Android will ask you to allow this special access in system Settings. App-specific OmegA data works without it; full access is provided only after you enable it.", 12, muted, false).apply {
             setPadding(dp(18), dp(0), dp(18), dp(10))
-        })
-        settingsContent.addView(label("Notifications", 18, ink, true).apply {
-            setPadding(dp(18), dp(10), dp(18), dp(8))
-        })
-        val notificationPrefs = ExternalPreferences.get(this@MainActivity, "omega_notifications")
-        val notificationsEnabled = notificationPrefs.getBoolean("enabled", false)
-        val notificationToggle = CheckBox(this).apply {
-            text = "Enable message notifications"
-            isChecked = notificationsEnabled
-            textSize = 13f
-            setTextColor(ink)
-            buttonTintList = android.content.res.ColorStateList.valueOf(blue)
-            setPadding(0, 0, 0, 0)
-            setOnCheckedChangeListener { _, checked ->
-                if (!checked) {
-                    notificationPrefs.edit().putBoolean("enabled", false).apply()
-                } else if (Build.VERSION.SDK_INT >= 33 &&
-                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
-                } else {
-                    notificationPrefs.edit().putBoolean("enabled", true).apply()
-                    createNotificationChannel()
-                }
-            }
-        }
-        settingsContent.addView(notificationToggle, LinearLayout.LayoutParams(-2, dp(42)).apply {
-            setMargins(dp(18), 0, dp(18), dp(2))
-        })
-        settingsContent.addView(label("Android permission is requested only when you turn this on. If denied, you can enable it later from Android Settings.", 12, muted, false).apply {
-            setPadding(dp(18), 0, dp(18), dp(8))
         })
         settingsContent.addView(label("Appearance", 18, ink, true).apply {
             setPadding(dp(18), dp(10), dp(18), dp(8))
