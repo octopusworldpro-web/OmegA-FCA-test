@@ -29,6 +29,8 @@
             android:name=".ChatHeadActivity"
             android:exported="false"
             android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.omega.messenger.chatheads"
             android:theme="@style/OmegaChatHeadDialog"
             android:windowSoftInputMode="adjustResize" />
         <service android:name=".ChatHeadService" android:exported="false" />
