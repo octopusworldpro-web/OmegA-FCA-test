@@ -204,6 +204,13 @@ async function handle(method, payload) {
       return { userId, cookie: returnedCookie };
     }
 
+    case 'validateSession': {
+      const api = requireContext().api;
+      if (typeof api.getThreadList !== 'function') throw new Error('Facebook session validation is unavailable');
+      await api.getThreadList(1, null, ['INBOX']);
+      return { valid: true, userId: String(api.getCurrentUserID ? api.getCurrentUserID() : activeContext.userID || '') };
+    }
+
     case 'sessionStatus': {
       if (!activeContext || !activeContext.api) return { userId: '', cookie: '' };
       const api = activeContext.api;
