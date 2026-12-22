@@ -50,6 +50,12 @@ object NodeRuntime {
             publish("Runtime storage could not be initialized", onStatus)
             return
         }
+        try {
+            AppStorage.migrateDirectory(File(appContext.filesDir, "node-runtime"), runtimeDir)
+        } catch (error: Exception) {
+            publish("Existing runtime data could not be migrated safely: ${error.javaClass.simpleName}", onStatus)
+            return
+        }
 
         val script = File(runtimeDir, "main.js")
         val fcaBundle = File(runtimeDir, "omega-fca.cjs")
