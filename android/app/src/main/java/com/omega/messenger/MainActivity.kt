@@ -668,6 +668,14 @@ open class MainActivity : Activity() {
         }
     }
 
+    private fun logUpdateComparison(channel: String, installedName: String, installedCode: Long, latest: MessengerRelease) {
+        val updateAvailable = latest.versionCode > installedCode
+        AppDebugLog.record(
+            "INFO", "UPDATES",
+            "$channel comparison: installed=$installedName (code=$installedCode), latest=${latest.versionName} (code=${latest.versionCode}), updateAvailable=$updateAvailable"
+        )
+    }
+
     // Startup checks are intentionally silent unless a newer release is available.
     // Manual checks keep their existing success and error feedback.
     private fun checkForMessengerUpdateSilently() {
@@ -678,12 +686,14 @@ open class MainActivity : Activity() {
         io.execute {
             try {
                 val release = MessengerUpdates.latest(channel)
-                val installed = if (Build.VERSION.SDK_INT >= 28) {
-                    packageManager.getPackageInfo(packageName, 0).longVersionCode
-                } else {
-                    @Suppress("DEPRECATION")
-                    packageManager.getPackageInfo(packageName, 0).versionCode.toLong()
-                }
+                val installedInfo = packageManager.getPackageInfo(packageName, 0)
+                val installed = if (Build.VERSION.SDK_INT >= 28) installedInfo.longVersionCode
+                    else {
+                        @Suppress("DEPRECATION")
+                        installedInfo.versionCode.toLong()
+                    }
+                logUpdateComparison(channel, installedInfo.versionName.orEmpty(), installed, release)
+                // The manifest is the channel's latest release; intermediate versions are not required.
                 if (release.versionCode > installed) {
                     handler.post {
                         if (!isFinishing && !isDestroyed && currentScreen != "stable-locked" && currentScreen != "beta-locked") {
@@ -714,6 +724,7 @@ open class MainActivity : Activity() {
         io.execute {
             try {
                 val latest = MessengerUpdates.latest("stable")
+                logUpdateComparison("stable validity", installedName, installedCode, latest)
                 val expired = latest.versionCode > installedCode &&
                     latest.serverNowMillis >= latest.publishedAtMillis + 7L * 24L * 60L * 60L * 1000L
                 ExternalPreferences.get(this@MainActivity, "omega_updates").edit()
@@ -786,6 +797,7 @@ open class MainActivity : Activity() {
                 io.execute {
                     try {
                         val latest = MessengerUpdates.latest("stable")
+                        logUpdateComparison("stable monitor", "installed", installedCode, latest)
                         if (latest.versionCode > installedCode) {
                             handler.post {
                                 val expired = latest.serverNowMillis >= latest.publishedAtMillis + 7L * 24L * 60L * 60L * 1000L
@@ -817,6 +829,7 @@ open class MainActivity : Activity() {
         io.execute {
             try {
                 val latest = MessengerUpdates.latest("beta")
+                logUpdateComparison("beta validity", info?.versionName.orEmpty(), installedCode, latest)
                 val expiryAt = if (latest.versionCode > installedCode) latest.publishedAtMillis + 2L * 24L * 60L * 60L * 1000L else 0L
                 val expired = expiryAt > 0L && latest.serverNowMillis >= expiryAt
                 ExternalPreferences.get(this@MainActivity, "omega_updates").edit()
@@ -889,6 +902,7 @@ open class MainActivity : Activity() {
                 io.execute {
                     try {
                         val latest = MessengerUpdates.latest("beta")
+                        logUpdateComparison("beta monitor", "installed", installedCode, latest)
                         if (latest.versionCode > installedCode) {
                             handler.post {
                                 val expired = latest.serverNowMillis >= latest.publishedAtMillis + 2L * 24L * 60L * 60L * 1000L
@@ -959,6 +973,7 @@ open class MainActivity : Activity() {
                         packageInfo.versionCode.toLong()
                     }
                 val installedName = packageInfo.versionName.orEmpty()
+                logUpdateComparison("beta manual", installedName, installed, release)
                 handler.post {
                     button.isEnabled = true
                     button.text = "Check Beta Update"
@@ -1041,6 +1056,7 @@ open class MainActivity : Activity() {
                         packageInfo.versionCode.toLong()
                     }
                 val installedName = packageInfo.versionName.orEmpty()
+                logUpdateComparison("stable manual", installedName, installed, release)
                 handler.post {
                     button.isEnabled = true
                     button.text = "Check Stable Update"
@@ -5750,6 +5766,7 @@ open class MainActivity : Activity() {
                         packageInfo.versionCode.toLong()
                     }
                 val installedName = packageInfo.versionName.orEmpty()
+                logUpdateComparison("$channel manual", installedName, installed, release)
                 handler.post {
                     button.isEnabled = true
                     refreshUpdateSettingsButton()
