@@ -123,7 +123,7 @@ jobs:
           # Only the explicitly marked one-time commit becomes Stable.
           if [[ "${COMMIT_MESSAGE:-}" == *"[stable-release]"* ]]; then
             CHANNEL="stable"
-            VERSION_NAME="0.1.3"
+            VERSION_NAME="0.1.4"
             BUILD_TASK="assembleRelease"
             APK_DIR="android/app/build/outputs/apk/release"
             if ! [[ "$VERSION_NAME" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
@@ -280,11 +280,8 @@ jobs:
           body: |
             OOMEGA_VERSION_CODE: ${{ steps.version.outputs.version_code }}
 
-            [FEATURE] Added a guided in-app permission setup for notifications and photos, videos and files.
-            [IMPROVEMENT] Improved All Files Access handoff and permission status handling.
-            [FIX] Added separate crash reports for fatal crashes and unexpected app closures.
-            [IMPROVEMENT] Strengthened Stable release validation and update checks.
-            [UI] Refined the Messenger-style permission prompt with clean monochrome icons.
+            [UI] Replaced the legacy update progress dialog with a Messenger-style download panel.
+            [FIX] Added a confirmed Cancel action that stops the active APK download; Hide keeps the download running.
           files: ${{ steps.version.outputs.apk_dir }}/*.apk
 
       - name: Publish Stable update manifest
