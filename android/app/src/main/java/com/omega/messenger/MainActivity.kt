@@ -6146,42 +6146,109 @@ open class MainActivity : Activity() {
     ) {
         val manager = getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
         val query = android.app.DownloadManager.Query().setFilterById(downloadId)
+        var lastDiagnostic = ""
+        var lastBytes = -1L
+        var lastProgressAt = System.currentTimeMillis()
         val task = object : Runnable {
             override fun run() {
-                val cursor = manager.query(query) ?: return
-                cursor.use {
-                    if (!it.moveToFirst()) {
-                        clearPendingMessengerDownload()
+                try {
+                    val cursor = manager.query(query)
+                    if (cursor == null) {
+                        detail.text = "Android download service did not return a status. Reopen Check for Updates to inspect again."
+                        AppDebugLog.record("ERROR", "UPDATES", "DownloadManager query returned null (downloadId=$downloadId)")
                         return
                     }
-                    val status = it.getInt(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS))
-                    val downloaded = it.getLong(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
-                    val total = it.getLong(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
-                    if (total > 0L) {
-                        val percent = (downloaded * 100L / total).toInt().coerceIn(0, 100)
-                        progressBar.progress = ((downloaded * 10000L) / total).toInt().coerceIn(0, 10000)
-                        detail.text = "${formatUpdateBytes(downloaded)} of ${formatUpdateBytes(total)}  ·  $percent%"
-                    } else {
-                        detail.text = "${formatUpdateBytes(downloaded)} downloaded"
-                    }
-                    when (status) {
-                        android.app.DownloadManager.STATUS_SUCCESSFUL -> {
-                            dialog.dismiss()
+                    cursor.use {
+                        if (!it.moveToFirst()) {
                             clearPendingMessengerDownload()
-                            installDownloadedMessengerUpdate(downloadId)
+                            detail.text = "Download record is no longer available. Check for Updates to start again."
+                            AppDebugLog.record("WARN", "UPDATES", "DownloadManager record missing (downloadId=$downloadId)")
+                            return
                         }
-                        android.app.DownloadManager.STATUS_FAILED -> {
-                            dialog.dismiss()
-                            clearPendingMessengerDownload()
-                            val reason = it.getInt(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_REASON))
-                            toast("Update download failed (code $reason).")
+                        val status = it.getInt(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS))
+                        val reason = it.getInt(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_REASON))
+                        val downloaded = it.getLong(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                        val total = it.getLong(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                        if (downloaded != lastBytes) {
+                            lastBytes = downloaded
+                            lastProgressAt = System.currentTimeMillis()
                         }
-                        else -> handler.postDelayed(this, 900)
+                        val statusText = updateDownloadStatus(status, reason)
+                        val progressText = if (total > 0L) {
+                            val percent = (downloaded * 100L / total).toInt().coerceIn(0, 100)
+                            progressBar.progress = ((downloaded * 10000L) / total).toInt().coerceIn(0, 10000)
+                            "${formatUpdateBytes(downloaded)} of ${formatUpdateBytes(total)} · $percent%"
+                        } else "${formatUpdateBytes(downloaded)} downloaded"
+                        val stalled = downloaded == 0L && System.currentTimeMillis() - lastProgressAt >= 45_000L
+                        detail.text = when {
+                            status == android.app.DownloadManager.STATUS_SUCCESSFUL -> "Download complete · $progressText"
+                            status == android.app.DownloadManager.STATUS_FAILED -> "Download failed: $statusText"
+                            stalled -> "$statusText · Still at 0 B for 45 seconds. Check network or retry after cancelling this request."
+                            else -> "$statusText · $progressText"
+                        }
+                        val diagnostic = "DownloadManager status=$status reason=$reason bytes=$downloaded total=$total"
+                        if (diagnostic != lastDiagnostic) {
+                            lastDiagnostic = diagnostic
+                            AppDebugLog.record(
+                                if (status == android.app.DownloadManager.STATUS_FAILED) "ERROR" else "INFO",
+                                "UPDATES",
+                                "$diagnostic ($statusText)"
+                            )
+                            android.util.Log.i("OmegAUpdates", diagnostic)
+                        }
+                        when (status) {
+                            android.app.DownloadManager.STATUS_SUCCESSFUL -> {
+                                dialog.dismiss()
+                                clearPendingMessengerDownload()
+                                installDownloadedMessengerUpdate(downloadId)
+                            }
+                            android.app.DownloadManager.STATUS_FAILED -> {
+                                dialog.dismiss()
+                                clearPendingMessengerDownload()
+                                toast("Update download failed: $statusText")
+                            }
+                            else -> handler.postDelayed(this, 900)
+                        }
                     }
+                } catch (error: Exception) {
+                    val message = "Could not read download status: ${safeMessage(error)}"
+                    detail.text = message
+                    AppDebugLog.record("ERROR", "UPDATES", "DownloadManager status query failed: ${safeMessage(error)}")
+                    android.util.Log.e("OmegAUpdates", message, error)
+                    handler.postDelayed(this, 2_000)
                 }
             }
         }
         handler.post(task)
+    }
+
+    private fun updateDownloadStatus(status: Int, reason: Int): String {
+        val dm = android.app.DownloadManager
+        return when (status) {
+            dm.STATUS_PENDING -> "Waiting for Android DownloadManager to start"
+            dm.STATUS_RUNNING -> "Downloading"
+            dm.STATUS_PAUSED -> when (reason) {
+                dm.PAUSED_WAITING_TO_RETRY -> "Connection interrupted; Android is waiting to retry"
+                dm.PAUSED_WAITING_FOR_NETWORK -> "Waiting for an available network"
+                dm.PAUSED_QUEUED_FOR_WIFI -> "Waiting for Wi-Fi"
+                dm.PAUSED_UNKNOWN -> "Paused by Android (reason unknown)"
+                else -> "Paused by Android (reason $reason)"
+            }
+            dm.STATUS_FAILED -> when (reason) {
+                dm.ERROR_CANNOT_RESUME -> "Download cannot resume"
+                dm.ERROR_DEVICE_NOT_FOUND -> "Download storage device not found"
+                dm.ERROR_FILE_ERROR -> "Storage file error"
+                dm.ERROR_HTTP_DATA_ERROR -> "Network data error"
+                dm.ERROR_INSUFFICIENT_SPACE -> "Not enough free storage"
+                dm.ERROR_TOO_MANY_REDIRECTS -> "Too many server redirects"
+                dm.ERROR_UNHANDLED_HTTP_CODE -> "Server returned HTTP error code $reason"
+                dm.ERROR_UNKNOWN -> "Unknown download error"
+                dm.ERROR_FILE_ALREADY_EXISTS -> "Download file already exists"
+                else -> "Android download error (code $reason)"
+            }
+            dm.STATUS_SUCCESSFUL -> "Download complete"
+            else -> "Download status unavailable (status=$status, reason=$reason)"
+        }
     }
 
     private fun formatUpdateBytes(bytes: Long): String {
