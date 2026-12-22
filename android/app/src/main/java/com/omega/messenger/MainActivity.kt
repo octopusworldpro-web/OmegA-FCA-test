@@ -3098,16 +3098,16 @@ class MainActivity : Activity() {
             offsets[index] = output.length
             if (width == 2) offsets[index + 1] = output.length
             val mentionSpan = spanned?.getSpans(index, index + width, MentionSpan::class.java)?.isNotEmpty() == true
-            val protected = mentionSpan || protectedMention[index]
+            val skipFormatting = mentionSpan || protectedMention[index]
             var style = 0
-            if (!protected) {
+            if (!skipFormatting) {
                 spanned?.getSpans(index, index + width, StyleSpan::class.java)?.forEach { style = style or it.style }
             }
-            val monospace = !protected && spanned?.getSpans(index, index + width, TypefaceSpan::class.java)
+            val monospace = !skipFormatting && spanned?.getSpans(index, index + width, TypefaceSpan::class.java)
                 ?.any { it.family.equals("monospace", ignoreCase = true) } == true
-            val strike = !protected && spanned?.getSpans(index, index + width, StrikethroughSpan::class.java)
+            val strike = !skipFormatting && spanned?.getSpans(index, index + width, StrikethroughSpan::class.java)
                 ?.isNotEmpty() == true
-            val rendered = if (protected) codePoint else styledUnicodeCodePoint(codePoint, style, monospace)
+            val rendered = if (skipFormatting) codePoint else styledUnicodeCodePoint(codePoint, style, monospace)
             output.appendCodePoint(rendered)
             if (strike && Character.isLetterOrDigit(codePoint)) output.append('\u0336')
             index += width
