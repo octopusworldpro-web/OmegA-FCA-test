@@ -199,7 +199,7 @@ class ChatHeadService : Service() {
                 } else if (wasDragged) {
                     // Snap to the nearest horizontal edge for predictable one-handed access.
                     val width = resources.displayMetrics.widthPixels
-                    head.params.gravity = Gravity.TOP or if (head.params.x + dp(29) < width / 2) Gravity.START else Gravity.END
+                    head.params.gravity = Gravity.TOP or if (event.rawX < width / 2f) Gravity.START else Gravity.END
                     head.params.x = dp(8)
                     try { wm?.updateViewLayout(head.frame, head.params) } catch (_: Exception) { }
                 }
