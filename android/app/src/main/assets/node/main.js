@@ -19,6 +19,7 @@ const senderProfileCache = new Map();
 const SENDER_PROFILE_TTL_MS = 15 * 60 * 1000;
 let eventSequence = 0;
 let activeContext = null;
+let sessionInvalidQueued = false;
 let uploadProgress = null;
 let uploadAbortController = null;
 let mqttListener = null;
@@ -127,6 +128,7 @@ async function handle(method, payload) {
     case 'login': {
       await closeCurrentSession();
       resetEventStream();
+      sessionInvalidQueued = false;
       const appState = payload.appState == null ? null : payload.appState;
       const cookie = String(payload.cookie || '').trim();
       const hasAppState = Array.isArray(appState) || (typeof appState === 'string' && appState.trim().startsWith('['));
@@ -165,6 +167,19 @@ async function handle(method, payload) {
       if (!returnedCookie) throw new Error('Facebook login succeeded but no reusable session cookie was returned');
 
       activeContext = context;
+      const sessionEmitter = context._emitter;
+      if (sessionEmitter && typeof sessionEmitter.on === 'function') {
+        const reportInvalidSession = (reason) => {
+          if (sessionInvalidQueued) return;
+          sessionInvalidQueued = true;
+          enqueueEvent({ type: 'session_invalid', reason: safeError(reason || 'Facebook session is no longer valid') });
+        };
+        sessionEmitter.on('checkpoint', (detail) => reportInvalidSession('Facebook checkpoint or security verification detected'));
+        sessionEmitter.on('checkpoint_282', () => reportInvalidSession('Facebook checkpoint detected'));
+        sessionEmitter.on('checkpoint_956', () => reportInvalidSession('Facebook checkpoint detected'));
+        sessionEmitter.on('loginBlocked', () => reportInvalidSession('Facebook blocked this session'));
+        sessionEmitter.on('autoLoginFailed', (detail) => reportInvalidSession(detail && detail.error ? detail.error : 'Facebook session expired'));
+      }
 
       // Authentication and identity are now verified. Enable realtime only
       // after login, so a transport startup error cannot block account access.
