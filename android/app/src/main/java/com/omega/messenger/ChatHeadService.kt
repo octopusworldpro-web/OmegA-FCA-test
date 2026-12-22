@@ -385,6 +385,8 @@ class ChatHeadService : Service() {
         // Detach overlay views but keep the persisted bubble list so a system
         // service recreation can restore each conversation at its last position.
         hideCloseTarget()
+        expandedOverlay?.shutdown()
+        expandedOverlay = null
         heads.values.toList().forEach { head ->
             try { wm?.removeView(head.frame) } catch (_: Exception) { }
         }
