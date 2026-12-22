@@ -3041,7 +3041,9 @@ class MainActivity : Activity() {
                 menu.add(0, 3, 2, "Strike").setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
                 menu.add(0, 4, 3, "Mono").setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
                 menu.add(0, 5, 4, "Copy").setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
-                menu.add(0, 6, 5, "Select all").setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
+                menu.add(0, 7, 5, "Cut").setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
+                menu.add(0, 8, 6, "Paste").setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
+                menu.add(0, 6, 7, "Select all").setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
                 return true
             }
 
@@ -3062,11 +3064,21 @@ class MainActivity : Activity() {
                             }
                         }
                     }
-                    5 -> if (start >= 0 && end > start) {
+                    5, 7 -> if (start >= 0 && end > start) {
                         val selected = target.text.subSequence(start, end).toString()
                         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         clipboard.setPrimaryClip(ClipData.newPlainText("Message text", selected))
-                        toast("Copied")
+                        if (item.itemId == 7) target.text.delete(start, end) else toast("Copied")
+                    }
+                    8 -> {
+                        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        val clip = if (clipboard.hasPrimaryClip()) clipboard.primaryClip else null
+                        val pasted = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
+                        if (pasted != null) {
+                            val replaceStart = if (start >= 0 && end > start) start else target.selectionStart.coerceAtLeast(0)
+                            val replaceEnd = if (start >= 0 && end > start) end else replaceStart
+                            target.text.replace(replaceStart, replaceEnd, pasted)
+                        }
                     }
                     6 -> target.selectAll()
                     else -> return false
