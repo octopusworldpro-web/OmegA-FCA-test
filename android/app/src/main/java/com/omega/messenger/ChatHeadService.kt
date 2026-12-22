@@ -72,7 +72,7 @@ class ChatHeadService : Service() {
                 showBubble(id, name, avatar)
             }
         }
-        return START_NOT_STICKY
+        return if (heads.isNotEmpty()) START_STICKY else START_NOT_STICKY
     }
 
     private fun showBubble(
@@ -93,20 +93,33 @@ class ChatHeadService : Service() {
         }
         val screenHeight = resources.displayMetrics.heightPixels
         val slotsPerEdge = ((screenHeight - dp(250)) / dp(68)).coerceAtLeast(1)
-        val slot = heads.size
-        val column = slot / slotsPerEdge
-        val row = slot % slotsPerEdge
-        val onLeft = column % 2 == 1
-        val extraOffset = (column / 2) * dp(66)
+        var slot = 0
+        var candidateGravity = Gravity.TOP or Gravity.RIGHT
+        var candidateX = dp(12)
+        var candidateY = dp(150)
+        while (slot < 100) {
+            val column = slot / slotsPerEdge
+            val row = slot % slotsPerEdge
+            val onLeft = column % 2 == 1
+            candidateGravity = Gravity.TOP or if (onLeft) Gravity.LEFT else Gravity.RIGHT
+            candidateX = dp(12) + (column / 2) * dp(66)
+            candidateY = (dp(150) + row * dp(68)).coerceAtMost((screenHeight - dp(150)).coerceAtLeast(dp(72)))
+            val occupied = heads.values.any { other ->
+                other.params.gravity == candidateGravity &&
+                    kotlin.math.abs(other.params.x - candidateX) < dp(48) &&
+                    kotlin.math.abs(other.params.y - candidateY) < dp(48)
+            }
+            if (!occupied) break
+            slot++
+        }
         val params = WindowManager.LayoutParams(
             dp(58), dp(58), overlayType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.TOP or if (onLeft) Gravity.LEFT else Gravity.RIGHT
-            x = (savedX ?: (dp(12) + extraOffset)).coerceAtLeast(dp(8))
-            y = (savedY ?: (dp(150) + row * dp(68))).coerceIn(dp(72), (screenHeight - dp(150)).coerceAtLeast(dp(72)))
-            if (savedGravity != null) gravity = savedGravity
+            gravity = savedGravity ?: candidateGravity
+            x = (savedX ?: candidateX).coerceIn(dp(8), (resources.displayMetrics.widthPixels - dp(66)).coerceAtLeast(dp(8)))
+            y = (savedY ?: candidateY).coerceIn(dp(72), (screenHeight - dp(150)).coerceAtLeast(dp(72)))
         }
         val frame = FrameLayout(this).apply {
             contentDescription = "Chat Head: $name"
@@ -354,7 +367,13 @@ class ChatHeadService : Service() {
     }
 
     override fun onDestroy() {
-        removeAllHeads()
+        // Detach overlay views but keep the persisted bubble list so a system
+        // service recreation can restore each conversation at its last position.
+        hideCloseTarget()
+        heads.values.toList().forEach { head ->
+            try { wm?.removeView(head.frame) } catch (_: Exception) { }
+        }
+        heads.clear()
         imageIo.shutdown()
         super.onDestroy()
     }
