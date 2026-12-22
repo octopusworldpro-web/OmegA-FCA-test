@@ -4967,15 +4967,54 @@ class MainActivity : Activity() {
             }.show()
     }
 
+    private fun showChatHeadRestrictedSettingsGuide() {
+        val prefs = ExternalPreferences.get(this, "omega_chat_heads")
+        val stage = prefs.getInt("permission_guide_stage", 0)
+        if (stage == 1) {
+            dialogBuilder()
+                .setTitle("Chat Heads চালু করার পরের ধাপ")
+                .setMessage("এখন Android-এর অনুমতি দিতে হবে। নিচের বোতাম চাপলে Display over other apps সেটিংস খুলবে। সেখানে OmegA Messenger নির্বাচন করে অনুমতিটি চালু করুন।")
+                .setNegativeButton("পরে করব", null)
+                .setPositiveButton("অনুমতি সেটিংস খুলুন") { _, _ ->
+                    prefs.edit().putInt("permission_guide_stage", 0).putBoolean("permission_pending", true).apply()
+                    openChatHeadOverlaySettings()
+                }
+                .show()
+            return
+        }
+        dialogBuilder()
+            .setTitle("Chat Heads-এর অনুমতি চালু করুন")
+            .setMessage("Android নিরাপত্তার কারণে এই অ্যাপের বিশেষ অনুমতি বন্ধ রাখতে পারে। অনুমতি দিতে:\n\n১. App Info খুলুন।\n২. উপরের ডান পাশের ⋮ মেনু চাপুন।\n৩. Allow restricted settings নির্বাচন করুন।\n৪. অনুমতি চালু করে OmegA Messenger-এ ফিরে আসুন।\n\nএরপর আবার Chat Heads চালু করুন।")
+            .setNegativeButton("বাতিল", null)
+            .setPositiveButton("App Info খুলুন") { _, _ ->
+                prefs.edit().putInt("permission_guide_stage", 1).apply()
+                try {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                } catch (_: Exception) {
+                    prefs.edit().putInt("permission_guide_stage", 0).apply()
+                    toast("App Info খোলা যাচ্ছে না। ফোনের Settings থেকে OmegA Messenger-এর App Info খুলুন।")
+                }
+            }
+            .show()
+    }
+
+    private fun openChatHeadOverlaySettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        } catch (_: Exception) {
+            ExternalPreferences.get(this, "omega_chat_heads").edit().putBoolean("permission_pending", false).apply()
+            toast("অনুমতি সেটিংস খোলা যাচ্ছে না। ফোনের Settings থেকে Display over other apps চালু করুন।")
+        }
+    }
+
     private fun startChatHead(threadId: String, title: String) {
         if (threadId.isBlank()) return
         val prefs = ExternalPreferences.get(this, "omega_chat_heads")
         if (!prefs.getBoolean("enabled", false)) { toast("Enable Chat Heads in Menu first."); return }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
-            prefs.edit().putBoolean("enabled", false).putBoolean("permission_pending", true)
+            prefs.edit().putBoolean("enabled", false)
                 .putString("pending_thread_id", threadId).putString("pending_thread_name", title).apply()
-            try { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
-            catch (_: Exception) { prefs.edit().putBoolean("permission_pending", false).apply(); toast("Could not open overlay permission settings.") }
+            showChatHeadRestrictedSettingsGuide()
             return
         }
         try {
@@ -5519,25 +5558,33 @@ class MainActivity : Activity() {
             setPadding(dp(18), dp(10), dp(18), dp(6))
         })
         val chatHeadPrefs = ExternalPreferences.get(this, "omega_chat_heads")
-        val chatHeadsEnabled = android.widget.CheckBox(this).apply {
-            text = "Enable floating Chat Heads"
+        val chatHeadRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(4), dp(18), dp(4))
+        }
+        chatHeadRow.addView(label("Floating Chat Heads", 14, ink, true), LinearLayout.LayoutParams(0, -2, 1f))
+        val chatHeadsSwitch = android.widget.Switch(this).apply {
             isChecked = chatHeadPrefs.getBoolean("enabled", false)
-            textSize = 13f
-            setTextColor(ink)
-            buttonTintList = android.content.res.ColorStateList.valueOf(blue)
+            textOn = "ON"
+            textOff = "OFF"
+            showText = true
             setOnCheckedChangeListener { _, checked ->
                 if (!checked) {
                     chatHeadPrefs.edit().putBoolean("enabled", false).putBoolean("permission_pending", false).apply()
                     stopService(Intent(this@MainActivity, ChatHeadService::class.java))
                 } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this@MainActivity)) {
-                    chatHeadPrefs.edit().putBoolean("enabled", false).putBoolean("permission_pending", true).apply()
-                    try { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
-                    catch (_: Exception) { chatHeadPrefs.edit().putBoolean("permission_pending", false).apply(); toast("Could not open overlay permission settings."); showSettings() }
-                } else chatHeadPrefs.edit().putBoolean("enabled", true).apply()
+                    chatHeadPrefs.edit().putBoolean("enabled", false).apply()
+                    isChecked = false
+                    showChatHeadRestrictedSettingsGuide()
+                } else {
+                    chatHeadPrefs.edit().putBoolean("enabled", true).apply()
+                }
             }
         }
-        settingsContent.addView(chatHeadsEnabled, LinearLayout.LayoutParams(-1, dp(42)).apply { setMargins(dp(18), 0, dp(18), 0) })
-        settingsContent.addView(label("Off by default. Enable it here and grant Android's Display over other apps permission. Long-press a conversation and choose Open Chat Head to show its bubble.", 12, muted, false).apply {
+        chatHeadRow.addView(chatHeadsSwitch, LinearLayout.LayoutParams(-2, dp(48)))
+        settingsContent.addView(chatHeadRow, LinearLayout.LayoutParams(-1, dp(54)))
+        settingsContent.addView(label("বন্ধ থাকলে Chat Heads দেখাবে না। চালু করতে Android-এর অনুমতি দিতে হবে। এরপর কোনো কথোপকথনে চেপে ধরে Open Chat Head নির্বাচন করুন।", 12, muted, false).apply {
             setPadding(dp(18), 0, dp(18), dp(8))
         })
         settingsContent.addView(label("Appearance", 18, ink, true).apply {
@@ -6130,6 +6177,9 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         val chatPrefs = ExternalPreferences.get(this, "omega_chat_heads")
+        if (chatPrefs.getInt("permission_guide_stage", 0) == 1) {
+            handler.post { if (!isFinishing) showChatHeadRestrictedSettingsGuide() }
+        }
         if (chatPrefs.getBoolean("permission_pending", false)) {
             val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)
             chatPrefs.edit().putBoolean("permission_pending", false).putBoolean("enabled", granted).apply()
