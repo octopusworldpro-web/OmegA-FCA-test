@@ -55,3 +55,7 @@ These changes are already included in the Stable 0.1.5 release notes. They are r
 - Hiding the progress dialog no longer causes the saved DownloadManager request to be discarded on the next update check.
 - Check for Updates can reopen the same existing download progress, including when Android temporarily reports the request as paused.
 - The existing Cancel download action and other updater features remain unchanged.
+
+### Session polling stability
+- Removed the extra one-minute Facebook thread-list request used only for background session validation.
+- Kept the existing FCA checkpoint/session-invalid event handling; normal message polling and user-initiated actions remain unchanged.
