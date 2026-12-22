@@ -54,11 +54,14 @@ object NodeRuntime {
         val script = File(runtimeDir, "main.js")
         val fcaBundle = File(runtimeDir, "omega-fca.cjs")
         try {
-            appContext.assets.open("node/main.js").use { input ->
-                script.outputStream().use { output -> input.copyTo(output) }
-            }
-            appContext.assets.open("node/omega-fca.cjs").use { input ->
-                fcaBundle.outputStream().use { output -> input.copyTo(output) }
+            val scriptBytes = appContext.assets.open("node/main.js").use { it.readBytes() }
+            val bundleBytes = appContext.assets.open("node/omega-fca.cjs").use { it.readBytes() }
+            try {
+                AppStorage.write(appContext, "node-runtime/main.js", scriptBytes)
+                AppStorage.write(appContext, "node-runtime/omega-fca.cjs", bundleBytes)
+            } finally {
+                scriptBytes.fill(0)
+                bundleBytes.fill(0)
             }
         } catch (error: Exception) {
             publish("Runtime bootstrap asset missing: ${error.javaClass.simpleName}", onStatus)
