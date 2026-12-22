@@ -41,7 +41,7 @@ class ChatHeadActivity : Activity() {
     private val dark = true
     private val bg = 0xff18202e.toInt()
     private val surface = 0xff263244.toInt()
-    private val text = Color.WHITE
+    private val textColor = Color.WHITE
     private val muted = 0xffaeb9c9.toInt()
     private val blue = 0xff168bff.toInt()
 
@@ -113,7 +113,7 @@ class ChatHeadActivity : Activity() {
             text = threadName
             textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(text)
+            setTextColor(textColor)
             maxLines = 1
         }
         titleColumn.addView(titleView)
@@ -162,7 +162,7 @@ class ChatHeadActivity : Activity() {
         input = EditText(this).apply {
             hint = "Message"
             textSize = 14f
-            setTextColor(text)
+            setTextColor(textColor)
             setHintTextColor(muted)
             maxLines = 4
             setPadding(dp(12), dp(7), dp(12), dp(7))
@@ -202,7 +202,7 @@ class ChatHeadActivity : Activity() {
             text = symbol
             textSize = 22f
             gravity = Gravity.CENTER
-            setTextColor(text)
+            setTextColor(textColor)
             contentDescription = description
             background = rounded(surface, 14)
             setOnClickListener { action() }
@@ -260,7 +260,7 @@ class ChatHeadActivity : Activity() {
                         val bubble = TextView(this).apply {
                             text = body
                             textSize = 13f
-                            setTextColor(text)
+                            setTextColor(textColor)
                             setPadding(dp(11), dp(8), dp(11), dp(8))
                             maxWidth = dp(260)
                             background = rounded(if (mine) 0xff0866d9.toInt() else surface, 16)
