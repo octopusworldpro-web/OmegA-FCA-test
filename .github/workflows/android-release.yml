@@ -211,9 +211,8 @@ jobs:
           body: |
             OOMEGA_VERSION_CODE: ${{ steps.version.outputs.version_code }}
 
-            [IMPROVEMENT] More reliable update delivery and release detection.
-            [UI] Refined update dialog with clearer release notes.
-            [DEBUG] Improved diagnostic logging for troubleshooting.
+            [UI] Replaced the legacy update progress dialog with a Messenger-style download panel.
+            [FIX] Added a confirmed Cancel action that stops the active APK download; Hide keeps the download running.
           files: ${{ steps.version.outputs.apk_dir }}/omega-messenger-stable.apk
 
       - name: Publish Stable update manifest
