@@ -35,7 +35,7 @@ jobs:
           node-version: "22"
 
       - name: Install FCA production and build dependencies
-        run: npm ci --no-audit --no-fund
+        run: npm install --no-audit --no-fund
 
       - name: Apply repository native-build compatibility patch
         run: node scripts/patch-node-gyp-tar8.cjs
