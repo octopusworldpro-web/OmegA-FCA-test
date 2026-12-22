@@ -2762,45 +2762,11 @@ class MainActivity : Activity() {
     }
 
     private fun replyObject(message: JSONObject): JSONObject? {
-        val replyKeys = setOf("messageReply", "replyToMessage", "repliedToMessage", "replyMessage",
-            "reply_to_message", "message_reply", "quotedMessage", "reply_metadata", "replyMetadata",
-            "replyTo", "reply_to", "quote", "quoted_message", "replySource", "reply_source",
-            "messageReplyData", "replyData")
-        val idKeys = arrayOf("messageID", "messageId", "message_id", "reply_source_id",
-            "reply_source_message_id", "replyToMessageId", "reply_to_message_id", "repliedToMessageId")
-        val bodyKeys = arrayOf("body", "snippet", "text", "messageText", "message_text", "content")
-        val history = (0 until currentMessages.length()).mapNotNull { currentMessages.optJSONObject(it) }
-        fun findById(id: String): JSONObject? = history.firstOrNull { row ->
-            sequenceOf(row.optString("messageID"), row.optString("messageId"), row.optString("message_id"))
-                .any { it.isNotBlank() && it == id }
+        val history = JSONArray()
+        for (index in 0 until currentMessages.length()) {
+            currentMessages.optJSONObject(index)?.let { history.put(it) }
         }
-        fun hasContent(value: JSONObject): Boolean =
-            bodyKeys.any { value.optString(it).isNotBlank() && value.optString(it) != "null" } ||
-                (value.optJSONArray("attachments")?.length() ?: 0) > 0
-        fun walk(value: JSONObject, depth: Int): JSONObject? {
-            if (depth > 5) return null
-            for (key in idKeys) {
-                val id = value.optString(key).trim()
-                if (id.isNotBlank() && id != "null") findById(id)?.let { return it }
-            }
-            if (hasContent(value)) return value
-            val keys = value.keys()
-            while (keys.hasNext()) {
-                val key = keys.next()
-                when (val child = value.opt(key)) {
-                    is JSONObject -> if (key in replyKeys || depth < 3) walk(child, depth + 1)?.let { return it }
-                    is String -> if (key in replyKeys || key in idKeys) findById(child.trim())?.let { return it }
-                }
-            }
-            return null
-        }
-        for (key in replyKeys) {
-            when (val value = message.opt(key)) {
-                is JSONObject -> walk(value, 0)?.let { return it }
-                is String -> findById(value.trim())?.let { return it }
-            }
-        }
-        return null
+        return ReplyMetadata.resolve(message, history)
     }
 
     private fun setReplyTarget(message: JSONObject?) {
