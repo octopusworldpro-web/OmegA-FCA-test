@@ -15,43 +15,21 @@ import javax.crypto.spec.GCMParameterSpec
 
 data class StoredFcaSession(val cookie: String, val userId: String)
 
+/** Plain JSON session file in Android/data/<package>/files. */
 object SessionVault {
     private const val KEY_ALIAS = "omega_messenger_fca_session_v1"
-    private const val FORMAT_VERSION: Byte = 1
+    private const val LEGACY_VERSION: Byte = 1
     private const val IV_LENGTH = 12
     private const val MAX_COOKIE_BYTES = 1_000_000
+    private const val FILE_NAME = "fca-session.json"
 
-    private fun sessionFile(context: Context) = AtomicFile(File(context.filesDir, "fca-session.enc"))
+    private fun legacyFile(context: Context) = AtomicFile(File(context.filesDir, "fca-session.enc"))
 
-    private fun keyStore(): KeyStore {
-        return KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-    }
-
-    private fun getExistingKey(): SecretKey {
-        val existing = keyStore().getKey(KEY_ALIAS, null)
-            ?: throw IllegalStateException("Android Keystore session key is missing")
-        return existing as? SecretKey
-            ?: throw IllegalStateException("Android Keystore session key has an invalid type")
-    }
-
-    private fun getOrCreateKey(): SecretKey {
-        val store = keyStore()
-        val existing = store.getKey(KEY_ALIAS, null)
-        if (existing is SecretKey) return existing
-
-        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
-        generator.init(
-            KeyGenParameterSpec.Builder(
-                KEY_ALIAS,
-                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
-            )
-                .setKeySize(256)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setRandomizedEncryptionRequired(true)
-                .build()
-        )
-        return generator.generateKey()
+    private fun legacyKey(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val key = store.getKey(KEY_ALIAS, null) as? SecretKey
+            ?: throw IllegalStateException("Legacy session key is unavailable")
+        return key
     }
 
     @Synchronized
@@ -59,83 +37,88 @@ object SessionVault {
         require(cookie.isNotBlank()) { "Facebook session cookie is empty" }
         require(cookie.toByteArray(Charsets.UTF_8).size <= MAX_COOKIE_BYTES) { "Facebook session cookie is too large" }
         require(userId.isNotBlank() && userId.length <= 64) { "Invalid Facebook user ID" }
-
-        val plain = JSONObject()
+        val json = JSONObject()
             .put("version", 1)
             .put("cookie", cookie)
             .put("userId", userId)
             .put("savedAt", System.currentTimeMillis())
-            .toString()
-            .toByteArray(Charsets.UTF_8)
-
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
-        val encrypted = cipher.doFinal(plain)
-        plain.fill(0)
-
-        val iv = cipher.iv
-        require(iv.size == IV_LENGTH) { "Unexpected Android Keystore IV length" }
-        val output = ByteBuffer.allocate(2 + iv.size + encrypted.size)
-            .put(FORMAT_VERSION)
-            .put(iv.size.toByte())
-            .put(iv)
-            .put(encrypted)
-            .array()
-
-        val atomic = sessionFile(context)
-        var stream = atomic.startWrite()
-        try {
-            stream.write(output)
-            atomic.finishWrite(stream)
-        } catch (error: Exception) {
-            atomic.failWrite(stream)
-            throw error
-        } finally {
-            output.fill(0)
-            encrypted.fill(0)
-        }
+        AppStorage.write(context, FILE_NAME, json.toString().toByteArray(Charsets.UTF_8))
     }
 
     @Synchronized
     fun load(context: Context): StoredFcaSession? {
-        val file = File(context.filesDir, "fca-session.enc")
-        if (!file.exists()) return null
-
-        val bytes = sessionFile(context).openRead().use { it.readBytes() }
-        try {
-            if (bytes.size < 2 + IV_LENGTH + 16 || bytes[0] != FORMAT_VERSION) {
-                throw IllegalStateException("Stored session envelope is invalid")
-            }
-            val ivLength = bytes[1].toInt() and 0xff
-            if (ivLength != IV_LENGTH || bytes.size <= 2 + ivLength) {
-                throw IllegalStateException("Stored session envelope is truncated")
-            }
-            val iv = bytes.copyOfRange(2, 2 + ivLength)
-            val ciphertext = bytes.copyOfRange(2 + ivLength, bytes.size)
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, getExistingKey(), GCMParameterSpec(128, iv))
-            val plain = cipher.doFinal(ciphertext)
+        val current = try { AppStorage.read(context, FILE_NAME, MAX_COOKIE_BYTES + 16_384) }
+        catch (error: Exception) {
+            AppDebugLog.record("WARN", "Storage", "Session file could not be read; sign-in is required")
+            return null
+        }
+        if (current != null) {
             try {
-                val json = JSONObject(String(plain, Charsets.UTF_8))
-                if (json.optInt("version") != 1) throw IllegalStateException("Unsupported stored session version")
+                val json = JSONObject(String(current, Charsets.UTF_8))
                 val cookie = json.optString("cookie")
                 val userId = json.optString("userId")
-                if (cookie.isBlank() || userId.isBlank()) throw IllegalStateException("Stored session is incomplete")
+                if (json.optInt("version") != 1 || cookie.isBlank() || userId.isBlank()) {
+                    throw IllegalStateException("Session file is incomplete")
+                }
                 return StoredFcaSession(cookie, userId)
+            } catch (error: Exception) {
+                AppDebugLog.record("WARN", "Storage", "Session file is corrupt; sign-in is required")
+                return null
             } finally {
-                plain.fill(0)
-                ciphertext.fill(0)
-                iv.fill(0)
+                current.fill(0)
             }
-        } finally {
-            bytes.fill(0)
         }
+
+        // One-time compatibility migration: decrypt the old private session, write plain JSON,
+        // verify the new file, then remove the legacy copy and its Android Keystore key.
+        val migrated = try { loadLegacy(context) } catch (error: Exception) {
+            AppDebugLog.record("WARN", "Storage", "Legacy session could not be migrated; sign-in is required")
+            null
+        } ?: return null
+        save(context, migrated.cookie, migrated.userId)
+        val verified = load(context)
+        if (verified?.userId == migrated.userId && verified.cookie == migrated.cookie) {
+            try { legacyFile(context).delete() } catch (_: Exception) { }
+            try {
+                val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+                if (store.containsAlias(KEY_ALIAS)) store.deleteEntry(KEY_ALIAS)
+            } catch (_: Exception) { }
+        }
+        return verified
+    }
+
+    private fun loadLegacy(context: Context): StoredFcaSession? {
+        val old = File(context.filesDir, "fca-session.enc")
+        if (!old.isFile) return null
+        val bytes = legacyFile(context).openRead().use { it.readBytes() }
+        try {
+            if (bytes.size < 2 + IV_LENGTH + 16 || bytes[0] != LEGACY_VERSION) return null
+            val ivLength = bytes[1].toInt() and 0xff
+            if (ivLength != IV_LENGTH || bytes.size <= 2 + ivLength) return null
+            val iv = bytes.copyOfRange(2, 2 + ivLength)
+            val ciphertext = bytes.copyOfRange(2 + ivLength, bytes.size)
+            try {
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.DECRYPT_MODE, legacyKey(), GCMParameterSpec(128, iv))
+                val plain = cipher.doFinal(ciphertext)
+                try {
+                    val json = JSONObject(String(plain, Charsets.UTF_8))
+                    val cookie = json.optString("cookie")
+                    val userId = json.optString("userId")
+                    if (json.optInt("version") != 1 || cookie.isBlank() || userId.isBlank()) return null
+                    return StoredFcaSession(cookie, userId)
+                } finally { plain.fill(0) }
+            } finally { iv.fill(0); ciphertext.fill(0) }
+        } finally { bytes.fill(0) }
     }
 
     @Synchronized
     fun clear(context: Context) {
-        sessionFile(context).delete()
-        val store = keyStore()
-        if (store.containsAlias(KEY_ALIAS)) store.deleteEntry(KEY_ALIAS)
+        try { AppStorage.file(context, FILE_NAME).delete() } catch (_: Exception) { }
+        try { legacyFile(context).delete() } catch (_: Exception) { }
+        try {
+            val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            if (store.containsAlias(KEY_ALIAS)) store.deleteEntry(KEY_ALIAS)
+        } catch (_: Exception) { }
     }
 }
