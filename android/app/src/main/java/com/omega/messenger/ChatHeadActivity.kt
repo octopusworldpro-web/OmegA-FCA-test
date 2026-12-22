@@ -51,6 +51,7 @@ class ChatHeadActivity : Activity() {
         if (threadId.isBlank()) { finish(); return }
         window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         window.setDimAmount(0.30f)
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         buildUi()
         loadMessages()
         animateOpen()
@@ -328,19 +329,11 @@ class ChatHeadActivity : Activity() {
     private fun showConversationOptions() {
         AlertDialog.Builder(this)
             .setTitle(threadName)
-            .setItems(arrayOf("All conversations", "Open in OmegA Messenger", "Minimize", "Close this Chat Head")) { _, which ->
+            .setItems(arrayOf("All conversations", "Minimize", "Close this Chat Head")) { _, which ->
                 when (which) {
                     0 -> showAllConversations()
-                    1 -> {
-                        val open = Intent(this, MainActivity::class.java)
-                            .putExtra("open_thread_id", threadId)
-                            .putExtra("open_thread_name", threadName)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                        startActivity(open)
-                        finish()
-                    }
-                    2 -> finish()
-                    3 -> removeCurrentHead()
+                    1 -> finish()
+                    2 -> removeCurrentHead()
                 }
             }.show()
     }
