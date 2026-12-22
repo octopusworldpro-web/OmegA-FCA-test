@@ -122,40 +122,78 @@ object AppDebugLog {
     }
 
     private fun exportReport(context: Context, kind: String, summary: String, details: String): Boolean {
-        if (Build.VERSION.SDK_INT < 29) return false
-        return try {
-            val stamp = SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US).format(Date())
-            val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, "OmegA-Crash-$stamp.txt")
-                put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
-                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/OmegaCrashLogs")
-                put(MediaStore.MediaColumns.IS_PENDING, 1)
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US).format(Date())
+        val reportName = "OmegA-Crash-$stamp.txt"
+        val reportText = buildString {
+            appendLine("OmegA Messenger crash diagnostics")
+            appendLine("Type: $kind")
+            appendLine("Summary: ${redact(summary)}")
+            appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}; Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
+            appendLine("App version: ${runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "unknown"}")
+            appendLine()
+            append(redact(details).take(MAX_TRACE_BYTES))
+        }
+
+        // Always persist inside OmegA's private storage first. This does not require
+        // shared-storage permission and survives the next process restart.
+        val privateSaved = try {
+            val directory = File(context.filesDir, "crash-reports")
+            if (!directory.exists() && !directory.mkdirs()) {
+                throw java.io.IOException("Could not create private crash-report directory")
             }
-            val uri: Uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                ?: return false
-            try {
-                context.contentResolver.openOutputStream(uri)?.use { output ->
-                    OutputStreamWriter(output, Charsets.UTF_8).use { writer ->
-                        writer.appendLine("OmegA Messenger crash diagnostics")
-                        writer.appendLine("Type: $kind")
-                        writer.appendLine("Summary: ${redact(summary)}")
-                        writer.appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}; Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
-                        writer.appendLine("App version: ${runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "unknown"}")
-                        writer.appendLine()
-                        writer.append(redact(details).take(MAX_TRACE_BYTES))
-                    }
-                } ?: throw java.io.IOException("Could not open crash report output")
-                val ready = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
-                context.contentResolver.update(uri, ready, null, null)
-                true
-            } catch (error: Exception) {
-                context.contentResolver.delete(uri, null, null)
-                throw error
+            val destination = File(directory, reportName)
+            val temporary = File(directory, "$reportName.tmp")
+            temporary.writeText(reportText, Charsets.UTF_8)
+            if (!temporary.renameTo(destination)) {
+                destination.writeText(reportText, Charsets.UTF_8)
+                temporary.delete()
             }
+            directory.listFiles()?.filter { it.isFile && it.name.endsWith(".txt") }
+                ?.sortedByDescending { it.lastModified() }
+                ?.drop(10)?.forEach { it.delete() }
+            true
         } catch (error: Exception) {
-            record(context, "ERROR", "CRASH_LOG", "Crash report export failed: ${error.message}")
+            record(context, "ERROR", "CRASH_LOG", "Private crash report save failed: ${error.message}")
             false
         }
+
+        // On Android 11–16, MediaStore owns the Downloads entry; no broad file
+        // permission or MANAGE_EXTERNAL_STORAGE permission is needed for this insert.
+        val downloadsSaved = if (Build.VERSION.SDK_INT >= 30) {
+            try {
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, reportName)
+                    put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/OmegaCrashLogs")
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+                val uri: Uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: throw java.io.IOException("MediaStore did not create a Downloads entry")
+                try {
+                    context.contentResolver.openOutputStream(uri)?.use { output ->
+                        OutputStreamWriter(output, Charsets.UTF_8).use { it.write(reportText) }
+                    } ?: throw java.io.IOException("Could not open Downloads report output")
+                    val ready = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+                    if (context.contentResolver.update(uri, ready, null, null) <= 0) {
+                        throw java.io.IOException("Could not publish Downloads report")
+                    }
+                    true
+                } catch (error: Exception) {
+                    context.contentResolver.delete(uri, null, null)
+                    throw error
+                }
+            } catch (error: Exception) {
+                record(context, "ERROR", "CRASH_LOG", "Downloads export failed; private report kept: ${error.message}")
+                false
+            }
+        } else {
+            record(context, "WARN", "CRASH_LOG", "Downloads export requires Android 11 or newer; private report kept")
+            false
+        }
+
+        record(context, if (downloadsSaved) "INFO" else "WARN", "CRASH_LOG",
+            "Crash report saved: private=$privateSaved; downloads=$downloadsSaved; file=$reportName")
+        return privateSaved || downloadsSaved
     }
 
     private fun trim(file: File) {
