@@ -43,3 +43,4 @@ These changes are already included in the Stable 0.1.5 release notes. They are r
 4. Keep all pending entries until a Stable release is published and its `latest-stable.json` manifest is verified.
 5. When Stable is published, move the accumulated pending entries into the Stable release notes, update the baseline at the top, and start a fresh pending section for changes after that Stable release.
 6. Beta release notes may contain only the changes for that Beta update; this cumulative file must retain the full set of changes waiting for Stable.
+- **[FIX] Chat Head positioning and task isolation:** Preserve each conversation bubble's screen position across service restarts, correct left/right drag direction and edge snapping, keep avatars tied to the right conversation, and open bubble conversations in a separate single-task floating window without bringing the main app task forward.
