@@ -238,7 +238,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         AppDebugLog.initialize(this)
         AppDebugLog.record("INFO", "APP", "OmegA Messenger launched")
-        applyTheme(ExternalPreferences.get(this, "omega_ui").getString("theme", "DARK") ?: "DARK", persist = false)
+        applyTheme(ExternalPreferences.get(this@MainActivity, "omega_ui").getString("theme", "DARK") ?: "DARK", persist = false)
         if (Build.VERSION.SDK_INT >= 33) {
             systemBackCallback = OnBackInvokedCallback { handleBackNavigation() }
             window.onBackInvokedDispatcher.registerOnBackInvokedCallback(
@@ -421,7 +421,7 @@ class MainActivity : Activity() {
     }
 
     private fun requireBetaFirstLaunchPassword(installedCode: Long) {
-        val prefs = ExternalPreferences.get(this, "omega_beta_access")
+        val prefs = ExternalPreferences.get(this@MainActivity, "omega_beta_access")
         if (prefs.getLong("verified_version_code", -1L) == installedCode &&
             prefs.getString("verified_password_hash", "") == BuildConfig.BETA_ACCESS_PASSWORD_SHA256) {
             startMessengerRuntime()
@@ -612,7 +612,7 @@ class MainActivity : Activity() {
     // Startup checks are intentionally silent unless a newer release is available.
     // Manual checks keep their existing success and error feedback.
     private fun checkForMessengerUpdateSilently() {
-        val channel = ExternalPreferences.get(this, "omega_updates")
+        val channel = ExternalPreferences.get(this@MainActivity, "omega_updates")
             .getString("channel", "stable")?.lowercase(java.util.Locale.ROOT)
             ?.takeIf { it == "beta" } ?: "stable"
         AppDebugLog.record("INFO", "UPDATES", "Automatic $channel update check started")
@@ -657,7 +657,7 @@ class MainActivity : Activity() {
                 val latest = MessengerUpdates.latest("stable")
                 val expired = latest.versionCode > installedCode &&
                     latest.serverNowMillis >= latest.publishedAtMillis + 7L * 24L * 60L * 60L * 1000L
-                ExternalPreferences.get(this, "omega_updates").edit()
+                ExternalPreferences.get(this@MainActivity, "omega_updates").edit()
                     .putBoolean("stable_locked", expired)
                     .putLong("stable_latest_code", latest.versionCode)
                     .putLong("stable_release_published_at", latest.publishedAtMillis)
@@ -676,7 +676,7 @@ class MainActivity : Activity() {
                 }
             } catch (error: Exception) {
                 AppDebugLog.record("WARN", "UPDATES", "Stable release validity check failed: ${safeMessage(error)}")
-                val prefs = ExternalPreferences.get(this, "omega_updates")
+                val prefs = ExternalPreferences.get(this@MainActivity, "omega_updates")
                 val cachedLatestCode = prefs.getLong("stable_latest_code", 0L)
                 val cachedDeadline = prefs.getLong("stable_expiry_at", 0L)
                 val cachedServerNow = prefs.getLong("stable_server_now", 0L)
@@ -711,7 +711,7 @@ class MainActivity : Activity() {
         if (release.versionCode <= installedCode) return
         val delay = (release.publishedAtMillis + 7L * 24L * 60L * 60L * 1000L - release.serverNowMillis).coerceAtLeast(0L)
         val task = Runnable {
-            ExternalPreferences.get(this, "omega_updates").edit()
+            ExternalPreferences.get(this@MainActivity, "omega_updates").edit()
                 .putBoolean("stable_locked", true).apply()
             showStableLockedScreen()
         }
@@ -731,7 +731,7 @@ class MainActivity : Activity() {
                             handler.post {
                                 val expired = latest.serverNowMillis >= latest.publishedAtMillis + 7L * 24L * 60L * 60L * 1000L
                                 if (expired) {
-                                    ExternalPreferences.get(this, "omega_updates").edit()
+                                    ExternalPreferences.get(this@MainActivity, "omega_updates").edit()
                                         .putBoolean("stable_locked", true).apply()
                                     showStableLockedScreen()
                                 } else scheduleStableExpiry(latest, installedCode)
@@ -760,7 +760,7 @@ class MainActivity : Activity() {
                 val latest = MessengerUpdates.latest("beta")
                 val expiryAt = if (latest.versionCode > installedCode) latest.publishedAtMillis + 2L * 24L * 60L * 60L * 1000L else 0L
                 val expired = expiryAt > 0L && latest.serverNowMillis >= expiryAt
-                ExternalPreferences.get(this, "omega_updates").edit()
+                ExternalPreferences.get(this@MainActivity, "omega_updates").edit()
                     .putBoolean("beta_locked", expired)
                     .putLong("beta_latest_code", latest.versionCode)
                     .putLong("beta_release_published_at", latest.publishedAtMillis)
@@ -779,7 +779,7 @@ class MainActivity : Activity() {
                 }
             } catch (error: Exception) {
                 AppDebugLog.record("WARN", "UPDATES", "Beta release validity check failed: ${safeMessage(error)}")
-                val prefs = ExternalPreferences.get(this, "omega_updates")
+                val prefs = ExternalPreferences.get(this@MainActivity, "omega_updates")
                 val cachedLatestCode = prefs.getLong("beta_latest_code", 0L)
                 val cachedDeadline = prefs.getLong("beta_expiry_at", 0L)
                 val cachedServerNow = prefs.getLong("beta_server_now", 0L)
@@ -814,7 +814,7 @@ class MainActivity : Activity() {
         if (release.versionCode <= installedCode) return
         val delay = (release.publishedAtMillis + 2L * 24L * 60L * 60L * 1000L - release.serverNowMillis).coerceAtLeast(0L)
         val task = Runnable {
-            ExternalPreferences.get(this, "omega_updates").edit()
+            ExternalPreferences.get(this@MainActivity, "omega_updates").edit()
                 .putBoolean("beta_locked", true).apply()
             showBetaLockedScreen()
         }
@@ -834,7 +834,7 @@ class MainActivity : Activity() {
                             handler.post {
                                 val expired = latest.serverNowMillis >= latest.publishedAtMillis + 2L * 24L * 60L * 60L * 1000L
                                 if (expired) {
-                                    ExternalPreferences.get(this, "omega_updates").edit()
+                                    ExternalPreferences.get(this@MainActivity, "omega_updates").edit()
                                         .putBoolean("beta_locked", true).apply()
                                     showBetaLockedScreen()
                                 } else scheduleBetaExpiry(latest, installedCode)
@@ -1704,14 +1704,14 @@ class MainActivity : Activity() {
         if (currentScreen != "conversation" || selectedThreadId.isBlank()) return
         val position = messageScroll?.scrollY ?: return
         conversationScrollPositions[selectedThreadId] = position
-        ExternalPreferences.get(this, "omega_conversation_state")
+        ExternalPreferences.get(this@MainActivity, "omega_conversation_state")
             .edit().putInt("scroll_$selectedThreadId", position).apply()
     }
 
     private fun openConversation(threadId: String, title: String) {
         saveConversationPosition()
         val restoredPosition = conversationScrollPositions[threadId]
-            ?: ExternalPreferences.get(this, "omega_conversation_state")
+            ?: ExternalPreferences.get(this@MainActivity, "omega_conversation_state")
                 .getInt("scroll_$threadId", -1).takeIf { it >= 0 }
         val inMemorySnapshot = messageMemoryCache[threadId]?.let { JSONArray(it.toString()) }
         currentScreen = "conversation"
@@ -4864,7 +4864,7 @@ class MainActivity : Activity() {
             surface = Color.rgb(28, 28, 30)
             separator = Color.rgb(42, 42, 45)
         }
-        if (persist) ExternalPreferences.get(this, "omega_ui").edit().putString("theme", themeMode).apply()
+        if (persist) ExternalPreferences.get(this@MainActivity, "omega_ui").edit().putString("theme", themeMode).apply()
         window.statusBarColor = page
         window.navigationBarColor = page
         updateSystemBarAppearance()
@@ -5074,7 +5074,7 @@ class MainActivity : Activity() {
         settingsContent.addView(label("App Updates", 18, ink, true).apply {
             setPadding(dp(18), dp(10), dp(18), dp(8))
         })
-        val updatePrefs = ExternalPreferences.get(this, "omega_updates")
+        val updatePrefs = ExternalPreferences.get(this@MainActivity, "omega_updates")
         val installBeta = updatePrefs.getString("channel", "stable") == "beta"
         val updateButton = actionButton("Check for Updates")
         settingsContent.addView(updateButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
@@ -5151,7 +5151,7 @@ class MainActivity : Activity() {
     }
 
     private fun checkForMessengerUpdate(button: Button) {
-        val channel = ExternalPreferences.get(this, "omega_updates")
+        val channel = ExternalPreferences.get(this@MainActivity, "omega_updates")
             .getString("channel", "stable")?.lowercase(java.util.Locale.ROOT)
             ?.takeIf { it == "beta" } ?: "stable"
         AppDebugLog.record("INFO", "UPDATES", "Manual $channel update check started")
@@ -5354,7 +5354,7 @@ class MainActivity : Activity() {
     private fun downloadMessengerUpdate(release: MessengerRelease) {
         try {
             val downloadId = MessengerUpdates.enqueueDownload(this, release)
-            ExternalPreferences.get(this, "omega_updates").edit()
+            ExternalPreferences.get(this@MainActivity, "omega_updates").edit()
                 .putLong("pending_download_id", downloadId).apply()
             val dialogTheme = if (themeMode == "LIGHT") R.style.OmegaDialogLight else R.style.OmegaDialogDark
             val progressDialog = android.app.ProgressDialog(android.view.ContextThemeWrapper(this, dialogTheme)).apply {
@@ -5397,13 +5397,13 @@ class MainActivity : Activity() {
                     when (status) {
                         android.app.DownloadManager.STATUS_SUCCESSFUL -> {
                             progressDialog.dismiss()
-                            ExternalPreferences.get(this, "omega_updates").edit()
+                            ExternalPreferences.get(this@MainActivity, "omega_updates").edit()
                                 .remove("pending_download_id").apply()
                             installDownloadedMessengerUpdate(downloadId)
                         }
                         android.app.DownloadManager.STATUS_FAILED -> {
                             progressDialog.dismiss()
-                            ExternalPreferences.get(this, "omega_updates").edit()
+                            ExternalPreferences.get(this@MainActivity, "omega_updates").edit()
                                 .remove("pending_download_id").apply()
                             val reason = it.getInt(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_REASON))
                             toast("Update download failed (code $reason).")
@@ -5427,7 +5427,7 @@ class MainActivity : Activity() {
 
     private fun installDownloadedMessengerUpdate(downloadId: Long) {
         if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
-            ExternalPreferences.get(this, "omega_updates").edit()
+            ExternalPreferences.get(this@MainActivity, "omega_updates").edit()
                 .putLong("install_download_id", downloadId).apply()
             toast("Allow OmegA Messenger to install updates, then return to the app.")
             startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
@@ -5454,7 +5454,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        val prefs = ExternalPreferences.get(this, "omega_updates")
+        val prefs = ExternalPreferences.get(this@MainActivity, "omega_updates")
         val pending = prefs.getLong("install_download_id", -1L)
         if (pending >= 0L && (Build.VERSION.SDK_INT < 26 || packageManager.canRequestPackageInstalls())) {
             prefs.edit().remove("install_download_id").apply()
