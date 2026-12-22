@@ -53,7 +53,7 @@ object AppDebugLog {
         synchronized(lock) {
             try {
                 val file = logFile(context)
-                file.appendText("$stamp [$level] [$tag] $safe\\n", Charsets.UTF_8)
+                file.appendText("$stamp [$level] [$tag] $safe\n", Charsets.UTF_8)
                 trim(file)
             } catch (_: Exception) { }
         }
@@ -83,8 +83,16 @@ object AppDebugLog {
                 if (prefs.getBoolean(key, false)) return@forEach
                 val trace = try {
                     exit.traceInputStream?.use { input ->
-                        val bytes = input.readNBytes(MAX_TRACE_BYTES)
-                        String(bytes, Charsets.UTF_8)
+                        val output = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(8192)
+                        var remaining = MAX_TRACE_BYTES
+                        while (remaining > 0) {
+                            val count = input.read(buffer, 0, minOf(buffer.size, remaining))
+                            if (count <= 0) break
+                            output.write(buffer, 0, count)
+                            remaining -= count
+                        }
+                        String(output.toByteArray(), Charsets.UTF_8)
                     }.orEmpty()
                 } catch (error: Exception) {
                     "Unable to read Android crash trace: ${error.message}"
@@ -153,15 +161,15 @@ object AppDebugLog {
     private fun trim(file: File) {
         if (!file.exists() || file.length() <= MAX_BYTES) return
         val lines = file.readLines(Charsets.UTF_8).takeLast(MAX_LINES)
-        file.writeText(lines.joinToString("\\n", postfix = if (lines.isNotEmpty()) "\\n" else ""), Charsets.UTF_8)
+        file.writeText(lines.joinToString("\n", postfix = if (lines.isNotEmpty()) "\n" else ""), Charsets.UTF_8)
     }
 
     private fun redact(input: String): String {
         var value = input
         val patterns = listOf(
-            Regex("(?i)(password|passwd|cookie|cookies|appstate|access[_ -]?token|refresh[_ -]?token|fb_dtsg|authorization|bridgeToken|session)\\\\s*[:=]\\\\s*[^\\\\s,;]+") to "$1=[REDACTED]",
-            Regex("(?i)(c_user|xs|fr|datr|sb|wd)=[^;\\\\s]+") to "$1=[REDACTED]",
-            Regex("(?i)Bearer\\\\s+[^\\\\s,;]+") to "Bearer [REDACTED]"
+            Regex("(?i)(password|passwd|cookie|cookies|appstate|access[_ -]?token|refresh[_ -]?token|fb_dtsg|authorization|bridgeToken|session)\\s*[:=]\\s*[^\\s,;]+") to "$1=[REDACTED]",
+            Regex("(?i)(c_user|xs|fr|datr|sb|wd)=[^;\\s]+") to "$1=[REDACTED]",
+            Regex("(?i)Bearer\\s+[^\\s,;]+") to "Bearer [REDACTED]"
         )
         patterns.forEach { (pattern, replacement) -> value = pattern.replace(value, replacement) }
         return value
