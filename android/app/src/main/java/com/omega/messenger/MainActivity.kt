@@ -2607,7 +2607,7 @@ class MainActivity : Activity() {
                     setPadding(dp(8), 0, 0, 0)
                 }
                 val quotedSender = senderDisplayName(replied)
-                val quotedBody = replied.optString("body").ifBlank { replied.optString("snippet") }.ifBlank { "Attachment" }
+                val quotedBody = replied.optString("body").ifBlank { replied.optString("snippet") }.ifBlank { replied.optString("text") }.ifBlank { replied.optString("messageText") }.ifBlank { if ((replied.optJSONArray("attachments")?.length() ?: 0) > 0) "Attachment" else "Message" }
                 quoteText.addView(label("Replying to $quotedSender", 10, if (mine) Color.WHITE else blue, true))
                 quoteText.addView(label(quotedBody, 11, if (mine) Color.WHITE else ink, false).apply {
                     maxLines = 2
@@ -2814,7 +2814,7 @@ class MainActivity : Activity() {
                 is String -> findById(value.trim())?.let { return it }
             }
         }
-        return walk(message, 0)
+        return null
     }
 
     private fun setReplyTarget(message: JSONObject?) {
