@@ -28,6 +28,9 @@ These changes are already included in the Stable 0.1.5 release notes. They are r
 - **[UI] Messenger-style Menu navigation:** Replace the Settings navigation tab and gear icon with a three-line hamburger icon and Menu label; retain the existing settings content inside that Menu screen.
 - **[FEATURE] Selected-text formatting:** Add Bold, Italic, Strikethrough, and Monospace actions to the text-selection toolbar. Since the current FCA send-message endpoint accepts plain text and exposes no rich-text formatting metadata, compatible Latin letters/digits are serialized as Unicode styled characters so the receiver sees the styling; Bengali and other unsupported scripts remain unchanged.
 
+- **[FIX] Reply text detection:** Resolve quoted/replied-to message content across alternate FCA reply metadata keys and nested payload structures, including message-ID lookup against loaded conversation history.
+- **[FEATURE] User-controlled Chat Heads:** Chat Heads stay off by default; users can enable them in Menu and grant Android Display over other apps access. A draggable conversation bubble can then be opened from the conversation long-press menu; tapping the bubble opens a compact chat popup with conversation history and user-initiated text sending.
+
 ## Maintenance rules
 
 1. After every Beta code update, append its user-visible changes here under a new dated or versioned entry. Do not overwrite earlier Beta entries.
