@@ -59,3 +59,9 @@ These changes are already included in the Stable 0.1.5 release notes. They are r
 ### Session polling stability
 - Removed the extra one-minute Facebook thread-list request used only for background session validation.
 - Kept the existing FCA checkpoint/session-invalid event handling; normal message polling and user-initiated actions remain unchanged.
+
+
+### Beta updater simplification and hidden-download access
+
+- **[FIX] Stable-style update downloads:** Restore the straightforward Android DownloadManager enqueue flow instead of reusing old requests during a new update check.
+- **[IMPROVEMENT] Hidden download access:** After Hide, Settings shows **Downloading** in place of **Check for Updates**; tapping it reopens the existing download progress. Cancel remains available to stop and remove the download.
