@@ -31,6 +31,8 @@ These changes are already included in the Stable 0.1.5 release notes. They are r
 - **[FIX] Reply text detection:** Resolve quoted/replied-to message content across alternate FCA reply metadata keys and nested payload structures, including message-ID lookup against loaded conversation history.
 - **[FEATURE] User-controlled Chat Heads:** Chat Heads stay off by default; users can enable them in Menu and grant Android Display over other apps access. A draggable conversation bubble can then be opened from the conversation long-press menu; tapping the bubble opens a compact chat popup with conversation history and user-initiated text sending.
 - **[UI] Chat Heads permission guidance:** Replace the Chat Heads checkbox with an ON/OFF switch and show a Bengali step-by-step guide for Android's restricted-settings and Display over other apps permissions before opening system settings.
+- **[FEATURE] Multi-conversation Chat Heads:** Support multiple floating conversation bubbles at once, use each conversation's profile/group image when available, restore the active bubble list when the overlay service restarts, and provide an animated Messenger-style chat window with an All conversations picker.
+- **[FIX] Chat Head dismissal:** Add a visible close target while dragging a bubble and a dedicated Close Chat Head action in the expanded chat window; minimizing the chat window keeps its bubble active.
 
 ## Maintenance rules
 
