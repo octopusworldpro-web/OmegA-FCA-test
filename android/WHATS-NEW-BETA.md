@@ -50,3 +50,8 @@ These changes are already included in the Stable 0.1.5 release notes. They are r
 ### Beta updater retry fix
 
 - **[FIX] Stuck update downloads:** When the user retries an update, discard a previously paused DownloadManager request and enqueue a fresh transfer instead of reopening the same request at 0 bytes. Corrected DownloadManager status diagnostics so Android CI can compile them.
+
+### Update download Hide behavior
+- Hiding the progress dialog no longer causes the saved DownloadManager request to be discarded on the next update check.
+- Check for Updates can reopen the same existing download progress, including when Android temporarily reports the request as paused.
+- The existing Cancel download action and other updater features remain unchanged.
