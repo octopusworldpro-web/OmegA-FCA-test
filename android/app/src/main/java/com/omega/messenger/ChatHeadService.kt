@@ -215,11 +215,11 @@ class ChatHeadService : Service() {
             this,
             manager,
             onMinimize = {
-                expandedOverlay?.dismiss()
+                expandedOverlay?.shutdown()
                 expandedOverlay = null
             },
             onCloseHead = { id ->
-                expandedOverlay?.dismiss()
+                expandedOverlay?.shutdown()
                 expandedOverlay = null
                 removeHead(id)
                 if (heads.isEmpty()) stopSelf()
@@ -267,7 +267,7 @@ class ChatHeadService : Service() {
 
     private fun removeHead(id: String) {
         if (expandedOverlay?.isShowingThread(id) == true) {
-            expandedOverlay?.dismiss()
+            expandedOverlay?.shutdown()
             expandedOverlay = null
         }
         val head = heads.remove(id) ?: return
@@ -276,7 +276,7 @@ class ChatHeadService : Service() {
     }
 
     private fun removeAllHeads() {
-        expandedOverlay?.dismiss()
+        expandedOverlay?.shutdown()
         expandedOverlay = null
         hideCloseTarget()
         heads.values.toList().forEach { head ->
