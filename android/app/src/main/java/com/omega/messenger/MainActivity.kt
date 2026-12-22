@@ -4311,11 +4311,11 @@ class MainActivity : Activity() {
         }
         val iconBackground = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(if (themeMode == "LIGHT") Color.rgb(224, 239, 255) else Color.rgb(35, 76, 119))
+            setColor(if (themeMode == "LIGHT") Color.rgb(229, 232, 237) else Color.rgb(55, 61, 71))
         }
         val iconView = object : View(this) {
             private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                color = if (themeMode == "LIGHT") Color.rgb(0, 105, 220) else Color.rgb(145, 205, 255)
+                color = if (themeMode == "LIGHT") Color.rgb(67, 73, 83) else Color.rgb(222, 226, 233)
                 style = android.graphics.Paint.Style.STROKE
                 strokeWidth = dp(1.8).toFloat()
                 strokeCap = android.graphics.Paint.Cap.ROUND
