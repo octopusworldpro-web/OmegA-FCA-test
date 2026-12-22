@@ -45,4 +45,8 @@ These changes are already included in the Stable 0.1.5 release notes. They are r
 6. Beta release notes may contain only the changes for that Beta update; this cumulative file must retain the full set of changes waiting for Stable.
 - **[FIX] Chat Head positioning and task isolation:** Preserve each conversation bubble's screen position across service restarts, correct left/right drag direction and edge snapping, keep avatars tied to the right conversation, and open bubble conversations in a separate single-task floating window without bringing the main app task forward.
 - **[FIX] Independent Chat Head window:** Bubble taps now open the service-owned expanded overlay directly instead of launching the separate MainActivity-based floating Activity. Switching from the overlay's conversation list stays inside that same expanded window; minimize dismisses only the expanded panel, while closing removes the selected bubble.
-\n### Beta updater diagnostics\n\n- **[FIX] Update download diagnostics:** Show Android DownloadManager state and pause/failure reasons instead of displaying only bytes received; record status transitions and stalled-at-zero progress in private on-device debug logs. Preserve resumable downloads, Hide, and explicit Cancel behavior.\n
+\n### Beta updater diagnostics\n\n- **[FIX] Update download diagnostics:** Show Android DownloadManager state and pause/failure reasons instead of displaying only bytes received; record status transitions and stalled-at-zero progress in private on-device debug logs. Preserve resumable downloads, Hide, and explicit Cancel behavior.
+
+### Beta updater retry fix
+
+- **[FIX] Stuck update downloads:** When the user retries an update, discard a previously paused DownloadManager request and enqueue a fresh transfer instead of reopening the same request at 0 bytes. Corrected DownloadManager status diagnostics so Android CI can compile them.
