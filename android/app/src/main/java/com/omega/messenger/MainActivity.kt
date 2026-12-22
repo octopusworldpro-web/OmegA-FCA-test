@@ -4974,7 +4974,8 @@ class MainActivity : Activity() {
             dialogBuilder()
                 .setTitle("Chat Heads চালু করার পরের ধাপ")
                 .setMessage("এখন Android-এর অনুমতি দিতে হবে। নিচের বোতাম চাপলে Display over other apps সেটিংস খুলবে। সেখানে OmegA Messenger নির্বাচন করে অনুমতিটি চালু করুন।")
-                .setNegativeButton("পরে করব", null)
+                .setNegativeButton("পরে করব") { _, _ -> prefs.edit().putInt("permission_guide_stage", 0).apply() }
+                .setOnCancelListener { prefs.edit().putInt("permission_guide_stage", 0).apply() }
                 .setPositiveButton("অনুমতি সেটিংস খুলুন") { _, _ ->
                     prefs.edit().putInt("permission_guide_stage", 0).putBoolean("permission_pending", true).apply()
                     openChatHeadOverlaySettings()
