@@ -2165,19 +2165,35 @@ class MainActivity : Activity() {
                     "${item.optString("senderID")}:${item.optString("timestamp")}:${item.optString("body")}"
                 }
                 val existing = byId[id]
-                val incoming = JSONObject(item.toString())
+                var incoming = JSONObject(item.toString())
                 if (existing != null && isViewOnceMessage(existing)) incoming.put("isViewOnce", true)
                 if (existing?.optBoolean("isDeleted", false) == true ||
                     existing?.optBoolean("isUnsent", false) == true ||
                     item.optBoolean("isDeleted", false) || item.optBoolean("isUnsent", false)) {
-                    incoming.put("isDeleted", true)
                     val unsent = existing?.optBoolean("isUnsent", false) == true || item.optBoolean("isUnsent", false)
-                    if (unsent) incoming.put("isUnsent", true)
-                    val deletedText = if (unsent) "This message was unsent" else "This message was deleted"
-                    incoming.put("body", deletedText)
-                    incoming.put("snippet", deletedText)
-                    incoming.put("attachments", JSONArray())
-                    incoming.remove("replyToMessage")
+                    if (unsent) {
+                        // Keep the last locally available original message instead of replacing
+                        // its content with the server's unsend tombstone during reconciliation.
+                        fun hasOriginalContent(candidate: JSONObject): Boolean {
+                            val body = candidate.optString("body").trim()
+                            val isPlaceholder = body.equals("This message was unsent", true) ||
+                                body.equals("This message was deleted", true)
+                            val attachments = candidate.optJSONArray("attachments") ?: JSONArray()
+                            return (!isPlaceholder && body.isNotBlank()) || attachments.length() > 0 ||
+                                candidate.has("replyToMessage") || candidate.has("reactions")
+                        }
+                        val original = listOfNotNull(existing, item).firstOrNull(::hasOriginalContent)
+                            ?: existing ?: item
+                        incoming = JSONObject(original.toString())
+                        incoming.put("isDeleted", true)
+                        incoming.put("isUnsent", true)
+                    } else {
+                        incoming.put("isDeleted", true)
+                        incoming.put("body", "This message was deleted")
+                        incoming.put("snippet", "This message was deleted")
+                        incoming.put("attachments", JSONArray())
+                        incoming.remove("replyToMessage")
+                    }
                 }
                 byId[id] = incoming
             }
