@@ -1117,14 +1117,17 @@ open class MainActivity : Activity() {
                 sessionUserId = userId
                 latestEventId = 0L
                 notificationEvents.clear()
-                showChats()
                 if (isChatHeadWindow) {
                     val requestedThread = intent.getStringExtra(ChatHeadActivity.EXTRA_THREAD_ID).orEmpty()
                     if (requestedThread.isNotBlank()) {
                         val requestedName = intent.getStringExtra(ChatHeadActivity.EXTRA_THREAD_NAME).orEmpty()
-                        openConversation(requestedThread, requestedName.ifBlank { "Conversation" })
-                    }
-                }
+                        showChats(onThreadsLoaded = {
+                            if (!isFinishing && !isDestroyed && currentScreen == "chats") {
+                                openConversation(requestedThread, requestedName.ifBlank { "Conversation" })
+                            }
+                        })
+                    } else showChats()
+                } else showChats()
                 startPolling()
             }
         }
@@ -1404,7 +1407,7 @@ open class MainActivity : Activity() {
         root.addView(footer, LinearLayout.LayoutParams(-1, -2))
     }
 
-    private fun showChats(folder: String = "INBOX") {
+    private fun showChats(folder: String = "INBOX", onThreadsLoaded: (() -> Unit)? = null) {
         saveConversationPosition()
         currentScreen = "chats"
         currentFolder = folder
@@ -1650,7 +1653,7 @@ open class MainActivity : Activity() {
         // Paint the last encrypted snapshot immediately; refresh silently in the background.
         threadItems = ThreadCache.load(this, sessionUserId, currentFolder) ?: JSONArray()
         renderThreadRows()
-        refreshThreads()
+        refreshThreads(onThreadsLoaded)
     }
 
     private fun refreshThreads(onComplete: (() -> Unit)? = null) {
