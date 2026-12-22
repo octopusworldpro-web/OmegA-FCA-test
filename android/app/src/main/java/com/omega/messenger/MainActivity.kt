@@ -4245,7 +4245,7 @@ class MainActivity : Activity() {
             val notificationRow = permissionInfoRow(
                 "Notifications",
                 "Show alerts when new messages arrive.",
-                "N"
+                "notifications"
             )
             card.addView(notificationRow)
         }
@@ -4253,7 +4253,7 @@ class MainActivity : Activity() {
             val mediaRow = permissionInfoRow(
                 "Photos, videos & files",
                 "Allow OmegA Messenger to access and manage device files so photos and videos can be selected, saved and shared.",
-                "▣"
+                "media"
             )
             val params = LinearLayout.LayoutParams(-1, -2).apply {
                 topMargin = if (notificationNeeded) dp(10) else 0
@@ -4302,14 +4302,74 @@ class MainActivity : Activity() {
         dialog.window?.setLayout((resources.displayMetrics.widthPixels - dp(40)).coerceAtMost(dp(420)), -2)
     }
 
-    private fun permissionInfoRow(title: String, description: String, symbol: String): View {
+    private fun permissionInfoRow(title: String, description: String, iconType: String): View {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(13), dp(12), dp(13), dp(12))
             background = rounded(if (themeMode == "LIGHT") Color.rgb(241, 244, 249) else Color.rgb(39, 43, 53), 16)
         }
-        row.addView(circle(symbol, blue, 38, 16), LinearLayout.LayoutParams(dp(38), dp(38)).apply {
+        val iconBackground = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(if (themeMode == "LIGHT") Color.rgb(224, 239, 255) else Color.rgb(35, 76, 119))
+        }
+        val iconView = object : View(this) {
+            private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = if (themeMode == "LIGHT") Color.rgb(0, 105, 220) else Color.rgb(145, 205, 255)
+                style = android.graphics.Paint.Style.STROKE
+                strokeWidth = dp(1.8).toFloat()
+                strokeCap = android.graphics.Paint.Cap.ROUND
+                strokeJoin = android.graphics.Paint.Join.ROUND
+            }
+            override fun onDraw(canvas: android.graphics.Canvas) {
+                super.onDraw(canvas)
+                val cx = width / 2f
+                val cy = height / 2f
+                val scale = dp(1).toFloat()
+                canvas.save()
+                canvas.translate(cx - dp(12), cy - dp(12))
+                if (iconType == "notifications") {
+                    val bell = android.graphics.Path().apply {
+                        moveTo(12f * scale, 3f * scale)
+                        cubicTo(8.7f * scale, 3f * scale, 6.5f * scale, 5.5f * scale, 6.5f * scale, 9f * scale)
+                        lineTo(6.5f * scale, 14f * scale)
+                        lineTo(4f * scale, 17f * scale)
+                        lineTo(20f * scale, 17f * scale)
+                        lineTo(17.5f * scale, 14f * scale)
+                        lineTo(17.5f * scale, 9f * scale)
+                        cubicTo(17.5f * scale, 5.5f * scale, 15.3f * scale, 3f * scale, 12f * scale, 3f * scale)
+                    }
+                    canvas.drawPath(bell, paint)
+                    canvas.drawArc(9f * scale, 17f * scale, 15f * scale, 22f * scale, 0f, 180f, false, paint)
+                    canvas.drawCircle(12f * scale, 2.2f * scale, 1.2f * scale, paint)
+                } else {
+                    val frame = android.graphics.Path().apply {
+                        moveTo(4f * scale, 7f * scale)
+                        lineTo(9f * scale, 7f * scale)
+                        lineTo(11f * scale, 4f * scale)
+                        lineTo(20f * scale, 4f * scale)
+                        lineTo(20f * scale, 20f * scale)
+                        lineTo(4f * scale, 20f * scale)
+                        close()
+                    }
+                    canvas.drawPath(frame, paint)
+                    canvas.drawCircle(9f * scale, 11f * scale, 2f * scale, paint)
+                    val mountain = android.graphics.Path().apply {
+                        moveTo(5.5f * scale, 18f * scale)
+                        lineTo(11f * scale, 13f * scale)
+                        lineTo(14f * scale, 15.5f * scale)
+                        lineTo(16f * scale, 13.5f * scale)
+                        lineTo(19f * scale, 17f * scale)
+                    }
+                    canvas.drawPath(mountain, paint)
+                }
+                canvas.restore()
+            }
+        }.apply {
+            background = iconBackground
+            contentDescription = if (iconType == "notifications") "Notifications icon" else "Photos and files icon"
+        }
+        row.addView(iconView, LinearLayout.LayoutParams(dp(42), dp(42)).apply {
             rightMargin = dp(12)
         })
         val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
