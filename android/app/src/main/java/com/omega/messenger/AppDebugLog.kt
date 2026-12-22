@@ -17,8 +17,11 @@ object AppDebugLog {
     fun initialize(context: Context) {
         val app = context.applicationContext
         appContext = app
-        try { AppStorage.migrate(app, File(app.filesDir, FILE_NAME), FILE_NAME) }
-        catch (_: Exception) { }
+        try {
+            if (AppStorage.migrate(app, File(app.filesDir, FILE_NAME), FILE_NAME)) {
+                File(app.filesDir, FILE_NAME).delete()
+            }
+        } catch (_: Exception) { }
     }
     fun record(level: String, tag: String, message: String) { appContext?.let { record(it, level, tag, message) } }
 
