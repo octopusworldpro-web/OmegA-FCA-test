@@ -6,6 +6,7 @@ on:
     branches: [messenger]
     paths:
       - "android/**"
+      - "!android/WHATS-NEW-BETA.md"
       - "src/**"
       - "package.json"
       - "package-lock.json"
@@ -123,7 +124,7 @@ jobs:
           # Only the explicitly marked one-time commit becomes Stable.
           if [[ "${COMMIT_MESSAGE:-}" == *"[stable-release]"* ]]; then
             CHANNEL="stable"
-            VERSION_NAME="0.1.4"
+            VERSION_NAME="0.1.5"
             BUILD_TASK="assembleRelease"
             APK_DIR="android/app/build/outputs/apk/release"
             if ! [[ "$VERSION_NAME" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
@@ -280,8 +281,11 @@ jobs:
           body: |
             OOMEGA_VERSION_CODE: ${{ steps.version.outputs.version_code }}
 
-            [UI] Replaced the legacy update progress dialog with a Messenger-style download panel.
-            [FIX] Added a confirmed Cancel action that stops the active APK download; Hide keeps the download running.
+            [FIX] Preserved locally cached original unsent-message content—including available text, attachments, reply context, and reactions—when conversation history refreshes.
+            [FIX] Prevented generic unsent/deleted placeholders from replacing previously cached original message content.
+            [FIX] Improved single-conversation Seen receipts by sending them after message history loads, checking confirmation, logging failures, and retrying transient errors while the conversation remains open.
+            [IMPROVEMENT] Enabled Android high-importance background message notifications for Messenger-style heads-up pop-ups, retaining inline Quick Reply.
+            [UI] Refined app-wide action buttons with graphite monochrome styling in dark mode and blue-accent styling in light mode, plus cleaner spacing, rounded surfaces, subtle borders, and restrained elevation.
           files: ${{ steps.version.outputs.apk_dir }}/*.apk
 
       - name: Publish Stable update manifest
