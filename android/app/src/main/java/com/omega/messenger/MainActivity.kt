@@ -146,6 +146,7 @@ open class MainActivity : Activity() {
     private var systemBackCallback: OnBackInvokedCallback? = null
     private var allFilesAccessButton: Button? = null
     private var allFilesAccessRequestStarted = false
+    private var updateSettingsButton: Button? = null
     private var loginWebView: WebView? = null
     private var inAppWebView: WebView? = null
     private var returnToBrowserAfterConversation = false
@@ -5654,11 +5655,15 @@ open class MainActivity : Activity() {
         })
         val updatePrefs = ExternalPreferences.get(this@MainActivity, "omega_updates")
         val installBeta = updatePrefs.getString("channel", "stable") == "beta"
-        val updateButton = actionButton("Check for Updates")
+        val updateButton = actionButton(if (getSavedMessengerDownload() != null) "Downloading" else "Check for Updates")
+        updateSettingsButton = updateButton
         settingsContent.addView(updateButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
             setMargins(dp(18), dp(2), dp(18), dp(2))
         })
-        updateButton.setOnClickListener { checkForMessengerUpdate(updateButton) }
+        updateButton.setOnClickListener {
+            if (getSavedMessengerDownload() != null) showSavedMessengerDownload()
+            else checkForMessengerUpdate(updateButton)
+        }
         val betaOption = android.widget.CheckBox(this).apply {
             text = "Install Beta Version"
             isChecked = installBeta
@@ -5737,33 +5742,6 @@ open class MainActivity : Activity() {
         button.text = "Checking…"
         io.execute {
             try {
-                // A hidden download can be reopened without a network request.
-                val prefs = ExternalPreferences.get(this@MainActivity, "omega_updates")
-                val savedUrl = prefs.getString("pending_download_url", "").orEmpty()
-                val savedVersion = prefs.getString("pending_download_version", "").orEmpty()
-                val savedChannel = prefs.getString("pending_download_channel", "").orEmpty()
-                if (savedUrl.isNotBlank() && savedVersion.isNotBlank() && savedChannel == channel) {
-                    val savedRelease = MessengerRelease(savedVersion, 0L, "", savedUrl, savedChannel, 0L, 0L)
-                    when (val pending = findExistingMessengerDownload(savedRelease)) {
-                        -2L -> {
-                            handler.post {
-                                button.isEnabled = true
-                                button.text = "Check for Updates"
-                                toast("Another update download is already in progress. Cancel it before starting a different update.")
-                            }
-                            return@execute
-                        }
-                        null -> Unit
-                        else -> {
-                            handler.post {
-                                button.isEnabled = true
-                                button.text = "Check for Updates"
-                                showMessengerDownloadProgress(savedRelease, pending)
-                            }
-                            return@execute
-                        }
-                    }
-                }
                 val release = MessengerUpdates.latest(channel)
                 val packageInfo = packageManager.getPackageInfo(packageName, 0)
                 val installed = if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode
@@ -5772,28 +5750,9 @@ open class MainActivity : Activity() {
                         packageInfo.versionCode.toLong()
                     }
                 val installedName = packageInfo.versionName.orEmpty()
-                when (val existingDownload = findExistingMessengerDownload(release)) {
-                    -2L -> {
-                        handler.post {
-                            button.isEnabled = true
-                            button.text = "Check for Updates"
-                            toast("Another update download is already in progress. Cancel it before starting a different update.")
-                        }
-                        return@execute
-                    }
-                    null -> Unit
-                    else -> {
-                        handler.post {
-                            button.isEnabled = true
-                            button.text = "Check for Updates"
-                            showMessengerDownloadProgress(release, existingDownload)
-                        }
-                        return@execute
-                    }
-                }
                 handler.post {
                     button.isEnabled = true
-                    button.text = "Check for Updates"
+                    refreshUpdateSettingsButton()
                     if (release.versionCode <= installed && release.versionName == installedName) {
                         AppDebugLog.record("INFO", "UPDATES", "Manual $channel check: installed release matches selected channel (version=$installedName, code=$installed)")
                         toast("You're using the latest ${channel} version.")
@@ -5814,7 +5773,7 @@ open class MainActivity : Activity() {
                 AppDebugLog.record("ERROR", "UPDATES", "Manual $channel check failed: ${safeMessage(error)}")
                 handler.post {
                     button.isEnabled = true
-                    button.text = "Check for Updates"
+                    refreshUpdateSettingsButton()
                     toast("Update check temporarily unavailable. Try again later.")
                 }
             }
@@ -5984,27 +5943,27 @@ open class MainActivity : Activity() {
             .apply()
     }
 
-    // Returns the existing download ID, -2 if a different update is already active,
-    // or null when no resumable download exists.
-    private fun findExistingMessengerDownload(release: MessengerRelease): Long? {
+    private fun getSavedMessengerDownload(): Pair<MessengerRelease, Long>? {
         val prefs = ExternalPreferences.get(this@MainActivity, "omega_updates")
-        val pendingId = prefs.getLong("pending_download_id", -1L)
-        if (pendingId <= 0L) return null
-        val manager = getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
-        val cursor = try { manager.query(android.app.DownloadManager.Query().setFilterById(pendingId)) }
-            catch (_: Exception) { null }
-        if (cursor == null) {
-            clearPendingMessengerDownload()
+        val downloadId = prefs.getLong("pending_download_id", -1L)
+        val version = prefs.getString("pending_download_version", "").orEmpty()
+        val channel = prefs.getString("pending_download_channel", "").orEmpty()
+        val url = prefs.getString("pending_download_url", "").orEmpty()
+        if (downloadId <= 0L || version.isBlank() || url.isBlank() || (channel != "stable" && channel != "beta")) {
             return null
         }
+        val manager = getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+        val cursor = try {
+            manager.query(android.app.DownloadManager.Query().setFilterById(downloadId))
+        } catch (_: Exception) {
+            null
+        } ?: return null
         cursor.use {
             if (!it.moveToFirst()) {
                 clearPendingMessengerDownload()
                 return null
             }
             val status = it.getInt(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS))
-            val reason = it.getInt(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_REASON))
-            val url = it.getString(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_URI)).orEmpty()
             if (status == android.app.DownloadManager.STATUS_FAILED) {
                 clearPendingMessengerDownload()
                 return null
@@ -6017,23 +5976,28 @@ open class MainActivity : Activity() {
                 clearPendingMessengerDownload()
                 return null
             }
-            return if (url == release.apkUrl) pendingId else -2L
+        }
+        return MessengerRelease(version, 0L, "", url, channel, 0L, 0L) to downloadId
+    }
+
+    private fun showSavedMessengerDownload() {
+        val saved = getSavedMessengerDownload()
+        if (saved == null) {
+            refreshUpdateSettingsButton()
+            toast("No active update download.")
+            return
+        }
+        showMessengerDownloadProgress(saved.first, saved.second)
+    }
+
+    private fun refreshUpdateSettingsButton() {
+        updateSettingsButton?.let { button ->
+            button.text = if (getSavedMessengerDownload() != null) "Downloading" else "Check for Updates"
         }
     }
 
     private fun downloadMessengerUpdate(release: MessengerRelease) {
         try {
-            when (val existing = findExistingMessengerDownload(release)) {
-                -2L -> {
-                    toast("Another update download is already in progress. Cancel it before starting a different update.")
-                    return
-                }
-                null -> Unit
-                else -> {
-                    showMessengerDownloadProgress(release, existing)
-                    return
-                }
-            }
             val downloadId = MessengerUpdates.enqueueDownload(this, release)
             ExternalPreferences.get(this@MainActivity, "omega_updates").edit()
                 .putLong("pending_download_id", downloadId)
@@ -6114,6 +6078,7 @@ open class MainActivity : Activity() {
                         val removed = manager.remove(downloadId)
                         clearPendingMessengerDownload()
                         dialog.dismiss()
+                        refreshUpdateSettingsButton()
                         if (removed > 0) toast("Update download cancelled.")
                         else toast("Download is no longer active.")
                     }
@@ -6125,6 +6090,7 @@ open class MainActivity : Activity() {
         card.addView(actions)
         dialog.setContentView(card)
         dialog.setCancelable(false)
+        dialog.setOnDismissListener { refreshUpdateSettingsButton() }
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
         dialog.show()
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
@@ -6192,13 +6158,15 @@ open class MainActivity : Activity() {
                         }
                         when (status) {
                             android.app.DownloadManager.STATUS_SUCCESSFUL -> {
-                                dialog.dismiss()
                                 clearPendingMessengerDownload()
+                                dialog.dismiss()
+                                refreshUpdateSettingsButton()
                                 installDownloadedMessengerUpdate(downloadId)
                             }
                             android.app.DownloadManager.STATUS_FAILED -> {
-                                dialog.dismiss()
                                 clearPendingMessengerDownload()
+                                dialog.dismiss()
+                                refreshUpdateSettingsButton()
                                 toast("Update download failed: $statusText")
                             }
                             else -> handler.postDelayed(this, 900)
