@@ -4224,23 +4224,101 @@ class MainActivity : Activity() {
             !Environment.isExternalStorageManager()
         if (!notificationNeeded && !storageNeeded) return
 
-        val details = buildString {
-            if (notificationNeeded) append("• Message notifications\n")
-            if (storageNeeded) append("• All Files Access\n")
-            append("\nContinue korle Android-er required permission screen/settings open hobe.")
+        val dialog = android.app.Dialog(this)
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(22), dp(22), dp(18))
+            background = rounded(surface, 26)
         }
-        dialogBuilder()
-            .setTitle("OmegA permissions")
-            .setMessage("App-er kichu feature thikmoto kaj korar jonno ei access-gulo dorkar:\n\n$details")
-            .setPositiveButton("Continue") { _, _ ->
+        card.addView(label("OmegA messenger", 13, blue, true).apply {
+            letterSpacing = 0.04f
+        })
+        card.addView(label("A few permissions are needed", 22, ink, true).apply {
+            setPadding(0, dp(10), 0, dp(7))
+        })
+        card.addView(label(
+            "Allow these permissions to use Messenger features smoothly.",
+            13, muted, false
+        ).apply { setPadding(0, 0, 0, dp(16)) })
+
+        if (notificationNeeded) {
+            val notificationRow = permissionInfoRow(
+                "Notifications",
+                "Show alerts when new messages arrive.",
+                "N"
+            )
+            card.addView(notificationRow)
+        }
+        if (storageNeeded) {
+            val mediaRow = permissionInfoRow(
+                "Photos, videos & files",
+                "Allow OmegA Messenger to access and manage device files so photos and videos can be selected, saved and shared.",
+                "▣"
+            )
+            val params = LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = if (notificationNeeded) dp(10) else 0
+            }
+            card.addView(mediaRow, params)
+        }
+
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(20), 0, 0)
+        }
+        val later = TextView(this).apply {
+            text = "Not now"
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(muted)
+            gravity = Gravity.CENTER
+            setPadding(dp(16), 0, dp(16), 0)
+            minHeight = dp(46)
+            setOnClickListener { dialog.dismiss() }
+        }
+        val continueButton = actionButton("Continue").apply {
+            setOnClickListener {
+                dialog.dismiss()
                 if (notificationNeeded) {
                     requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
                 } else {
                     requestAllFilesAccessFromSystemSettings()
                 }
             }
-            .setNegativeButton("Not now", null)
-            .show()
+        }
+        actions.addView(later, LinearLayout.LayoutParams(0, dp(46), 1f))
+        actions.addView(continueButton, LinearLayout.LayoutParams(0, dp(46), 1.25f))
+        card.addView(actions)
+
+        dialog.setContentView(card)
+        dialog.window?.apply {
+            setBackgroundDrawableResource(android.R.color.transparent)
+            setDimAmount(0.62f)
+            addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            setLayout((resources.displayMetrics.widthPixels - dp(40)).coerceAtMost(dp(420)), -2)
+        }
+        dialog.show()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.window?.setLayout((resources.displayMetrics.widthPixels - dp(40)).coerceAtMost(dp(420)), -2)
+    }
+
+    private fun permissionInfoRow(title: String, description: String, symbol: String): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(13), dp(12), dp(13), dp(12))
+            background = rounded(if (themeMode == "LIGHT") Color.rgb(241, 244, 249) else Color.rgb(39, 43, 53), 16)
+        }
+        row.addView(circle(symbol, blue, 38, 16), LinearLayout.LayoutParams(dp(38), dp(38)).apply {
+            rightMargin = dp(12)
+        })
+        val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        copy.addView(label(title, 14, ink, true))
+        copy.addView(label(description, 12, muted, false).apply {
+            setPadding(0, dp(3), 0, 0)
+        })
+        row.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
+        return row
     }
 
     private fun requestAllFilesAccessFromSystemSettings() {
