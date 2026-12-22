@@ -25,6 +25,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".ChatHeadActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@style/OmegaChatHeadDialog"
+            android:windowSoftInputMode="adjustResize" />
         <service android:name=".ChatHeadService" android:exported="false" />
         <service
             android:name=".BackgroundMessagingService"
