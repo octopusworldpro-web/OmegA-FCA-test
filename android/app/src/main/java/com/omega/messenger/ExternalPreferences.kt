@@ -63,7 +63,7 @@ class ExternalPreferences private constructor(
     }
 
     private fun normalize(value: Any?): Any? = when (value) {
-        is Set<*> -> JSONArray(value.filterIsInstance<String>()).let { it }
+        is Set<*> -> value.filterIsInstance<String>().toSet()
         is Float -> value.toDouble()
         else -> value
     }
@@ -128,5 +128,4 @@ class ExternalPreferences private constructor(
         }
     }
 
-    private companion object Marker { val REMOVED = Any() }
 }
