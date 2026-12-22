@@ -215,6 +215,7 @@ class ChatHeadService : Service() {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             .putExtra(ChatHeadActivity.EXTRA_THREAD_ID, head.id)
             .putExtra(ChatHeadActivity.EXTRA_THREAD_NAME, head.name)
+            .putExtra(ChatHeadActivity.EXTRA_AVATAR_URL, head.avatar)
         try {
             startActivity(intent)
         } catch (error: Exception) {
