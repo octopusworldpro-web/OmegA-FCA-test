@@ -1815,6 +1815,7 @@ open class MainActivity : Activity() {
         headerRow.addView(back, LinearLayout.LayoutParams(dp(42), dp(42)))
         back.setOnClickListener { showChats(currentFolder) }
         val photo = thread?.optString("imageSrc").orEmpty().ifBlank { participantAvatar(participants) }
+            .ifBlank { if (isChatHeadWindow) intent.getStringExtra(ChatHeadActivity.EXTRA_AVATAR_URL).orEmpty() else "" }
         headerRow.addView(avatarView(photo, title, 42), LinearLayout.LayoutParams(dp(42), dp(42)).apply {
             setMargins(dp(8), 0, dp(10), 0)
         })
