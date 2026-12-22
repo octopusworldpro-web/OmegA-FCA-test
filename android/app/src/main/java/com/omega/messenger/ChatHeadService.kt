@@ -1,89 +1,305 @@
 package com.omega.messenger
 
-import android.app.Service
 import android.app.PendingIntent
+import android.app.Service
 import android.content.Intent
+import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.View
 import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.TextView
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.URL
+import java.util.concurrent.Executors
 
 class ChatHeadService : Service() {
+    private data class Head(
+        val id: String,
+        var name: String,
+        var avatar: String,
+        val frame: FrameLayout,
+        val params: WindowManager.LayoutParams
+    )
+
     private var wm: WindowManager? = null
-    private var bubble: TextView? = null
-    private var threadId = ""
-    private var threadName = ""
+    private val heads = linkedMapOf<String, Head>()
+    private var closeTarget: TextView? = null
+    private var closeTargetParams: WindowManager.LayoutParams? = null
+    private val main = Handler(Looper.getMainLooper())
+    private val imageIo = Executors.newFixedThreadPool(2)
+    private var dragging = false
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        wm = getSystemService(WINDOW_SERVICE) as WindowManager
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) { removeBubble(); stopSelf(); return START_NOT_STICKY }
-        if (intent?.action != ACTION_SHOW) return START_NOT_STICKY
-        threadId = intent.getStringExtra(EXTRA_THREAD_ID).orEmpty()
-        threadName = intent.getStringExtra(EXTRA_THREAD_NAME).orEmpty()
-        if (threadId.isBlank() || !ExternalPreferences.get(this, "omega_chat_heads").getBoolean("enabled", false)) {
-            stopSelf(); return START_NOT_STICKY
+        when (intent?.action) {
+            ACTION_STOP -> { removeAllHeads(); stopSelf(); return START_NOT_STICKY }
+            ACTION_REMOVE -> {
+                removeHead(intent.getStringExtra(EXTRA_THREAD_ID).orEmpty())
+                if (heads.isEmpty()) stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_SHOW -> {
+                val id = intent.getStringExtra(EXTRA_THREAD_ID).orEmpty()
+                val name = intent.getStringExtra(EXTRA_THREAD_NAME).orEmpty()
+                val avatar = intent.getStringExtra(EXTRA_AVATAR_URL).orEmpty()
+                if (id.isBlank() || !ExternalPreferences.get(this, "omega_chat_heads").getBoolean("enabled", false)) {
+                    stopSelf(); return START_NOT_STICKY
+                }
+                if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
+                    stopSelf(); return START_NOT_STICKY
+                }
+                showBubble(id, name, avatar)
+            }
         }
-        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) { stopSelf(); return START_NOT_STICKY }
-        showBubble()
         return START_NOT_STICKY
     }
 
-    private fun showBubble() {
-        if (bubble != null) { bubble?.text = threadName.firstOrNull()?.uppercaseChar()?.toString() ?: "O"; return }
-        wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        @Suppress("DEPRECATION")
-        val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE
-        val lp = WindowManager.LayoutParams(dp(58), dp(58), type,
+    private fun showBubble(id: String, name: String, avatar: String) {
+        heads[id]?.let {
+            it.name = name.ifBlank { it.name }
+            it.avatar = avatar.ifBlank { it.avatar }
+            it.frame.contentDescription = "Chat Head: ${it.name}"
+            updateBubbleAppearance(it)
+            persistHeads()
+            return
+        }
+        val params = WindowManager.LayoutParams(
+            dp(58), dp(58), overlayType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.END; x = dp(12); y = dp(180) }
-        val view = TextView(this).apply {
-            text = threadName.firstOrNull()?.uppercaseChar()?.toString() ?: "O"
-            textSize = 19f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
-            setTextColor(android.graphics.Color.WHITE)
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xff0084ff.toInt()); setStroke(dp(2), -1) }
-            elevation = dp(8).toFloat()
-            contentDescription = "Chat Head: $threadName"
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.END
+            x = dp(12)
+            y = dp(170) + heads.size * dp(66)
         }
-        var sx=0f; var sy=0f; var ix=0; var iy=0; var moved=false
-        view.setOnTouchListener { _, e ->
-            when(e.action) {
-                MotionEvent.ACTION_DOWN -> { sx=e.rawX; sy=e.rawY; ix=lp.x; iy=lp.y; moved=false; true }
-                MotionEvent.ACTION_MOVE -> {
-                    val dx=(sx-e.rawX).toInt(); val dy=(e.rawY-sy).toInt()
-                    if (kotlin.math.abs(dx)>dp(5) || kotlin.math.abs(dy)>dp(5)) moved=true
-                    lp.x=(ix+dx).coerceAtLeast(0); lp.y=(iy+dy).coerceAtLeast(0)
-                    try { wm?.updateViewLayout(view, lp) } catch (_:Exception) {}
-                    true
-                }
-                MotionEvent.ACTION_UP -> {
-                    if (!moved) {
-                        val open=Intent(this, ChatHeadActivity::class.java)
-                            .putExtra(EXTRA_THREAD_ID, threadId).putExtra(EXTRA_THREAD_NAME, threadName)
-                        val pi=PendingIntent.getActivity(this, threadId.hashCode(), open,
-                            PendingIntent.FLAG_UPDATE_CURRENT or (if(Build.VERSION.SDK_INT>=23) PendingIntent.FLAG_IMMUTABLE else 0))
-                        try { pi.send() } catch (_:Exception) {}
-                    }
-                    true
-                }
-                else -> true
+        val frame = FrameLayout(this).apply {
+            contentDescription = "Chat Head: $name"
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.rgb(0, 132, 255))
+                setStroke(dp(2), Color.WHITE)
             }
+            elevation = dp(8).toFloat()
+            clipToOutline = true
         }
-        try { wm?.addView(view, lp); bubble=view } catch (_:Exception) { stopSelf() }
+        val fallback = TextView(this).apply {
+            text = name.firstOrNull()?.uppercaseChar()?.toString() ?: "O"
+            textSize = 19f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+        }
+        frame.addView(fallback, FrameLayout.LayoutParams(-1, -1))
+        if (avatar.startsWith("http")) {
+            val image = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+            frame.addView(image, FrameLayout.LayoutParams(-1, -1))
+            loadAvatar(avatar, image, fallback)
+        }
+        val head = Head(id, name, avatar, frame, params)
+        frame.setOnTouchListener { view, event -> handleTouch(head, view, event) }
+        try {
+            wm?.addView(frame, params)
+            heads[id] = head
+            persistHeads()
+        } catch (error: Exception) {
+            android.util.Log.e("OmegaChatHeads", "Could not add chat head", error)
+            stopSelf()
+        }
     }
 
-    private fun removeBubble() { try { bubble?.let { wm?.removeView(it) } } catch (_:Exception) {}; bubble=null }
-    override fun onDestroy() { removeBubble(); super.onDestroy() }
-    private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
+    private fun updateBubbleAppearance(head: Head) {
+        val fallback = head.frame.getChildAt(0) as? TextView
+        fallback?.text = head.name.firstOrNull()?.uppercaseChar()?.toString() ?: "O"
+        val image = head.frame.getChildAt(1) as? ImageView
+        if (image != null && head.avatar.startsWith("http")) loadAvatar(head.avatar, image, fallback)
+    }
+
+    private fun loadAvatar(url: String, image: ImageView, fallback: TextView?) {
+        image.tag = url
+        imageIo.execute {
+            try {
+                val bitmap = URL(url).openConnection().apply {
+                    connectTimeout = 8000
+                    readTimeout = 10000
+                    setRequestProperty("User-Agent", "Mozilla/5.0")
+                }.getInputStream().use { BitmapFactory.decodeStream(it) }
+                if (bitmap != null) main.post {
+                    if (image.tag == url) {
+                        image.setImageBitmap(bitmap)
+                        fallback?.visibility = View.GONE
+                    }
+                }
+            } catch (_: Exception) { }
+        }
+    }
+
+    private fun handleTouch(head: Head, view: View, event: MotionEvent): Boolean {
+        var startX = 0f
+        var startY = 0f
+        var initialX = 0
+        var initialY = 0
+        // Store gesture coordinates on the view so each independent bubble owns its drag state.
+        val state = view.tag as? FloatArray ?: FloatArray(5).also { view.tag = it }
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                state[0] = event.rawX
+                state[1] = event.rawY
+                state[2] = head.params.x.toFloat()
+                state[3] = head.params.y.toFloat()
+                state[4] = 0f
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = event.rawX - state[0]
+                val dy = event.rawY - state[1]
+                if (kotlin.math.abs(dx) > dp(6) || kotlin.math.abs(dy) > dp(6)) {
+                    state[4] = 1f
+                    dragging = true
+                    showCloseTarget()
+                }
+                if (state[4] == 1f) {
+                    head.params.x = (state[2] - dx).toInt().coerceAtLeast(0)
+                    head.params.y = (state[3] + dy).toInt().coerceAtLeast(0)
+                    try { wm?.updateViewLayout(head.frame, head.params) } catch (_: Exception) { }
+                }
+                return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                val wasDragged = state[4] == 1f
+                val screenHeight = resources.displayMetrics.heightPixels
+                val droppedOnClose = wasDragged && event.rawY >= screenHeight - dp(118)
+                hideCloseTarget()
+                dragging = false
+                if (droppedOnClose) {
+                    removeHead(head.id)
+                } else if (!wasDragged && event.actionMasked == MotionEvent.ACTION_UP) {
+                    openHead(head)
+                } else if (wasDragged) {
+                    // Snap to the nearest horizontal edge for predictable one-handed access.
+                    val width = resources.displayMetrics.widthPixels
+                    head.params.gravity = Gravity.TOP or if (head.params.x + dp(29) < width / 2) Gravity.START else Gravity.END
+                    head.params.x = dp(8)
+                    try { wm?.updateViewLayout(head.frame, head.params) } catch (_: Exception) { }
+                }
+                return true
+            }
+        }
+        return true
+    }
+
+    private fun openHead(head: Head) {
+        val open = Intent(this, ChatHeadActivity::class.java)
+            .putExtra(EXTRA_THREAD_ID, head.id)
+            .putExtra(EXTRA_THREAD_NAME, head.name)
+            .putExtra(EXTRA_AVATAR_URL, head.avatar)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val pi = PendingIntent.getActivity(
+            this, head.id.hashCode(), open,
+            PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
+        )
+        try { pi.send() } catch (error: Exception) {
+            android.util.Log.w("OmegaChatHeads", "Could not open chat window", error)
+        }
+    }
+
+    private fun showCloseTarget() {
+        if (closeTarget != null) return
+        val target = TextView(this).apply {
+            text = "×   Close Chat Head"
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = GradientDrawable().apply {
+                setColor(0xffd93025.toInt())
+                cornerRadius = dp(28).toFloat()
+                setStroke(dp(1), Color.WHITE)
+            }
+            elevation = dp(12).toFloat()
+        }
+        val params = WindowManager.LayoutParams(
+            dp(190), dp(52), overlayType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; y = dp(28) }
+        try {
+            wm?.addView(target, params)
+            closeTarget = target
+            closeTargetParams = params
+        } catch (_: Exception) { }
+    }
+
+    private fun hideCloseTarget() {
+        try { closeTarget?.let { wm?.removeView(it) } } catch (_: Exception) { }
+        closeTarget = null
+        closeTargetParams = null
+    }
+
+    private fun removeHead(id: String) {
+        val head = heads.remove(id) ?: return
+        try { wm?.removeView(head.frame) } catch (_: Exception) { }
+        persistHeads()
+    }
+
+    private fun removeAllHeads() {
+        hideCloseTarget()
+        heads.values.toList().forEach { head ->
+            try { wm?.removeView(head.frame) } catch (_: Exception) { }
+        }
+        heads.clear()
+        persistHeads()
+    }
+
+    private fun persistHeads() {
+        val array = JSONArray()
+        heads.values.forEach { head ->
+            array.put(JSONObject()
+                .put("id", head.id)
+                .put("name", head.name)
+                .put("avatar", head.avatar))
+        }
+        ExternalPreferences.get(this, "omega_chat_heads").edit()
+            .putString(KEY_ACTIVE_HEADS, array.toString()).apply()
+    }
+
+    private fun overlayType() =
+        if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
+
+    override fun onDestroy() {
+        removeAllHeads()
+        imageIo.shutdown()
+        super.onDestroy()
+    }
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
     companion object {
-        const val ACTION_SHOW="com.omega.messenger.CHAT_HEAD_SHOW"
-        const val ACTION_STOP="com.omega.messenger.CHAT_HEAD_STOP"
-        const val EXTRA_THREAD_ID="chat_head_thread_id"
-        const val EXTRA_THREAD_NAME="chat_head_thread_name"
+        const val ACTION_SHOW = "com.omega.messenger.CHAT_HEAD_SHOW"
+        const val ACTION_STOP = "com.omega.messenger.CHAT_HEAD_STOP"
+        const val ACTION_REMOVE = "com.omega.messenger.CHAT_HEAD_REMOVE"
+        const val EXTRA_THREAD_ID = "chat_head_thread_id"
+        const val EXTRA_THREAD_NAME = "chat_head_thread_name"
+        const val EXTRA_AVATAR_URL = "chat_head_avatar_url"
+        const val KEY_ACTIVE_HEADS = "active_heads_json"
     }
 }
