@@ -39,7 +39,6 @@ class BackgroundMessagingService : Service() {
     @Volatile private var appVisible = false
     @Volatile private var sessionReady = false
     @Volatile private var latestEventId = 0L
-    @Volatile private var lastSessionCheckAt = 0L
     @Volatile private var userId = ""
     private val notifiedEvents = LinkedHashSet<Long>()
     private val pendingReplies = ConcurrentLinkedQueue<JSONObject>()
@@ -139,11 +138,6 @@ class BackgroundMessagingService : Service() {
         pollExecutor.execute {
             while (pollGeneration.get() == generation && !appVisible) {
                 try {
-                    val now = System.currentTimeMillis()
-                    if (now - lastSessionCheckAt >= 60_000L) {
-                        lastSessionCheckAt = now
-                        try { FcaBridgeClient.call("validateSession", JSONObject(), 65_000) } catch (_: Exception) { }
-                    }
                     val response = FcaBridgeClient.call(
                         "events",
                         JSONObject().put("after", latestEventId),
