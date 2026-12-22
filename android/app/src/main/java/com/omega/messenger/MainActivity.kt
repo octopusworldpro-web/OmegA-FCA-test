@@ -4993,7 +4993,7 @@ class MainActivity : Activity() {
                     startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
                 } catch (_: Exception) {
                     prefs.edit().putInt("permission_guide_stage", 0).apply()
-                    toast("App Info খোলা যাচ্ছে না। ফোনের Settings থেকে OmegA Messenger-এর App Info খুলুন।")
+                    toast("Could not open App Info. Open OmegA Messenger App Info from your phone Settings.")
                 }
             }
             .show()
@@ -5004,7 +5004,7 @@ class MainActivity : Activity() {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
         } catch (_: Exception) {
             ExternalPreferences.get(this, "omega_chat_heads").edit().putBoolean("permission_pending", false).apply()
-            toast("অনুমতি সেটিংস খোলা যাচ্ছে না। ফোনের Settings থেকে Display over other apps চালু করুন।")
+            toast("Could not open permission settings. Enable Display over other apps from your phone Settings.")
         }
     }
 
@@ -5585,7 +5585,7 @@ class MainActivity : Activity() {
         }
         chatHeadRow.addView(chatHeadsSwitch, LinearLayout.LayoutParams(-2, dp(48)))
         settingsContent.addView(chatHeadRow, LinearLayout.LayoutParams(-1, dp(54)))
-        settingsContent.addView(label("বন্ধ থাকলে Chat Heads দেখাবে না। চালু করতে Android-এর অনুমতি দিতে হবে। এরপর কোনো কথোপকথনে চেপে ধরে Open Chat Head নির্বাচন করুন।", 12, muted, false).apply {
+        settingsContent.addView(label("Off by default. Turn it on and grant Android Display over other apps permission. Long-press a conversation and choose Open Chat Head to show its bubble.", 12, muted, false).apply {
             setPadding(dp(18), 0, dp(18), dp(8))
         })
         settingsContent.addView(label("Appearance", 18, ink, true).apply {
