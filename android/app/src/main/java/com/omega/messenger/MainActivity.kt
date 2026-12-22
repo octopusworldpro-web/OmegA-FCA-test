@@ -26,6 +26,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
 import android.provider.MediaStore
+import android.provider.Settings
 import android.text.Editable
 import android.text.Spannable
 import android.text.SpannableStringBuilder
@@ -137,6 +138,7 @@ class MainActivity : Activity() {
     private class MentionSpan(color: Int, val userId: String, val expectedTag: String) : ForegroundColorSpan(color)
     private var currentScreen = "loading"
     private var systemBackCallback: OnBackInvokedCallback? = null
+    private var allFilesAccessButton: Button? = null
     private var loginWebView: WebView? = null
     private var inAppWebView: WebView? = null
     private var returnToBrowserAfterConversation = false
@@ -380,6 +382,7 @@ class MainActivity : Activity() {
         eventIo.shutdown()
         imageIo.shutdown()
         progressIo.shutdown()
+        if (isFinishing && !isChangingConfigurations) AppDebugLog.markCleanShutdown(this)
         super.onDestroy()
     }
 
@@ -5048,6 +5051,28 @@ class MainActivity : Activity() {
             setMargins(dp(18), dp(2), dp(18), dp(14))
         })
         logsButton.setOnClickListener { showDebugLogs() }
+        settingsContent.addView(label("Storage Access", 18, ink, true).apply {
+            setPadding(dp(18), dp(10), dp(18), dp(8))
+        })
+        allFilesAccessButton = actionButton(if (Environment.isExternalStorageManager()) "All Files Access: Granted" else "Grant All Files Access")
+        settingsContent.addView(allFilesAccessButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
+            setMargins(dp(18), dp(2), dp(18), dp(4))
+        })
+        allFilesAccessButton?.setOnClickListener {
+            if (Environment.isExternalStorageManager()) {
+                toast("All Files Access is already enabled.")
+            } else {
+                try {
+                    startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
+                } catch (_: Exception) {
+                    try { startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
+                    catch (error: Exception) { toast("Cannot open storage permission settings: ${safeMessage(error)}") }
+                }
+            }
+        }
+        settingsContent.addView(label("Android will ask you to allow this special access in system Settings. App-specific OmegA data works without it; full access is provided only after you enable it.", 12, muted, false).apply {
+            setPadding(dp(18), dp(0), dp(18), dp(10))
+        })
         settingsContent.addView(label("Appearance", 18, ink, true).apply {
             setPadding(dp(18), dp(10), dp(18), dp(8))
         })
@@ -5460,6 +5485,7 @@ class MainActivity : Activity() {
             prefs.edit().remove("install_download_id").apply()
             handler.post { installDownloadedMessengerUpdate(pending) }
         }
+        allFilesAccessButton?.text = if (Environment.isExternalStorageManager()) "All Files Access: Granted" else "Grant All Files Access"
     }
 
     private fun dialogBuilder(): android.app.AlertDialog.Builder {
