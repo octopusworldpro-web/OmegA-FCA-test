@@ -342,6 +342,21 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        val prefs = ExternalPreferences.get(this, "omega_chat_heads")
+        if (prefs.getBoolean("permission_pending", false)) {
+            val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)
+            prefs.edit().putBoolean("permission_pending", false).putBoolean("enabled", granted).apply()
+            val id = prefs.getString("pending_thread_id", "").orEmpty()
+            val name = prefs.getString("pending_thread_name", "").orEmpty()
+            prefs.edit().remove("pending_thread_id").remove("pending_thread_name").apply()
+            if (granted && id.isNotBlank()) startChatHead(id, name)
+            if (currentScreen == "settings") showSettings()
+            toast(if (granted) "Chat Heads enabled." else "Display over other apps permission was not granted.")
+        }
+    }
+
     override fun onStart() {
         super.onStart()
         foreground = true
@@ -2760,35 +2775,46 @@ class MainActivity : Activity() {
     }
 
     private fun replyObject(message: JSONObject): JSONObject? {
-        val keys = arrayOf("messageReply", "replyToMessage", "repliedToMessage", "replyMessage",
-            "reply_to_message", "message_reply", "quotedMessage", "reply_metadata", "replyMetadata")
-        for (key in keys) {
-            val value = message.opt(key)
-            if (value is JSONObject) {
-                val nested = value.optJSONObject("message") ?: value.optJSONObject("replyToMessage")
-                    ?: value.optJSONObject("reply_to_message") ?: value
-                val replyId = nested.optString("messageID")
-                    .ifBlank { nested.optString("reply_source_id") }
-                    .ifBlank { nested.optString("reply_source_message_id") }
-                    .ifBlank { nested.optString("messageId") }
-                if (replyId.isNotBlank()) {
-                    val found = (0 until currentMessages.length()).mapNotNull { currentMessages.optJSONObject(it) }
-                        .firstOrNull { it.optString("messageID") == replyId }
-                    if (found != null) return found
+        val replyKeys = setOf("messageReply", "replyToMessage", "repliedToMessage", "replyMessage",
+            "reply_to_message", "message_reply", "quotedMessage", "reply_metadata", "replyMetadata",
+            "replyTo", "reply_to", "quote", "quoted_message", "replySource", "reply_source",
+            "messageReplyData", "replyData")
+        val idKeys = arrayOf("messageID", "messageId", "message_id", "reply_source_id",
+            "reply_source_message_id", "replyToMessageId", "reply_to_message_id", "repliedToMessageId")
+        val bodyKeys = arrayOf("body", "snippet", "text", "messageText", "message_text", "content")
+        val history = (0 until currentMessages.length()).mapNotNull { currentMessages.optJSONObject(it) }
+        fun findById(id: String): JSONObject? = history.firstOrNull { row ->
+            sequenceOf(row.optString("messageID"), row.optString("messageId"), row.optString("message_id"))
+                .any { it.isNotBlank() && it == id }
+        }
+        fun hasContent(value: JSONObject): Boolean =
+            bodyKeys.any { value.optString(it).isNotBlank() && value.optString(it) != "null" } ||
+                (value.optJSONArray("attachments")?.length() ?: 0) > 0
+        fun walk(value: JSONObject, depth: Int): JSONObject? {
+            if (depth > 5) return null
+            for (key in idKeys) {
+                val id = value.optString(key).trim()
+                if (id.isNotBlank() && id != "null") findById(id)?.let { return it }
+            }
+            if (hasContent(value) && (value.has("senderID") || value.has("senderId") ||
+                    value.has("senderName") || value.has("author") || value.has("messageID"))) return value
+            val keys = value.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                when (val child = value.opt(key)) {
+                    is JSONObject -> if (key in replyKeys || depth < 3) walk(child, depth + 1)?.let { return it }
+                    is String -> if (key in replyKeys || key in idKeys) findById(child.trim())?.let { return it }
                 }
-                if (nested.optString("body").isNotBlank() || nested.optString("snippet").isNotBlank()) return nested
-            } else if (value is String && value.isNotBlank()) {
-                val found = (0 until currentMessages.length()).mapNotNull { currentMessages.optJSONObject(it) }
-                    .firstOrNull { it.optString("messageID") == value }
-                if (found != null) return found
+            }
+            return null
+        }
+        for (key in replyKeys) {
+            when (val value = message.opt(key)) {
+                is JSONObject -> walk(value, 0)?.let { return it }
+                is String -> findById(value.trim())?.let { return it }
             }
         }
-        val id = message.optString("replyToMessageId").ifBlank { message.optString("reply_to_message_id") }
-            .ifBlank { message.optString("repliedToMessageId") }
-            .ifBlank { message.optJSONObject("reply_metadata")?.optString("reply_source_id").orEmpty() }
-        if (id.isNotBlank()) return (0 until currentMessages.length()).mapNotNull { currentMessages.optJSONObject(it) }
-            .firstOrNull { it.optString("messageID") == id }
-        return null
+        return walk(message, 0)
     }
 
     private fun setReplyTarget(message: JSONObject?) {
@@ -4955,6 +4981,23 @@ class MainActivity : Activity() {
             }.show()
     }
 
+    private fun startChatHead(threadId: String, title: String) {
+        if (threadId.isBlank()) return
+        val prefs = ExternalPreferences.get(this, "omega_chat_heads")
+        if (!prefs.getBoolean("enabled", false)) { toast("Enable Chat Heads in Menu first."); return }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
+            prefs.edit().putBoolean("enabled", false).putBoolean("permission_pending", true)
+                .putString("pending_thread_id", threadId).putString("pending_thread_name", title).apply()
+            try { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
+            catch (_: Exception) { prefs.edit().putBoolean("permission_pending", false).apply(); toast("Could not open overlay permission settings.") }
+            return
+        }
+        try {
+            startService(Intent(this, ChatHeadService::class.java).setAction(ChatHeadService.ACTION_SHOW)
+                .putExtra(ChatHeadService.EXTRA_THREAD_ID, threadId).putExtra(ChatHeadService.EXTRA_THREAD_NAME, title))
+        } catch (error: Exception) { toast("Could not open Chat Head: " + safeMessage(error)) }
+    }
+
     private fun showConversationListMenu(thread: JSONObject) {
         val threadId = thread.optString("threadID")
         if (threadId.isBlank() || threadId == "null") return
@@ -4963,6 +5006,7 @@ class MainActivity : Activity() {
         val archived = currentFolder == "ARCHIVED"
         val options: List<Triple<String, String, () -> Unit>> = listOf(
             Triple("✉", "Open conversation", { openConversation(threadId, title) }),
+            Triple("◉", "Open Chat Head", { startChatHead(threadId, title) }),
             Triple("ⓘ", "Conversation details", { showConversationInfo(thread) }),
             Triple("◷", "Mute notifications", { showThreadMuteDialog(threadId) }),
             Triple("▣", if (archived) "Unarchive conversation" else "Archive conversation", {
@@ -5484,6 +5528,31 @@ class MainActivity : Activity() {
         }
         settingsContent.addView(label("Android will ask you to allow this special access in system Settings. App-specific OmegA data works without it; full access is provided only after you enable it.", 12, muted, false).apply {
             setPadding(dp(18), dp(0), dp(18), dp(10))
+        })
+        settingsContent.addView(label("Chat Heads", 18, ink, true).apply {
+            setPadding(dp(18), dp(10), dp(18), dp(6))
+        })
+        val chatHeadPrefs = ExternalPreferences.get(this, "omega_chat_heads")
+        val chatHeadsEnabled = android.widget.CheckBox(this).apply {
+            text = "Enable floating Chat Heads"
+            isChecked = chatHeadPrefs.getBoolean("enabled", false)
+            textSize = 13f
+            setTextColor(ink)
+            buttonTintList = android.content.res.ColorStateList.valueOf(blue)
+            setOnCheckedChangeListener { _, checked ->
+                if (!checked) {
+                    chatHeadPrefs.edit().putBoolean("enabled", false).putBoolean("permission_pending", false).apply()
+                    stopService(Intent(this@MainActivity, ChatHeadService::class.java))
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this@MainActivity)) {
+                    chatHeadPrefs.edit().putBoolean("enabled", false).putBoolean("permission_pending", true).apply()
+                    try { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
+                    catch (_: Exception) { chatHeadPrefs.edit().putBoolean("permission_pending", false).apply(); toast("Could not open overlay permission settings."); showSettings() }
+                } else chatHeadPrefs.edit().putBoolean("enabled", true).apply()
+            }
+        }
+        settingsContent.addView(chatHeadsEnabled, LinearLayout.LayoutParams(-1, dp(42)).apply { setMargins(dp(18), 0, dp(18), 0) })
+        settingsContent.addView(label("Off by default. Enable it here and grant Android's Display over other apps permission. Long-press a conversation and choose Open Chat Head to show its bubble.", 12, muted, false).apply {
+            setPadding(dp(18), 0, dp(18), dp(8))
         })
         settingsContent.addView(label("Appearance", 18, ink, true).apply {
             setPadding(dp(18), dp(10), dp(18), dp(8))
