@@ -30,7 +30,9 @@ class ChatHeadService : Service() {
         var name: String,
         var avatar: String,
         val frame: FrameLayout,
-        val params: WindowManager.LayoutParams
+        val params: WindowManager.LayoutParams,
+        val fallback: TextView,
+        var image: ImageView?
     )
 
     private var wm: WindowManager? = null
@@ -73,7 +75,14 @@ class ChatHeadService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun showBubble(id: String, name: String, avatar: String) {
+    private fun showBubble(
+        id: String,
+        name: String,
+        avatar: String,
+        savedX: Int? = null,
+        savedY: Int? = null,
+        savedGravity: Int? = null
+    ) {
         heads[id]?.let {
             it.name = name.ifBlank { it.name }
             it.avatar = avatar.ifBlank { it.avatar }
@@ -82,14 +91,22 @@ class ChatHeadService : Service() {
             persistHeads()
             return
         }
+        val screenHeight = resources.displayMetrics.heightPixels
+        val slotsPerEdge = ((screenHeight - dp(250)) / dp(68)).coerceAtLeast(1)
+        val slot = heads.size
+        val column = slot / slotsPerEdge
+        val row = slot % slotsPerEdge
+        val onLeft = column % 2 == 1
+        val extraOffset = (column / 2) * dp(66)
         val params = WindowManager.LayoutParams(
             dp(58), dp(58), overlayType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.TOP or Gravity.END
-            x = dp(12)
-            y = dp(170) + heads.size * dp(66)
+            gravity = Gravity.TOP or if (onLeft) Gravity.LEFT else Gravity.RIGHT
+            x = (savedX ?: (dp(12) + extraOffset)).coerceAtLeast(dp(8))
+            y = (savedY ?: (dp(150) + row * dp(68))).coerceIn(dp(72), (screenHeight - dp(150)).coerceAtLeast(dp(72)))
+            if (savedGravity != null) gravity = savedGravity
         }
         val frame = FrameLayout(this).apply {
             contentDescription = "Chat Head: $name"
@@ -109,12 +126,13 @@ class ChatHeadService : Service() {
             setTextColor(Color.WHITE)
         }
         frame.addView(fallback, FrameLayout.LayoutParams(-1, -1))
+        val head = Head(id, name, avatar, frame, params, fallback, null)
         if (avatar.startsWith("http")) {
             val image = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
             frame.addView(image, FrameLayout.LayoutParams(-1, -1))
+            head.image = image
             loadAvatar(avatar, image, fallback)
         }
-        val head = Head(id, name, avatar, frame, params)
         frame.setOnTouchListener { view, event -> handleTouch(head, view, event) }
         try {
             wm?.addView(frame, params)
@@ -127,10 +145,20 @@ class ChatHeadService : Service() {
     }
 
     private fun updateBubbleAppearance(head: Head) {
-        val fallback = head.frame.getChildAt(0) as? TextView
-        fallback?.text = head.name.firstOrNull()?.uppercaseChar()?.toString() ?: "O"
-        val image = head.frame.getChildAt(1) as? ImageView
-        if (image != null && head.avatar.startsWith("http")) loadAvatar(head.avatar, image, fallback)
+        head.fallback.text = head.name.firstOrNull()?.uppercaseChar()?.toString() ?: "O"
+        head.fallback.visibility = View.VISIBLE
+        head.image?.let { image ->
+            image.setImageDrawable(null)
+            image.tag = null
+            head.frame.removeView(image)
+        }
+        head.image = null
+        if (head.avatar.startsWith("http")) {
+            val image = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+            head.frame.addView(image, FrameLayout.LayoutParams(-1, -1))
+            head.image = image
+            loadAvatar(head.avatar, image, head.fallback)
+        }
     }
 
     private fun loadAvatar(url: String, image: ImageView, fallback: TextView?) {
@@ -177,8 +205,11 @@ class ChatHeadService : Service() {
                     showCloseTarget()
                 }
                 if (state[4] == 1f) {
-                    head.params.x = (state[2] - dx).toInt().coerceAtLeast(0)
-                    head.params.y = (state[3] + dy).toInt().coerceAtLeast(0)
+                    val horizontal = Gravity.getAbsoluteGravity(head.params.gravity, resources.configuration.layoutDirection) and Gravity.HORIZONTAL_GRAVITY_MASK
+                    val leftAnchored = horizontal == Gravity.LEFT
+                    val maxX = (resources.displayMetrics.widthPixels - dp(66)).coerceAtLeast(dp(8))
+                    head.params.x = (state[2] + if (leftAnchored) dx else -dx).toInt().coerceIn(dp(8), maxX)
+                    head.params.y = (state[3] + dy).toInt().coerceIn(dp(72), (resources.displayMetrics.heightPixels - dp(150)).coerceAtLeast(dp(72)))
                     try { wm?.updateViewLayout(head.frame, head.params) } catch (_: Exception) { }
                 }
                 return true
@@ -194,13 +225,20 @@ class ChatHeadService : Service() {
                 if (droppedOnClose) {
                     removeHead(head.id)
                 } else if (!wasDragged && event.actionMasked == MotionEvent.ACTION_UP) {
-                    openHead(head)
+                    view.animate().cancel()
+                    view.animate().scaleX(0.88f).scaleY(0.88f).alpha(0.82f).setDuration(75)
+                        .withEndAction {
+                            view.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(95).start()
+                            openHead(head)
+                        }.start()
                 } else if (wasDragged) {
                     // Snap to the nearest horizontal edge for predictable one-handed access.
                     val width = resources.displayMetrics.widthPixels
-                    head.params.gravity = Gravity.TOP or if (event.rawX < width / 2f) Gravity.START else Gravity.END
+                    head.params.gravity = Gravity.TOP or if (event.rawX < width / 2f) Gravity.LEFT else Gravity.RIGHT
                     head.params.x = dp(8)
+                    head.params.y = head.params.y.coerceIn(dp(72), (screenHeight - dp(150)).coerceAtLeast(dp(72)))
                     try { wm?.updateViewLayout(head.frame, head.params) } catch (_: Exception) { }
+                    persistHeads()
                 }
                 return true
             }
@@ -280,7 +318,14 @@ class ChatHeadService : Service() {
             for (index in 0 until saved.length()) {
                 val item = saved.optJSONObject(index) ?: continue
                 val id = item.optString("id")
-                if (id.isNotBlank()) showBubble(id, item.optString("name"), item.optString("avatar"))
+                if (id.isNotBlank()) showBubble(
+                    id,
+                    item.optString("name"),
+                    item.optString("avatar"),
+                    if (item.has("x")) item.optInt("x") else null,
+                    if (item.has("y")) item.optInt("y") else null,
+                    if (item.has("gravity")) item.optInt("gravity") else null
+                )
             }
         } catch (error: Exception) {
             android.util.Log.w("OmegaChatHeads", "Saved chat heads could not be restored", error)
@@ -293,7 +338,10 @@ class ChatHeadService : Service() {
             array.put(JSONObject()
                 .put("id", head.id)
                 .put("name", head.name)
-                .put("avatar", head.avatar))
+                .put("avatar", head.avatar)
+                .put("x", head.params.x)
+                .put("y", head.params.y)
+                .put("gravity", head.params.gravity))
         }
         ExternalPreferences.get(this, "omega_chat_heads").edit()
             .putString(KEY_ACTIVE_HEADS, array.toString()).apply()
