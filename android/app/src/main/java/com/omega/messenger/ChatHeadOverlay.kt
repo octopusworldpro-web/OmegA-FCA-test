@@ -2,6 +2,8 @@ package com.omega.messenger
 
 import android.content.Context
 import android.content.Intent
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
@@ -16,6 +18,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.PopupMenu
 import android.widget.ScrollView
 import android.widget.TextView
 import org.json.JSONArray
@@ -53,14 +56,18 @@ class ChatHeadOverlay(
     private var avatarUrl = ""
     private var sending = false
     private var showingPicker = false
+    private var replyTarget: JSONObject? = null
+    private var replyPreviewRow: LinearLayout? = null
     private var windowParams: WindowManager.LayoutParams? = null
 
     fun show(id: String, name: String, imageUrl: String) {
+        val changedThread = threadId.isNotBlank() && threadId != id
         threadId = id
         threadName = name.ifBlank { "Conversation" }
         avatarUrl = imageUrl
         showingPicker = false
         if (root == null) createWindow()
+        if (changedThread) setReplyTarget(null)
         title?.text = threadName
         loadAvatar()
         loadMessages()
@@ -142,6 +149,17 @@ class ChatHeadOverlay(
         }
         scroll?.addView(messageList)
         card.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        replyPreviewRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            setPadding(dp(9), dp(6), dp(7), dp(6))
+            background = rounded(surface, 12)
+        }
+        card.addView(replyPreviewRow, LinearLayout.LayoutParams(-1, -2).apply {
+            setMargins(0, dp(6), 0, 0)
+        })
 
         val composer = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -375,6 +393,25 @@ class ChatHeadOverlay(
                 setPadding(0, dp(3), 0, dp(3))
                 addView(bubble, LinearLayout.LayoutParams(-2, -2).apply { width = dp(280) })
             }
+            bubble.isLongClickable = true
+            bubble.setOnLongClickListener {
+                val popup = PopupMenu(context, bubble)
+                popup.menu.add("Reply")
+                if (body.isNotBlank()) popup.menu.add("Copy text")
+                popup.setOnMenuItemClickListener { item ->
+                    when (item.title.toString()) {
+                        "Reply" -> { setReplyTarget(message); true }
+                        "Copy text" -> {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            clipboard.setPrimaryClip(ClipData.newPlainText("Message text", body))
+                            true
+                        }
+                        else -> false
+                    }
+                }
+                popup.show()
+                true
+            }
             list.addView(row, LinearLayout.LayoutParams(-1, -2))
         }
         scroll?.post { scroll?.fullScroll(ScrollView.FOCUS_DOWN) }
@@ -401,19 +438,27 @@ class ChatHeadOverlay(
         val body = input?.text?.toString().orEmpty()
         if (body.isBlank() || sending) return
         val targetId = threadId
+        val payload = JSONObject().put("threadId", targetId).put("body", body).put("userInitiated", true)
+        replyTarget?.let { target ->
+            val replyId = ReplyMetadata.messageId(target)
+            if (replyId.isNotBlank()) {
+                payload.put("replyToMessage", replyId)
+                payload.put("replyPreview", JSONObject()
+                    .put("messageID", replyId)
+                    .put("senderName", target.optString("senderName").ifBlank { target.optString("authorName") })
+                    .put("body", ReplyMetadata.previewText(target)))
+            }
+        }
         sending = true
         input?.isEnabled = false
         io.execute {
             try {
-                FcaBridgeClient.call(
-                    "send",
-                    JSONObject().put("threadId", targetId).put("body", body).put("userInitiated", true),
-                    60000
-                )
+                FcaBridgeClient.call("send", payload, 60000)
                 main.post {
                     sending = false
                     input?.isEnabled = true
                     input?.setText("")
+                    setReplyTarget(null)
                     loadMessages()
                 }
             } catch (error: Exception) {
@@ -424,6 +469,36 @@ class ChatHeadOverlay(
                 }
             }
         }
+    }
+
+    private fun setReplyTarget(message: JSONObject?) {
+        val id = message?.let { ReplyMetadata.messageId(it) }.orEmpty()
+        replyTarget = message?.takeIf { id.isNotBlank() }
+        val row = replyPreviewRow ?: return
+        row.removeAllViews()
+        val target = replyTarget
+        if (target == null) {
+            row.visibility = View.GONE
+            input?.hint = "Message"
+            return
+        }
+        val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        val sender = target.optString("senderName").ifBlank { target.optString("authorName") }
+            .ifBlank { "Original sender" }
+        column.addView(label("Replying to $sender", 10, 0xff91c7ff.toInt(), true))
+        column.addView(label(ReplyMetadata.previewText(target), 11, white, false).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        })
+        row.addView(column, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(label("×", 22, muted, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(10), 0, dp(5), 0)
+            isClickable = true
+            setOnClickListener { setReplyTarget(null) }
+        }, LinearLayout.LayoutParams(dp(34), dp(36)))
+        row.visibility = View.VISIBLE
+        input?.hint = "Write a reply…"
     }
 
     private fun showMessage(value: String) {
