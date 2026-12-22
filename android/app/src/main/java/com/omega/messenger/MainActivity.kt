@@ -342,20 +342,7 @@ class MainActivity : Activity() {
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        val prefs = ExternalPreferences.get(this, "omega_chat_heads")
-        if (prefs.getBoolean("permission_pending", false)) {
-            val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)
-            prefs.edit().putBoolean("permission_pending", false).putBoolean("enabled", granted).apply()
-            val id = prefs.getString("pending_thread_id", "").orEmpty()
-            val name = prefs.getString("pending_thread_name", "").orEmpty()
-            prefs.edit().remove("pending_thread_id").remove("pending_thread_name").apply()
-            if (granted && id.isNotBlank()) startChatHead(id, name)
-            if (currentScreen == "settings") showSettings()
-            toast(if (granted) "Chat Heads enabled." else "Display over other apps permission was not granted.")
-        }
-    }
+
 
     override fun onStart() {
         super.onStart()
@@ -6142,6 +6129,17 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        val chatPrefs = ExternalPreferences.get(this, "omega_chat_heads")
+        if (chatPrefs.getBoolean("permission_pending", false)) {
+            val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)
+            chatPrefs.edit().putBoolean("permission_pending", false).putBoolean("enabled", granted).apply()
+            val id = chatPrefs.getString("pending_thread_id", "").orEmpty()
+            val name = chatPrefs.getString("pending_thread_name", "").orEmpty()
+            chatPrefs.edit().remove("pending_thread_id").remove("pending_thread_name").apply()
+            if (granted && id.isNotBlank()) startChatHead(id, name)
+            if (currentScreen == "settings") showSettings()
+            toast(if (granted) "Chat Heads enabled." else "Display over other apps permission was not granted.")
+        }
         val prefs = ExternalPreferences.get(this@MainActivity, "omega_updates")
         val pending = prefs.getLong("install_download_id", -1L)
         if (pending >= 0L && (Build.VERSION.SDK_INT < 26 || packageManager.canRequestPackageInstalls())) {
