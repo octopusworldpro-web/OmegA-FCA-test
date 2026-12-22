@@ -308,10 +308,28 @@ open class MainActivity : Activity() {
             window.setGravity(Gravity.CENTER)
         }
         showLoading()
+        if (isChatHeadWindow) {
+            root.alpha = 0f
+            root.scaleX = 0.96f
+            root.scaleY = 0.96f
+            root.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(180).start()
+        }
         createNotificationChannel()
         showPermissionSetupDialogIfNeeded()
 
         verifyStableReleaseBeforeStart()
+    }
+
+    protected fun routeToChatHeadConversation(target: Intent) {
+        if (!isChatHeadWindow) return
+        val requestedThread = target.getStringExtra(ChatHeadActivity.EXTRA_THREAD_ID).orEmpty()
+        if (requestedThread.isBlank()) return
+        val requestedName = target.getStringExtra(ChatHeadActivity.EXTRA_THREAD_NAME).orEmpty()
+        showChats(onThreadsLoaded = {
+            if (!isFinishing && !isDestroyed && currentScreen == "chats") {
+                openConversation(requestedThread, requestedName.ifBlank { "Conversation" })
+            }
+        })
     }
 
     private fun finishChatHeadWindow(removeBubble: Boolean) {
@@ -1117,17 +1135,7 @@ open class MainActivity : Activity() {
                 sessionUserId = userId
                 latestEventId = 0L
                 notificationEvents.clear()
-                if (isChatHeadWindow) {
-                    val requestedThread = intent.getStringExtra(ChatHeadActivity.EXTRA_THREAD_ID).orEmpty()
-                    if (requestedThread.isNotBlank()) {
-                        val requestedName = intent.getStringExtra(ChatHeadActivity.EXTRA_THREAD_NAME).orEmpty()
-                        showChats(onThreadsLoaded = {
-                            if (!isFinishing && !isDestroyed && currentScreen == "chats") {
-                                openConversation(requestedThread, requestedName.ifBlank { "Conversation" })
-                            }
-                        })
-                    } else showChats()
-                } else showChats()
+                if (isChatHeadWindow) routeToChatHeadConversation(intent) else showChats()
                 startPolling()
             }
         }
