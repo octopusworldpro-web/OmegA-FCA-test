@@ -40,7 +40,6 @@ class ChatHeadService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private val imageIo = Executors.newFixedThreadPool(2)
     private var dragging = false
-    private var expandedOverlay: ChatHeadOverlay? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -210,26 +209,17 @@ class ChatHeadService : Service() {
     }
 
     private fun openHead(head: Head) {
-        val manager = wm ?: return
-        val overlay = expandedOverlay ?: ChatHeadOverlay(
-            this,
-            manager,
-            onMinimize = {
-                expandedOverlay?.shutdown()
-                expandedOverlay = null
-            },
-            onCloseHead = { id ->
-                expandedOverlay?.shutdown()
-                expandedOverlay = null
-                removeHead(id)
-                if (heads.isEmpty()) stopSelf()
-            },
-            onSelectHead = { id, name, avatar ->
-                showBubble(id, name, avatar)
-                expandedOverlay?.show(id, name, avatar)
-            }
-        ).also { expandedOverlay = it }
-        overlay.show(head.id, head.name, head.avatar)
+        // Host the same MainActivity conversation screen in a floating Activity.
+        // This avoids a second, reduced-feature Chat Head message renderer.
+        val intent = Intent(this, ChatHeadActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra(ChatHeadActivity.EXTRA_THREAD_ID, head.id)
+            .putExtra(ChatHeadActivity.EXTRA_THREAD_NAME, head.name)
+        try {
+            startActivity(intent)
+        } catch (error: Exception) {
+            android.util.Log.e("OmegaChatHeads", "Could not open shared conversation window", error)
+        }
     }
 
     private fun showCloseTarget() {
@@ -266,18 +256,12 @@ class ChatHeadService : Service() {
     }
 
     private fun removeHead(id: String) {
-        if (expandedOverlay?.isShowingThread(id) == true) {
-            expandedOverlay?.shutdown()
-            expandedOverlay = null
-        }
         val head = heads.remove(id) ?: return
         try { wm?.removeView(head.frame) } catch (_: Exception) { }
         persistHeads()
     }
 
     private fun removeAllHeads() {
-        expandedOverlay?.shutdown()
-        expandedOverlay = null
         hideCloseTarget()
         heads.values.toList().forEach { head ->
             try { wm?.removeView(head.frame) } catch (_: Exception) { }
@@ -321,8 +305,6 @@ class ChatHeadService : Service() {
     }
 
     override fun onDestroy() {
-        expandedOverlay?.shutdown()
-        expandedOverlay = null
         removeAllHeads()
         imageIo.shutdown()
         super.onDestroy()
