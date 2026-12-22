@@ -65,8 +65,3 @@ These changes are already included in the Stable 0.1.5 release notes. They are r
 
 - **[FIX] Stable-style update downloads:** Restore the straightforward Android DownloadManager enqueue flow instead of reusing old requests during a new update check.
 - **[IMPROVEMENT] Hidden download access:** After Hide, Settings shows **Downloading** in place of **Check for Updates**; tapping it reopens the existing download progress. Cancel remains available to stop and remove the download.
-
-### Beta and Stable update detection diagnostics
-
-- **[FIX] Latest-version detection audit:** Compare the installed version code directly with the latest Beta or Stable manifest version; intermediate releases do not need to be installed.
-- **[IMPROVEMENT] Update diagnostics:** Record installed and latest version names/codes plus the update-available decision in Debug Logs for startup, manual checks, validity checks, and periodic monitoring.
