@@ -4954,7 +4954,7 @@ class MainActivity : Activity() {
             Triple("ⓘ", "Conversation details", { showConversationInfo(thread) }),
             Triple("◷", "Mute notifications", { showThreadMuteDialog(threadId) }),
             Triple("▣", if (archived) "Unarchive conversation" else "Archive conversation", {
-                runThreadActionFor(threadId, "archive", JSONObject().put("enabled", archived))
+                runThreadActionFor(threadId, "archive", JSONObject().put("enabled", !archived))
             }),
             Triple("▤", "Delete conversation", {
                 dialogBuilder().setMessage("Delete this conversation from your inbox?")
@@ -5584,6 +5584,33 @@ class MainActivity : Activity() {
         button.text = "Checking…"
         io.execute {
             try {
+                // A hidden download can be reopened without a network request.
+                val prefs = ExternalPreferences.get(this@MainActivity, "omega_updates")
+                val savedUrl = prefs.getString("pending_download_url", "").orEmpty()
+                val savedVersion = prefs.getString("pending_download_version", "").orEmpty()
+                val savedChannel = prefs.getString("pending_download_channel", "").orEmpty()
+                if (savedUrl.isNotBlank() && savedVersion.isNotBlank() && savedChannel == channel) {
+                    val savedRelease = MessengerRelease(savedVersion, 0L, "", savedUrl, savedChannel, 0L, 0L)
+                    when (val pending = findExistingMessengerDownload(savedRelease)) {
+                        -2L -> {
+                            handler.post {
+                                button.isEnabled = true
+                                button.text = "Check for Updates"
+                                toast("Another update download is already in progress. Cancel it before starting a different update.")
+                            }
+                            return@execute
+                        }
+                        null -> Unit
+                        else -> {
+                            handler.post {
+                                button.isEnabled = true
+                                button.text = "Check for Updates"
+                                showMessengerDownloadProgress(savedRelease, pending)
+                            }
+                            return@execute
+                        }
+                    }
+                }
                 val release = MessengerUpdates.latest(channel)
                 val packageInfo = packageManager.getPackageInfo(packageName, 0)
                 val installed = if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode
