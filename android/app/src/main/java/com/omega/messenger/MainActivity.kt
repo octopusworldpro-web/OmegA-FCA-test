@@ -158,8 +158,12 @@ class MainActivity : Activity() {
                             var activeConversationNeedsRefresh = false
                             for (index in 0 until incoming.length()) {
                                 val item = incoming.optJSONObject(index) ?: continue
-                                notificationEvents.add(0, JSONObject(item.toString()))
                                 val event = item.optJSONObject("event") ?: continue
+                                if (event.optString("type") == "session_invalid") {
+                                    handleRemoteSessionInvalidation(event.optString("reason").ifBlank { "Facebook session expired or requires verification." })
+                                    return@post
+                                }
+                                notificationEvents.add(0, JSONObject(item.toString()))
                                 val nestedMessage = event.optJSONObject("message")
                                 val logData = event.optJSONObject("logMessageData")
                                 val eventThread = sequenceOf(
@@ -4198,6 +4202,43 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
+        }
+    }
+
+    private fun handleRemoteSessionInvalidation(reason: String) {
+        if (sessionUserId.isBlank() && currentScreen == "login") return
+        polling = false
+        handler.removeCallbacks(eventPoll)
+        try { stopService(Intent(this, BackgroundMessagingService::class.java)) } catch (_: Exception) { }
+        sessionUserId = ""
+        selectedThreadId = ""
+        latestEventId = 0L
+        notificationEvents.clear()
+        currentMessages = JSONArray()
+        messageMemoryCache.clear()
+        io.execute {
+            try { FcaBridgeClient.call("logout") } catch (_: Exception) { }
+            try { SessionVault.clear(this) } catch (_: Exception) { }
+            handler.post {
+                CookieManager.getInstance().removeAllCookies {
+                    CookieManager.getInstance().flush()
+                    WebStorage.getInstance().deleteAllData()
+                    loginWebView?.let { view ->
+                        view.stopLoading()
+                        (view.parent as? ViewGroup)?.removeView(view)
+                        view.destroy()
+                    }
+                    loginWebView = null
+                    inAppWebView?.let { view ->
+                        view.stopLoading()
+                        (view.parent as? ViewGroup)?.removeView(view)
+                        view.destroy()
+                    }
+                    inAppWebView = null
+                    (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancelAll()
+                    showLogin(reason)
+                }
+            }
         }
     }
 
