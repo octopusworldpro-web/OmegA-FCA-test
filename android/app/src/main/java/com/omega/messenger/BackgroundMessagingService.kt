@@ -219,8 +219,8 @@ class BackgroundMessagingService : Service() {
     }
 
     private fun showIncomingNotifications(items: JSONArray) {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        val canPostNotifications = Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         for (index in 0 until items.length()) {
             val item = items.optJSONObject(index) ?: continue
@@ -258,6 +258,19 @@ class BackgroundMessagingService : Service() {
                 ?: if (attachments != null && attachments.length() > 0) "📎 Attachment" else "New message"
             val preview = if (!sender.isNullOrBlank()) "$sender: $body" else body
 
+            // Chat Heads are independently user-controlled and must not depend on
+            // Android's POST_NOTIFICATIONS permission being granted.
+            showChatHeadForIncomingMessage(
+                threadId,
+                threadName,
+                event.optString("threadImage").ifBlank {
+                    event.optString("imageSrc").ifBlank {
+                        cachedThread?.optString("imageSrc").orEmpty()
+                    }
+                }
+            )
+
+            if (!canPostNotifications) continue
             val openIntent = PendingIntent.getActivity(
                 this, threadId.hashCode(), Intent(this, MainActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
@@ -286,6 +299,26 @@ class BackgroundMessagingService : Service() {
                 .setAutoCancel(true)
                 .addAction(replyAction)
             manager.notify(threadId.hashCode(), builder.build())
+        }
+    }
+
+    private fun showChatHeadForIncomingMessage(threadId: String, threadName: String, avatarUrl: String) {
+        val prefs = ExternalPreferences.get(this, "omega_chat_heads")
+        if (!prefs.getBoolean("enabled", false)) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !android.provider.Settings.canDrawOverlays(this)) {
+            android.util.Log.w("OmegaBackground", "Chat Heads enabled but overlay permission is unavailable")
+            return
+        }
+        if (threadId.isBlank()) return
+        try {
+            val intent = Intent(this, ChatHeadService::class.java)
+                .setAction(ChatHeadService.ACTION_SHOW)
+                .putExtra(ChatHeadService.EXTRA_THREAD_ID, threadId)
+                .putExtra(ChatHeadService.EXTRA_THREAD_NAME, threadName)
+                .putExtra(ChatHeadService.EXTRA_AVATAR_URL, avatarUrl)
+            startService(intent)
+        } catch (error: Exception) {
+            android.util.Log.w("OmegaBackground", "Could not show incoming-message Chat Head", error)
         }
     }
 
