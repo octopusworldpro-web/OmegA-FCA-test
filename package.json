@@ -100,6 +100,14 @@
   },
   "overrides": {
     "cross-spawn": "^7.1.1",
-    "tar": "8.0.5"
+    "tar": "8.0.5",
+    "cheerio": {
+      "parse5": "8.1.1",
+      "parse5-htmlparser2-tree-adapter": "8.0.2",
+      "parse5-parser-stream": "8.1.1"
+    },
+    "sequelize": {
+      "uuid": "11.1.1"
+    }
   }
 }
