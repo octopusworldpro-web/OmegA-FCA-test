@@ -21,7 +21,7 @@ object AppStorage {
     }
 
     fun file(context: Context, name: String): File {
-        require(name.isNotBlank() && !name.contains('/') && !name.contains('\\'))
+        require(name.isNotBlank() && !name.startsWith("/") && name.split("/").none { it.isBlank() || it == "." || it == ".." })
         return File(root(context), name)
     }
 
