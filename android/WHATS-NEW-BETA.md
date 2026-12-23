@@ -7,7 +7,23 @@ This file is the running record of user-visible changes made after the latest ve
 - Latest verified Stable: **0.1.5**
 - Stable tag: `v0.1.5`
 - Stable release manifest: [latest-stable.json](https://github.com/nirzon-islam/OmegA-Messenger-Releases/blob/main/latest-stable.json)
-- Next planned Beta: **0.1.6-beta** (version line configured; build is not yet published).
+- Latest published Beta: **0.1.6-beta.527**
+- Beta release: https://github.com/nirzon-islam/OmegA-Messenger-Releases/releases/tag/beta-0.1.6-beta.527
+- Beta APK: https://github.com/nirzon-islam/OmegA-Messenger-Releases/releases/download/beta-0.1.6-beta.527/omega-messenger-beta.apk
+- Beta manifest: [latest-beta.json](https://github.com/nirzon-islam/OmegA-Messenger-Releases/blob/main/latest-beta.json)
+- Android build and signed APK verification: [Actions run #527](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/51235048299)
+- FCA CI (Node 20 and 22), dependency audit, and SQLite native source build: [Actions run #2483](https://github.com/octopusworldpro-web/OmegA-FCA-test/actions/runs/51235079041)
+
+### Published Beta 0.1.6-beta.527 notes
+
+- **[FEATURE]** User-controlled, draggable Chat Head bubbles that appear or update for incoming messages when enabled.
+- **[FEATURE]** Open a bubble in a floating window that reuses the app's chat list and conversation UI, including message rendering, attachments, reactions, reply context, formatting, and composer.
+- **[FIX]** Keep Chat Head sending explicitly user-initiated; add minimize and close controls, with minimize preserving the bubble.
+- **[FIX]** Resolve nested reply metadata and show the original sender plus quoted message context.
+- **[UI]** Add Bengali Android restricted-settings and Display over other apps permission guidance.
+- **[FEATURE]** Add selected-text Bold, Italic, Strikethrough, and Monospace formatting; compatible Latin characters are sent as Unicode styled text.
+
+The cumulative pending list below remains the full set of user-visible changes since Stable 0.1.5 for the next Stable release.
 
 ### Included in Stable 0.1.5
 
