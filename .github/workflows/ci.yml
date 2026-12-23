@@ -8,7 +8,7 @@ on:
     branches: [main, messenger, 'feature/**']
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: omega-fca-ci-${{ github.ref }}
@@ -58,3 +58,16 @@ jobs:
       # the independent build, test, type, lint, package, and audit results.
       - name: Verify SQLite native source build
         run: npm_config_build_from_source=true npm rebuild sqlite3 --build-from-source
+
+      - name: Commit regenerated dependency lockfile
+        if: matrix.node-version == 22 && github.event_name != 'pull_request'
+        run: |
+          if git diff --quiet -- package-lock.json; then
+            echo "package-lock.json is already up to date."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package-lock.json
+            git commit -m "chore: update patched dependency lockfile"
+            git push
+          fi
