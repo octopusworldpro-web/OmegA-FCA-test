@@ -126,7 +126,7 @@ jobs:
           # Only the explicitly marked one-time commit becomes Stable.
           if [[ "${COMMIT_MESSAGE:-}" == *"[stable-release]"* ]]; then
             CHANNEL="stable"
-            VERSION_NAME="0.1.5"
+            VERSION_NAME="0.1.6"
             BUILD_TASK="assembleRelease"
             APK_DIR="android/app/build/outputs/apk/release"
             if ! [[ "$VERSION_NAME" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
@@ -295,11 +295,20 @@ jobs:
           body: |
             OOMEGA_VERSION_CODE: ${{ steps.version.outputs.version_code }}
 
-            [FIX] Preserved locally cached original unsent-message content—including available text, attachments, reply context, and reactions—when conversation history refreshes.
-            [FIX] Prevented generic unsent/deleted placeholders from replacing previously cached original message content.
-            [FIX] Improved single-conversation Seen receipts by sending them after message history loads, checking confirmation, logging failures, and retrying transient errors while the conversation remains open.
-            [IMPROVEMENT] Enabled Android high-importance background message notifications for Messenger-style heads-up pop-ups, retaining inline Quick Reply.
-            [UI] Refined app-wide action buttons with graphite monochrome styling in dark mode and blue-accent styling in light mode, plus cleaner spacing, rounded surfaces, subtle borders, and restrained elevation.
+            [FEATURE] User-controlled Chat Heads with draggable conversation bubbles and an independent floating Messenger-style conversation window.
+            [IMPROVEMENT] Share the conversation list and full conversation UI in Chat Heads, including messages, attachments, reactions, reply context, formatting and composer.
+            [FIX] Preserve bubble positions across service restarts, correct drag direction and edge snapping, and keep each bubble avatar tied to its conversation.
+            [FIX] Keep Chat Head message sending explicitly user-initiated; no automatic replies or unsolicited outbound messages.
+            [FEATURE] Create or update Chat Heads for incoming messages when enabled and overlay access is granted.
+            [UI] Add Bengali step-by-step guidance for Android restricted settings and Display over other apps permission.
+            [FIX] Resolve nested reply metadata and show the original sender with quoted text or attachment context.
+            [FEATURE] Add selected-text Bold, Italic, Strikethrough and Monospace formatting; compatible Latin characters are sent as Unicode styled text.
+            [UI] Add a Messenger-style conversation long-press action sheet with Open conversation, Conversation details, Mute, Archive/Unarchive and Delete actions.
+            [UI] Replace the Settings tab and gear navigation with a hamburger Menu entry while retaining existing settings.
+            [FIX] Keep active APK downloads running when hidden; show Downloading in Settings and reopen the existing transfer instead of creating duplicates.
+            [FIX] Keep Cancel as the explicit action to stop and remove an active APK download; retry stale paused requests with a fresh transfer.
+            [IMPROVEMENT] Record DownloadManager state transitions and pause/failure reasons in private on-device diagnostics.
+            [FIX] Remove the extra periodic Facebook thread-list request used only for background session validation while retaining FCA checkpoint and session-invalid handling.
           files: ${{ steps.version.outputs.apk_dir }}/*.apk
 
       - name: Publish Stable update manifest
