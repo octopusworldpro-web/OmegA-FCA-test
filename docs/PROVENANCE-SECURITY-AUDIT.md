@@ -76,6 +76,6 @@ Related GHSA: https://github.com/advisories/GHSA-9x74-jqxc-vx35
 - Added an external credential-provider and remote-transport security regression suite and included it in `npm test`.
 - Remote-control transport now rejects public plaintext WebSockets and URL-embedded credentials; WSS is required except unauthenticated loopback development sockets.
 - Synchronized README branch/package-version metadata for this work branch.
-- The comparison against `investigation/autoseen/logout` reports 14 commits ahead, 0 behind; the branch diff contains the audit, README/security documentation updates, authentication comment correction, package test-script update, WSS remote-control hardening, and regression tests.
+- The branch is based directly on `investigation/autoseen/logout` with no divergence behind that base; its changes include the audit, README/security documentation updates, authentication comment correction, package test-script update, WSS remote-control hardening, and regression tests.
 - No full clean-room replacement was performed. The exact Dongdev v4.0.2 source snapshot could not be retrieved via the connected GitHub interface, and EryXen is itself a Dongdev-derived fork. A full source-to-source provenance matrix and independent replacement therefore remain unverified.
 - No successful build, typecheck, lint, full test, or package dry-run result has yet been verified for the latest commit. Do not report the suite as passing.
