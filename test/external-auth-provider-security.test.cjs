@@ -74,6 +74,17 @@ async function run() {
   assert.equal(safeConfig.apiServer, "https://operator-controlled.example");
   assert.equal(safeConfig.autoLogin, true, "explicit operator configuration remains supported");
 
+  assert.equal(fca.resolveRemoteControlUrl("wss://control.example/ws", true), "wss://control.example/ws");
+  assert.equal(fca.resolveRemoteControlUrl("ws://control.example/ws", true), null,
+    "remote bearer tokens must never travel over public plaintext WebSockets");
+  assert.equal(fca.resolveRemoteControlUrl("ws://control.example/ws", false), null,
+    "public remote-control endpoints must use WSS even without a token");
+  assert.equal(fca.resolveRemoteControlUrl("ws://127.0.0.1:8787/ws", false), "ws://127.0.0.1:8787/ws",
+    "unauthenticated loopback WS remains available for local development");
+  assert.equal(fca.resolveRemoteControlUrl("ws://localhost:8787/ws", true), null);
+  assert.equal(fca.resolveRemoteControlUrl("wss://user:pass@control.example/ws", true), null);
+  assert.equal(fca.resolveRemoteControlUrl("not-a-url", false), null);
+
   console.log("External credential provider security tests passed.");
 }
 
