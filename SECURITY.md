@@ -6,6 +6,7 @@ OmegA-FCA is an unofficial Facebook Messenger client. It handles highly sensitiv
 
 - AppState and Cookie login are the intended local session inputs.
 - Automatic update installation is disabled by default.
+- Optional remote control requires WSS for public endpoints; plaintext WS is limited to unauthenticated loopback development endpoints.
 - External email/password token-provider login is disabled unless an operator explicitly configures an HTTPS `apiServer` or supplies an HTTPS endpoint to the API method.
 - The optional token-provider endpoint is a third party, not Facebook. Review and control that service before sending credentials to it.
 - Never log cookie values, passwords, 2FA seeds, API keys, or raw authenticated request headers.
