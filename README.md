@@ -2,8 +2,8 @@
 
 An unofficial Node.js Facebook Messenger client with an FCA-style compatibility API, designed for the OmegA Bot ecosystem.
 
-> **Current source snapshot:** `@nirzon-islam/omega-fca@0.2.6-beta.8`  
-> **Working branch:** `investigation/autoseen/logout`  
+> **Current source snapshot:** `@nirzon-islam/omega-fca@0.2.6-beta.15`  
+> **Working branch:** `investigation/independent-architecture`  
 > **Runtime:** Node.js 20 or newer  
 > **License:** AGPL-3.0-or-later
 
@@ -127,4 +127,4 @@ CI validates the exact commit on its configured Node.js matrix. Always inspect t
 
 ## Project status
 
-The current package metadata is beta.6. Publication, GitHub release creation, npm dist-tag changes, and Railway deployment are separate operations and must not be inferred from a documentation update or a successful CI run. Check the exact repository branch, commit, workflow, registry state and deployment before reporting any of those actions complete.
+The current package metadata is beta.15. Publication, GitHub release creation, npm dist-tag changes, and Railway deployment are separate operations and must not be inferred from a documentation update or a successful CI run. Check the exact repository branch, commit, workflow, registry state and deployment before reporting any of those actions complete.
