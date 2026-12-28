@@ -13,7 +13,7 @@ The repository's `NOTICE` explicitly states that OmegA-FCA contains source deriv
 Upstream references:
 - Repository: https://github.com/dongp06/fca-unofficial
 - Upstream README: https://github.com/dongp06/fca-unofficial/blob/main/README.md
-- Upstream history includes the v4.0.0 TypeScript rewrite and v4.0.1–4.0.2 compatibility fixes: https://github.com/dongp06/fca-unofficial/commits/main
+- Upstream history includes the v4.0.0 TypeScript rewrite and v4.0.1–4.0.2 compatibility fixes: https://github.com/dongp06/fca-unofficial/commits/main. GitHub marks this repository archived (May 9, 2026); the GitHub API content endpoint currently responds with a repository-moved redirect, so a complete exact v4.0.2 source snapshot could not be retrieved through the connected repository interface.
 
 ## OmegA-FCA branch facts inspected
 
@@ -40,13 +40,17 @@ In `src/core/auth-helpers.ts`, external credential login refuses to proceed unle
 - `src/core/login-helper.impl.ts` originally contained stale Vietnamese JSDoc describing `https://minhdong.site` as the default API endpoint. This review corrected that comment to state that a trusted HTTPS endpoint is optional and disabled unless explicitly configured. The runtime implementation continues to delegate to the guarded `createAuthCore` path.
 - Keep external credential login opt-in. Do not add a default third-party endpoint.
 - Review any user-supplied API endpoint as a trusted credential processor; HTTPS alone does not make the operator trustworthy.
-- Add/retain tests proving no credential request is made when `apiServer` is empty, and that non-HTTPS endpoints and redirects are rejected.
+- Added `test/external-auth-provider-security.test.cjs` and wired it into `npm test`. It covers the no-endpoint no-request guarantee, HTTP and embedded-credential rejection, redirect refusal, 2FA/password log redaction, legacy Dongdev host removal, updater package migration, and preservation of explicit operator-controlled HTTPS configuration. This suite is committed but has not yet been executed in a verified CI run.
 - Ensure passwords, raw 2FA seeds, cookies and access tokens are never logged.
 
 ## Remote client and updater
 
 - `src/remote/remoteClient.ts` returns without connecting unless remote control is enabled and a URL is configured. When connected, the inspected hello payload contains user ID, region and package version; the connection may send the configured bearer token in the WebSocket handshake. Treat the configured remote endpoint and token as sensitive trust boundaries. Audit the remainder of inbound message handling before enabling this feature.
 - `src/core/update-check.ts` defaults update checking and installation to false. If enabled, installation invokes npm through `execFile`; keep it disabled by default and do not add mutable fallback Git URLs or implicit self-updates.
+
+## Reference implementation boundary
+
+The EryXen FCA reference located during this review (`akashxback/fca-eryxenx`) describes itself as a fork of `@dongdev/fca-unofficial` v3.0.31 and credits DongDev as the original author. Its package metadata and README confirm that lineage. It is therefore useful as a behavioral/API compatibility reference (consistent with the project workflow), but it is **not** a clean-room or independent-origin source to copy from. Reference: https://github.com/akashxback/fca-eryxenx
 
 ## Upstream security advisory
 
@@ -68,5 +72,9 @@ Related GHSA: https://github.com/advisories/GHSA-9x74-jqxc-vx35
 - Branch and package metadata inspected.
 - NOTICE and relevant authentication/configuration/remote/updater files inspected.
 - Public upstream repository and advisory located.
-- No source implementation was replaced in this review.
-- No complete source-tree comparison, build, typecheck or test run was performed through the available GitHub repository tools. Therefore no claim of a completed clean-room rewrite or passing tests is made.
+- Corrected the stale external-login endpoint comment in `src/core/login-helper.impl.ts`.
+- Added an external credential-provider security regression suite and included it in `npm test`.
+- Synchronized README branch/package-version metadata for this work branch.
+- The comparison against `investigation/autoseen/logout` reports 5 commits ahead, 0 behind; the branch diff currently contains the audit, README update, authentication comment correction, package test-script update, and new regression test.
+- No full clean-room replacement was performed. The exact Dongdev v4.0.2 source snapshot could not be retrieved via the connected GitHub interface, and EryXen is itself a Dongdev-derived fork. A full source-to-source provenance matrix and independent replacement therefore remain unverified.
+- No successful build, typecheck, lint, full test, or package dry-run result has yet been verified for the latest commit. Do not report the suite as passing.
