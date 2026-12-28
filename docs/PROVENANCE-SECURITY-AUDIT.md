@@ -37,7 +37,7 @@ In `src/core/auth-helpers.ts`, external credential login refuses to proceed unle
 
 ### Required follow-up
 
-- `src/core/login-helper.impl.ts` contains stale Vietnamese JSDoc that still describes `https://minhdong.site` as the default API endpoint. The implementation delegates to the guarded `createAuthCore` path, and the config default inspected is empty. Update the misleading comment before release so documentation cannot imply an unsafe default.
+- `src/core/login-helper.impl.ts` originally contained stale Vietnamese JSDoc describing `https://minhdong.site` as the default API endpoint. This review corrected that comment to state that a trusted HTTPS endpoint is optional and disabled unless explicitly configured. The runtime implementation continues to delegate to the guarded `createAuthCore` path.
 - Keep external credential login opt-in. Do not add a default third-party endpoint.
 - Review any user-supplied API endpoint as a trusted credential processor; HTTPS alone does not make the operator trustworthy.
 - Add/retain tests proving no credential request is made when `apiServer` is empty, and that non-HTTPS endpoints and redirects are rejected.
