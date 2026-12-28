@@ -45,7 +45,7 @@ In `src/core/auth-helpers.ts`, external credential login refuses to proceed unle
 
 ## Remote client and updater
 
-- `src/remote/remoteClient.ts` returns without connecting unless remote control is enabled and a URL is configured. When connected, the inspected hello payload contains user ID, region and package version; the connection may send the configured bearer token in the WebSocket handshake. Treat the configured remote endpoint and token as sensitive trust boundaries. Audit the remainder of inbound message handling before enabling this feature.
+- `src/remote/remoteClient.ts` returns without connecting unless remote control is enabled and a URL is configured. The hello payload contains user ID, region and package version; a configured bearer token is sent in the WebSocket handshake. This review now requires WSS for public endpoints and rejects embedded URL credentials. Unauthenticated loopback WS (`localhost`, `127.0.0.1`, `::1`) remains available for local development; token-authenticated loopback WS is rejected. The inbound protocol only emits `remoteStop`, `remoteBroadcast`, and `remoteMessage` events; it does not directly execute API commands in this module.
 - `src/core/update-check.ts` defaults update checking and installation to false. If enabled, installation invokes npm through `execFile`; keep it disabled by default and do not add mutable fallback Git URLs or implicit self-updates.
 
 ## Reference implementation boundary
@@ -73,7 +73,8 @@ Related GHSA: https://github.com/advisories/GHSA-9x74-jqxc-vx35
 - NOTICE and relevant authentication/configuration/remote/updater files inspected.
 - Public upstream repository and advisory located.
 - Corrected the stale external-login endpoint comment in `src/core/login-helper.impl.ts`.
-- Added an external credential-provider security regression suite and included it in `npm test`.
+- Added an external credential-provider and remote-transport security regression suite and included it in `npm test`.
+- Remote-control transport now rejects public plaintext WebSockets and URL-embedded credentials; WSS is required except unauthenticated loopback development sockets.
 - Synchronized README branch/package-version metadata for this work branch.
 - The comparison against `investigation/autoseen/logout` reports 5 commits ahead, 0 behind; the branch diff currently contains the audit, README update, authentication comment correction, package test-script update, and new regression test.
 - No full clean-room replacement was performed. The exact Dongdev v4.0.2 source snapshot could not be retrieved via the connected GitHub interface, and EryXen is itself a Dongdev-derived fork. A full source-to-source provenance matrix and independent replacement therefore remain unverified.
