@@ -1,5 +1,26 @@
 "use strict";
 
+export function resolveRemoteControlUrl(input: unknown, hasToken = false): string | null {
+  if (typeof input !== "string" || !input.trim()) return null;
+
+  try {
+    const parsed = new URL(input);
+    if (parsed.username || parsed.password) return null;
+    if (parsed.protocol === "wss:") return parsed.toString();
+
+    // Permit unauthenticated loopback development endpoints only. Never send a
+    // bearer token or remote identity metadata over a public plaintext socket.
+    const loopbackHosts = new Set(["localhost", "127.0.0.1", "::1"]);
+    if (parsed.protocol === "ws:" && !hasToken && loopbackHosts.has(parsed.hostname)) {
+      return parsed.toString();
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+}
+
 import WebSocket from "ws";
 import pkg from "../../package.json";
 import logger from "../func/logger";
@@ -7,8 +28,12 @@ import logger from "../func/logger";
 export function createRemoteClient(api: Loose, ctx: Loose, cfg: Loose) {
   if (!cfg || !cfg.enabled || !cfg.url) return null;
 
-  const url = String(cfg.url);
   const token = cfg.token ? String(cfg.token) : null;
+  const url = resolveRemoteControlUrl(cfg.url, Boolean(token));
+  if (!url) {
+    logger("[remote] refusing an invalid or insecure endpoint; use WSS (or unauthenticated loopback WS for local development)", "warn");
+    return null;
+  }
   const autoReconnect = cfg.autoReconnect !== false;
   const emitter = ctx && ctx._emitter;
 
