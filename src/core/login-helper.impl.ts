@@ -45,7 +45,7 @@ function parseRegion(html: string) {
  * @param {string} email - Email hoặc số điện thoại
  * @param {string} password - Mật khẩu
  * @param {string|null} twoFactor - Secret Base32 cho 2FA (không phải mã 6 số)
- * @param {string|null} apiBaseUrl - Base URL của API server (mặc định: https://minhdong.site)
+ * @param {string|null} apiBaseUrl - Optional trusted HTTPS API base URL; disabled unless explicitly configured
  * @param {string|null} apiKey - API key để xác thực (x-api-key header)
  * @returns {Promise<{ok: boolean, uid?: string, access_token?: string, cookies?: Array, cookie?: string, message?: string}>}
  */
