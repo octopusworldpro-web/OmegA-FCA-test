@@ -18,6 +18,7 @@ export { createGetSeqID } from "./transport/realtime/get-seq-id";
 export { createMqttConnectionClientId } from "./transport/realtime/mqtt-connection-id";
 export { resolveMarkAsReadTransport } from "./session/capability-resolver";
 export { createSessionGuard } from "./core/session-guard";
+export { resolveRemoteControlUrl } from "./remote/remoteClient";
 export { createCookieJar } from "./utils/request/client";
 export { default as createEmitAuth } from "./domains/realtime/emit-auth";
 export { extractExpectedSessionUserId, assertSessionIdentity, validateSessionCookieInput, assertCredentialFallbackAllowed } from "./core/session-validation";
