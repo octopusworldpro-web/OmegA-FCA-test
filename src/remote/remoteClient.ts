@@ -29,11 +29,13 @@ export function createRemoteClient(api: Loose, ctx: Loose, cfg: Loose) {
   if (!cfg || !cfg.enabled || !cfg.url) return null;
 
   const token = cfg.token ? String(cfg.token) : null;
-  const url = resolveRemoteControlUrl(cfg.url, Boolean(token));
-  if (!url) {
+  const resolvedUrl = resolveRemoteControlUrl(cfg.url, Boolean(token));
+  if (!resolvedUrl) {
     logger("[remote] refusing an invalid or insecure endpoint; use WSS (or unauthenticated loopback WS for local development)", "warn");
     return null;
   }
+  // Capture a narrowed, immutable string before the nested reconnect callback.
+  const socketUrl: string = resolvedUrl;
   const autoReconnect = cfg.autoReconnect !== false;
   const emitter = ctx && ctx._emitter;
 
@@ -64,7 +66,7 @@ export function createRemoteClient(api: Loose, ctx: Loose, cfg: Loose) {
 
   function connect() {
     try {
-      ws = new WebSocket(url, {
+      ws = new WebSocket(socketUrl, {
         headers: token ? { Authorization: `Bearer ${token}` } : undefined
       });
     } catch (e: unknown) {
